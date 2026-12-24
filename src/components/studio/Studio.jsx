@@ -8,8 +8,8 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
 import {
-  estimateCost, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, RESOLUTIONS, STYLES,
-  TOOLS, VENICE_MODEL_OPTIONS, withStyle,
+  DEFAULT_EDIT_MODEL, estimateCost, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, RESOLUTIONS, STYLES,
+  TOOLS, VENICE_EDIT_MODEL_OPTIONS, VENICE_MODEL_OPTIONS, withStyle,
 } from "@/lib/tools";
 import { useGenerate } from "@/lib/useGenerate";
 
@@ -24,17 +24,20 @@ export default function Studio({ toolId, initialSources = [] }) {
   const [count, setCount] = useState("1");
   const [provider, setProvider] = useState("openrouter");
   const [model, setModel] = useState("seedream-v5-5");
+  const [editModel, setEditModel] = useState(DEFAULT_EDIT_MODEL);
   const [style, setStyle] = useState("none");
   const { pending, generate } = useGenerate();
   const resultsRef = useRef(null);
 
   const hint = (tool.needsImage && !sources.length && "Erst ein Bild auswählen") || (tool.promptLabel && !text.trim() && "Erst Text eingeben") || "";
   const ratios = [...(tool.needsImage ? [["original", "Wie Original"]] : []), ...RATIOS.map((ratio) => [ratio, RATIO_LABELS[ratio] ?? ratio])];
+  // Tools that start from a photo use Venice's edit models, "Bild erstellen" its generation models.
+  const editMode = tool.needsImage && !tool.transparent;
 
   const start = () => {
     generate({
       prompt: withStyle(tool.build(text.trim()), tool.style ? style : "none"),
-      note: text.trim() || tool.title, tool: toolId, resolution, provider, model,
+      note: text.trim() || tool.title, tool: toolId, resolution, provider, model, editModel,
       aspect: aspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : aspect,
       transparent: Boolean(tool.transparent),
       sources: sources.map(({ imageId, dataUrl }) => (imageId ? { imageId } : { dataUrl })),
@@ -54,7 +57,8 @@ export default function Studio({ toolId, initialSources = [] }) {
             {tool.promptLabel && <PromptField tool={tool} toolId={toolId} value={text} onChange={setText} />}
             <div className={provider === "venice" ? "grid grid-cols-2 gap-2 md:gap-3" : ""}>
               <OptionSelect label="Anbieter" value={provider} onChange={setProvider} options={PROVIDERS} />
-              {provider === "venice" && <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_MODEL_OPTIONS} />}
+              {provider === "venice" && editMode && <OptionSelect label="Modell" value={editModel} onChange={setEditModel} options={VENICE_EDIT_MODEL_OPTIONS} />}
+              {provider === "venice" && !editMode && !tool.needsImage && <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_MODEL_OPTIONS} />}
             </div>
             <div className="grid grid-cols-3 gap-2 md:gap-3">
               <OptionSelect label="Qualität" value={resolution} onChange={setResolution} options={Object.entries(RESOLUTIONS)} />

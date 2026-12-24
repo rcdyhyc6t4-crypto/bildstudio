@@ -19,6 +19,7 @@ const GenerateInput = z.object({
   resolution: z.enum(Object.keys(RESOLUTIONS)),
   provider: z.enum(["openrouter", "venice"]),
   model: z.string().max(60),
+  editModel: z.string().max(60),
   transparent: z.boolean(),
   sources: z.array(Source).max(MAX_SOURCES),
 });

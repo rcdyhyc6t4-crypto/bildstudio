@@ -1,11 +1,12 @@
 import { Buffer } from "node:buffer";
 import { secrets } from "base44:runtime";
-import { VENICE_MODELS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 
 export const veniceKey = () => secrets.get("VENICE_API_KEY")?.trim();
 
-// Venice's own edit model; used for every tool that starts from an existing photo.
-const EDIT_MODEL = "firered-image-edit";
+// Allowlist of edit models: only these keys reach Venice, anything else uses the default.
+const EDIT_MODELS = Object.keys(VENICE_EDIT_MODELS);
+const resolveEditModel = (model) => (EDIT_MODELS.includes(model) ? model : DEFAULT_EDIT_MODEL);
 
 const MESSAGES = {
   401: "Der Venice-API-Schlüssel stimmt nicht. Bitte in Base44 unter Secrets prüfen.",
@@ -52,7 +53,7 @@ const binary = async (response) => ({
 });
 
 // Calls Venice and returns { bytes, mediaType, cost } or { error } with a German message.
-export async function callVenice({ tool, prompt, model, aspect, resolution, references }) {
+export async function callVenice({ tool, prompt, model, editModel, aspect, resolution, references }) {
   const spec = VENICE_MODELS[model] ?? VENICE_MODELS["seedream-v5-5"];
 
   if (tool === "cutout") {
@@ -74,9 +75,9 @@ export async function callVenice({ tool, prompt, model, aspect, resolution, refe
 
   const images = references.map(base64);
   if (tool === "create") {
-    const { response, error } = await post("/image/multi-edit", { modelId: EDIT_MODEL, prompt, images: images.slice(0, 3) });
+    const { response, error } = await post("/image/multi-edit", { modelId: "firered-image-edit", prompt, images: images.slice(0, 3) });
     return error ? { error } : binary(response);
   }
-  const { response, error } = await post("/image/edit", { model: EDIT_MODEL, prompt, image: images[0] });
+  const { response, error } = await post("/image/edit", { model: resolveEditModel(editModel), prompt, image: images[0] });
   return error ? { error } : binary(response);
 }
