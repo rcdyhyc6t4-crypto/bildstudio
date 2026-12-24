@@ -4,14 +4,14 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-// Named features of the identity set; only visible ones reach the prompt (R32).
-export default function IdentityFeatures({ identitySet, onChanged }) {
+// Merkmale hängen am Referenzbild, nicht am Set; nur sichtbare kommen in den Prompt (R32).
+export default function IdentityFeatures({ asset, onChanged }) {
   const [draft, setDraft] = useState("");
-  if (!identitySet) return null;
-  const features = identitySet.feature_list ?? [];
+  if (!asset) return null;
+  const features = asset.feature_list ?? [];
 
   const save = async (list) => {
-    await base44.entities.IdentitySet.update(identitySet.id, { feature_list: list }).catch(() => {});
+    await base44.entities.ImageAsset.update(asset.id, { feature_list: list }).catch(() => {});
     onChanged?.();
   };
 

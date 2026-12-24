@@ -51,9 +51,13 @@
       "type": "boolean",
       "default": false
     },
-    "toy_forced": {
+    "toy_forced_id": {
       "type": "string",
       "description": "wall oder clit, leer wenn frei"
+    },
+    "toy_forced": {
+      "type": "string",
+      "description": "Altbestand, wird nur noch gelesen"
     },
     "needs_visible_vulva": {
       "type": "boolean",
@@ -66,6 +70,9 @@
     "risk": {
       "type": "string",
       "enum": [
+        "risk_low",
+        "risk_mid",
+        "risk_high",
         "niedrig",
         "mittel",
         "hoch"
@@ -73,9 +80,12 @@
       "enumColors": [
         "green",
         "yellow",
+        "red",
+        "green",
+        "yellow",
         "red"
       ],
-      "default": "mittel"
+      "default": "risk_mid"
     },
     "his_face_possible": {
       "type": "boolean",

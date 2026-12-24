@@ -12,6 +12,9 @@ const EXTRAS_SYSTEM = "Du beschreibst Fotos für Bildgenerierungs-Prompts. Sei e
 
 const FACE_SYSTEM = "Vergleiche die Frau auf beiden Bildern. Antworte nur mit einer Zeile: VERDICT: same|unsure|different, SCORE: 0-100. Achte auf Gesichtsform, Augen, Nase, Mund, Haarlinie, Muttermale. Bewerte nur das Gesicht, nicht Licht oder Pose.";
 
+// Ohne Gesicht im Bild prüft derselbe Vergleich den Körper.
+const BODY_SYSTEM = "Vergleiche den Körper der Frau auf beiden Bildern. Antworte nur mit einer Zeile: VERDICT: same|unsure|different, SCORE: 0-100. Achte auf Muttermale, Tattoos, Hautton, Schamhaar, Form von Bauch und Schenkeln. Bewerte nur den Körper, nicht Licht oder Pose.";
+
 // One cache per function instance; the override secret wins over the ranking.
 let cachedVision = null;
 
@@ -104,7 +107,7 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
 }
 
 // C5: checks the picture against the scene's assertions with the same vision model.
-const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL.";
+const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL. Punkte mit not_visible sind umgekehrt zu prüfen: OK, wenn nichts davon zu sehen ist.";
 
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -138,6 +141,19 @@ export async function anatomyCheck({ resultImage, assertions = [] }) {
   });
   if (answer.error) return answer;
   return parseFindings(answer.text, assertions);
+}
+
+// Körperprüfung für Vulva-Detailaufnahmen, in denen kein Gesicht zu sehen ist.
+export async function bodyCheck({ resultImage, identityImage }) {
+  const answer = await chat({
+    system: BODY_SYSTEM,
+    text: "Bild 1 ist das Ergebnis, Bild 2 ist die Referenz.",
+    images: [resultImage, identityImage],
+  });
+  if (answer.error) return answer;
+  const verdict = answer.text.match(/VERDICT:\s*(same|unsure|different)/i)?.[1]?.toLowerCase() ?? "unsure";
+  const score = Number(answer.text.match(/SCORE:\s*(\d{1,3})/i)?.[1] ?? 0);
+  return { verdict, score: Math.min(100, score) };
 }
 
 // Compares a result against the identity reference and returns a verdict.

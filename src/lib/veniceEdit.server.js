@@ -21,11 +21,11 @@ export async function getEditModelInfo(model) {
   };
 }
 
-// Price per image plus the surcharge for every extra input image.
-export async function estimateCost(model, imageCount) {
+// Price per image in the chosen resolution plus the surcharge for every extra input image.
+export async function estimateCost(model, imageCount, resolution = "1K") {
   const { models } = await veniceModels("inpaint");
   const pricing = (models ?? []).find((entry) => entry.id === model)?.model_spec?.pricing;
-  const base = pricing?.inpaint?.usd;
+  const base = pricing?.resolutions?.[resolution]?.usd ?? pricing?.inpaint?.usd;
   if (typeof base !== "number") return null;
   const extra = pricing?.inputImages?.additional?.usd ?? 0;
   const included = pricing?.inputImages?.included ?? 1;

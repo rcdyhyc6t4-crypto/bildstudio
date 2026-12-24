@@ -70,6 +70,22 @@
       "items": {
         "type": "string"
       }
+    },
+    "feature_list": {
+      "type": "array",
+      "description": "Sichtbare Merkmale f\u00fcr die Identit\u00e4tspr\u00fcfung",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
     }
   },
   "required": [

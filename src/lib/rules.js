@@ -1,6 +1,6 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HOLDERS, KEEP_LOCKED, LIGHTS,
   OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
@@ -9,6 +9,18 @@ export const FORBIDDEN = [
   "photorealistic", "8k", "cinematic", "hyperdetailed", "explosive", "massive", "fountain",
   "jet", "spray", "gush", "huge load", "thick white", "bokeh", "studio light", "shallow depth of field",
 ];
+
+// Risiko als Enum risk_low | risk_mid | risk_high; alte Werte bleiben lesbar.
+export function riskOf(scene) {
+  const raw = String(scene?.risk ?? "").replace("risk_", "");
+  if (raw === "hoch") return "high";
+  if (raw === "mittel") return "mid";
+  if (raw === "niedrig") return "low";
+  return raw || "mid";
+}
+
+// toy_forced_id ist der neue Feldname, toy_forced bleibt als Altbestand lesbar.
+const forcedToy = (scene) => scene?.toy_forced_id || scene?.toy_forced || "";
 
 const FIXED_PEN_REASON = {
   at_entrance: "Diese Szene zeigt den Moment davor.",
@@ -30,30 +42,34 @@ const FIELD_KEYS = {
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
 
-// Section 9: scenes whose frame never holds her face.
+// Scenes whose frame never holds her face.
 const NO_FACE_SCENES = ["guide_in", "solo_clit", "solo_fingers"];
+// Scenes checked on the body instead of the face.
+const BODY_CHECK_SCENES = ["solo_toy_vag"];
+// The only scene where a detail shot may run with him in frame.
+const HIM_DETAIL_OK = ["guide_in"];
 
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
-  const { outfit = "nude", himVisible = false, hasHimSet = false } = input;
+  const { outfit = "nude", himVisible = false, hasHimSet = false, sourceIsResult = false } = input;
   const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {} };
   const autoSet = {};
   const warnings = [];
   const withMan = Boolean(scene?.with_man);
   const fluid = scene?.fluid ?? "none";
   const toyAllowed = Boolean(scene?.toy_allowed);
-  const toyForced = scene?.toy_forced || "";
-  const handAction = Boolean(scene?.hand_action);
+  const toyForced = forcedToy(scene);
   const group = scene?.group ?? "";
   const allowedCameras = scene?.cameras ?? [];
   const allowedEnvs = scene?.env_allowed ?? [];
+  const risk = riskOf(scene);
 
   // Cameras
   for (const camera of CAMERAS) {
     if (!allowedCameras.includes(camera.id)) disabled.camera[camera.id] = "Diese Perspektive gibt es in dieser Szene nicht.";
   }
-  // POV needs his eyes; a solo scene may still film itself from below (catalog decides).
+  // cam_pov erfordert with_man = true; Soloszenen bleiben bei pov_low.
   if (!withMan && allowedCameras.includes("cam_pov")) disabled.camera.cam_pov = "POV braucht einen Mann im Bild.";
   if (envId === "env_shower") {
     for (const camera of CAMERAS) {
@@ -61,19 +77,19 @@ export function computeAvailability(input) {
     }
   }
 
-  // Environments (R7, env_allowed)
+  // Environments (env_allowed ist die einzige Quelle)
   for (const entry of ENVIRONMENTS) {
     if (!allowedEnvs.includes(entry.id)) disabled.env[entry.id] = "Dieses Umfeld passt nicht zur Szene.";
   }
 
   // Lights
-  if (fluid !== "none") disabled.light.light_flash = "Blitz brennt Flüssigkeit aus.";
   if (envId === "env_balcony") {
     disabled.light.light_tv = "Auf dem Balkon gibt es keinen Fernseher.";
     disabled.light.light_lamp = "Auf dem Balkon steht keine Lampe.";
     disabled.light.light_day = "In der Dämmerung gibt es kein Tageslicht.";
   }
   if (envId === "env_car") disabled.light.light_tv = "Im Auto gibt es keinen Fernseher.";
+  if (envId === "env_bath") disabled.light.light_tv = "Im Badezimmer gibt es keinen Fernseher.";
 
   // Amount
   if (fluid === "none") {
@@ -90,6 +106,8 @@ export function computeAvailability(input) {
     for (const toy of TOYS) disabled.toy[toy.id] = "Diese Szene nutzt kein Spielzeug.";
     for (const holder of HOLDERS) disabled.holder[holder.id] = "Kein Spielzeug im Bild.";
   }
+  // hand_action gilt nur mit Mann, bei Soloszenen ohne Bedeutung.
+  const handAction = withMan && (Boolean(scene?.hand_action) || (scene?.id === "both" && holderId === "he"));
   if (handAction) disabled.toy.toy_him = "Er hält sie, keine Hand frei.";
   if (toyForced === "wall") {
     autoSet.toyId = "toy_wall";
@@ -131,7 +149,8 @@ export function computeAvailability(input) {
       disabled.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
     }
   }
-  // R15, R16
+  // keep ist gesperrt, wo Flüssigkeit oder Zugang nackte Haut braucht.
+  if (KEEP_LOCKED.includes(scene?.id)) disabled.outfit.keep = "Hier muss die Stelle frei sein.";
   if (scene?.id === "cum_belly" || scene?.id === "cum_breasts") {
     disabled.outfit.bodysuit = "Bauch oder Brust muss frei sein.";
   }
@@ -145,9 +164,9 @@ export function computeAvailability(input) {
   if (himOn) {
     disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
     disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
+    if (!HIM_DETAIL_OK.includes(scene?.id)) disabled.camera.cam_detail = "Detailaufnahme zeigt dich nicht vollständig.";
     if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
-    if (cameraId === "cam_detail") warnings.push("Detailaufnahme zeigt kein Gesicht.");
-    if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Dein Gesicht ist verdeckt.");
+    if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Torso meist außerhalb, keine Wiedererkennung.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
     if (!hasHimSet) warnings.push("Referenzen von dir nötig.");
   }
@@ -159,14 +178,14 @@ export function computeAvailability(input) {
     else if (cameraId !== "cam_detail") warnings.push("Detailaufnahme empfohlen.");
   }
   if (fluid !== "none" && resolution === "1K") warnings.push("2K ist bei Flüssigkeit empfohlen.");
+  // R5: Blitz bei Flüssigkeit ist erlaubt, die Kantenphrase wandert in den Prompt.
+  if (fluid !== "none" && lightId === "light_flash") warnings.push("Blitz bei Flüssigkeit: die Kanten können ausbrennen.");
   if (cameraId === "cam_pov" && scene?.id === "oral_receiving") warnings.push("POV zeigt ihr Gesicht nicht, Detailaufnahme empfohlen.");
   if (lightId === "light_flash" && DAYLIGHT_ENVS.includes(envId)) warnings.push("Blitz am Tag wirkt gestellt.");
+  if (cameraId === "cam_detail" && scene?.id === "cum_face") warnings.push("Augen können angeschnitten werden.");
   if (cameraId === "cam_detail" && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
-  if (scene?.risk === "hoch") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
-
-  // Section 9: the face check hangs on the scene, not on the camera.
-  const vulvaDetail = cameraId === "cam_detail" && /vulva|genital/.test(String(scene?.anatomy_en ?? ""));
-  const faceCheck = Boolean(scene) && !NO_FACE_SCENES.includes(scene.id) && !vulvaDetail;
+  if (risk === "high") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
+  if (outfit === "keep" && sourceIsResult) warnings.push("Drift: das Ergebnis als Vorlage verändert die Frau. Besser das Original als Referenz setzen.");
 
   // Scene list
   if (scene?.id === "pronebone") {
@@ -178,9 +197,14 @@ export function computeAvailability(input) {
     if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) disabled.scene[entry.id] = "Squirt braucht eine sichtbare Vulva.";
   }
 
+  // Prüfungen: Gesicht an der Szene, Körper bei Vulva-Detail ohne Gesicht.
+  const vulvaDetail = cameraId === "cam_detail" && /vulva|genital/.test(String(scene?.anatomy_en ?? ""));
+  const faceCheck = Boolean(scene) && !NO_FACE_SCENES.includes(scene.id) && !vulvaDetail;
+  const bodyCheck = Boolean(scene) && BODY_CHECK_SCENES.includes(scene.id) && cameraId === "cam_detail";
+
   return {
-    disabled, autoSet, warnings,
-    suggestedResolution: scene?.risk === "hoch" || fluid !== "none" ? "2K" : "1K",
+    disabled, autoSet, warnings, risk,
+    suggestedResolution: risk === "high" || fluid !== "none" ? "2K" : "1K",
     show: {
       pen: group !== "after" && withMan,
       toy: toyAllowed,
@@ -190,6 +214,7 @@ export function computeAvailability(input) {
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
     faceCheck,
+    bodyCheck,
   };
 }
 
@@ -264,8 +289,8 @@ export function scanPrompt(text) {
     const pattern = new RegExp(`(?<!no )\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
     return pattern.test(clean);
   });
-  const words = clean.trim() ? clean.trim().split(/\s+/).length : 0;
-  return { forbidden, words };
+  const chars = clean.length;
+  return { forbidden, chars };
 }
 
 // Section 9: the same checks on the server, answered with 409.

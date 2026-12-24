@@ -8,15 +8,24 @@ import {
 export const TARGET_CHARS = 1250;
 export const hardLimit = (charLimit) => Math.floor((charLimit ?? 1500) * 0.9);
 
-// Abschnitt 3: harte Obergrenzen je Block, gekürzt wird beim Erzeugen.
+// Abschnitt 7: harte Obergrenzen je Block, gekürzt wird beim Erzeugen.
 export const BUDGETS = {
-  identity: 190, identityCompact: 140,
-  maleAnon: 130, maleAnonCompact: 100,
-  maleIdentity: 160, maleIdentityCompact: 125,
-  penis: 200, penisCompact: 110,
-  action: 80, intro: 60, anatomy: 80, outfit: 80, env: 100, camera: 80, light: 60,
-  amateurCore: 140, amateurDetails: 200, negativeCore: 90, negativeDetails: 180,
+  identity: 170, identityCompact: 115,
+  maleAnon: 110, maleAnonCompact: 90,
+  maleIdentity: 130, maleIdentityCompact: 105,
+  penis: 150, penisCompact: 100,
+  action: 70, intro: 55, anatomy: 70, outfit: 70, env: 90, camera: 70, light: 50,
+  amateurCore: 130, amateurDetails: 200, negativeCore: 85, negativeDetails: 180,
 };
+
+// Stufe 16: das Kernset, das nie gestrichen wird.
+export const CORE_ROLES = ["identity", "action", "intro", "anatomy", "outfit", "camera", "amateurCore", "negativeCore", "env", "light"];
+
+// Die sechzehn Stufen der Kürzungsleiter, eingefroren.
+export const LADDER_STAGES = [
+  "Extras", "AMATEUR_DETAILS", "NEGATIVE_DETAILS", "POSE_REF", "TOY_REF", "Menge", "Knie/Auflage",
+  "AMATEUR", "NEGATIVE", "env", "light", "SQUIRT/SEMEN", "IDENTITY", "PENIS", "MALE", "Kernset",
+];
 
 const LABELS = {
   identity: "IDENTITY", male: "MALE", penis: "PENIS", action: "action", intro: "Einführungsphrase",
@@ -64,7 +73,7 @@ const find = (list, id) => list.find((entry) => entry.id === id) ?? null;
 
 // R6: the way the fluid runs depends on the posture.
 export function fluidDirection(scene, actionEn = "") {
-  if (scene?.id === "cum_back") return "running down her side"; // R14
+  if (scene?.id === "cum_back") return "running down her side";
   if (STANDING.includes(scene?.id)) return "running down his thighs";
   if (/on (her|their) back|collapsed on their backs/.test(actionEn)) return "running sideways onto the sheet";
   return "running down her legs";
@@ -73,7 +82,8 @@ export function fluidDirection(scene, actionEn = "") {
 // R7: the surface depends on the room.
 export function fluidSurface(envId) {
   if (SHEET_ENVS.includes(envId)) return "wet stain spreading in the sheet";
-  if (WET_ENVS.includes(envId)) return "running down her legs onto the tiles";
+  if (envId === "env_shower") return "running down her legs, water running";
+  if (envId === "env_bath") return "running down her legs onto the tiles";
   if (envId === "env_car") return "on the seat";
   return "";
 }
@@ -143,7 +153,7 @@ export function buildScenePrompt(input) {
   };
   const length = () => parts.map((entry) => entry.en).join(" ").length;
 
-  // 1 IDENTITY — never dropped, at most set to COMPACT (section 6).
+  // 1 IDENTITY — never dropped, at most set to COMPACT.
   const features = identityFeatures.filter((entry) => entry?.visible && entry.label?.trim()).map((entry) => entry.label.trim());
   const identityText = compact ? BLOCKS.identityCompact.en : BLOCKS.identity.en;
   const identityBudget = compact ? BUDGETS.identityCompact : BUDGETS.identity;
@@ -165,10 +175,11 @@ export function buildScenePrompt(input) {
         { budget: compact ? BUDGETS.maleAnonCompact : BUDGETS.maleAnon });
     }
     push("bodies", compact ? "two clearly separate bodies" : "two clearly separate bodies, camera slightly to the side", "zwei klar getrennte Körper, Kamera leicht seitlich"); // R44, R90
-    if (pov) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild"); // R47
+    // R47 gilt nur mit Mann: bei Soloszenen zeigt POV keine Körperteile von ihm.
+    if (pov) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild");
   }
 
-  // 3 PENIS (not for the after group, R38)
+  // 3 PENIS (not for the after group: there it may be visible but soft)
   if (withMan && group !== "after") {
     push("penis", compact ? BLOCKS.penisCompact.en : BLOCKS.penis.en,
       compact ? BLOCKS.penisCompact.de : BLOCKS.penis.de,
@@ -183,32 +194,42 @@ export function buildScenePrompt(input) {
   // 5 action
   push("action", scene.action_en, scene.action_de, { budget: BUDGETS.action });
 
-  // 6 introduction phrase
+  // 6 Einführungsphrase
   const pen = withMan && group !== "after" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de, { budget: BUDGETS.intro });
 
   // 7 anatomy — every penetration names its opening first (R76–R79), then the scene's anatomy.
   const opening = [];
-  if (ORAL_BLOW.includes(scene.id)) opening.push("lips stretched around the shaft, no vulva around the shaft"); // R11, R77
+  if (ORAL_BLOW.includes(scene.id)) {
+    // R11: geschlossene Lippen zeigen den Schaft nur teilweise, oral_kneeling ganz.
+    opening.push(scene.id === "oral_kneeling"
+      ? "full shaft visible from the side, lips stretched around the shaft"
+      : "lips stretched around the shaft, shaft partly visible, no vulva around the shaft");
+  }
   if (scene.id === "anal_sex" && penState !== "just_out") opening.push("anus stretched around the shaft, labia clearly separate below"); // R78
-  if (group === "anal" && penState === "half") opening.push("anus stretched around the tip"); // R12
+  if (group === "anal" && penState === "half") opening.push("anus stretched around the tip");
   if (penState === "inside" && VAGINAL_OPEN.includes(scene.id)) opening.push("labia around the shaft, anus visible below"); // R79
   if (penState === "inside" && VAGINAL_PEN.includes(scene.id)) opening.push("penis in her vagina");
 
   const showsOpenings = /vulva|genitals|openings|labia|anus/.test(scene.anatomy_en);
   const anatomyBits = [...opening, scene.anatomy_en];
+  if (group === "after") anatomyBits.push("penis may be visible but soft");
+  if (scene.id === "anal_fingers") anatomyBits.push("his hand and hip visible"); // Ausnahme von R38
   if (showsOpenings) anatomyBits.push(withMan
-    ? "vulva below the pubic hair, above the anus, testicles below the shaft" // R41
+    ? "vulva below the pubic hair, above the anus, testicles below the shaft"
     : "vulva below the pubic hair, above the anus");
-  if (supine) anatomyBits.push("breasts falling to the sides, not round"); // R19
-  if (showsOpenings || supine) anatomyBits.push("both breasts visible, nipples visible"); // R42
-  if (!FEET_OK.includes(scene.id)) anatomyBits.push("feet out of frame"); // R39
-  anatomyBits.push("at most one hand fully in frame"); // R38
-  anatomyBits.push(withMan
-    ? `${ORAL_BLOW.includes(scene.id) ? "his hand gripping the back of her head" : "his hand gripping her hip, fingers wrapped around it"}, one penis, one torso per person` // R37, R40, R42
-    : "one torso per person");
-  if (BODIES.includes(scene.id)) anatomyBits.push("bodies clearly separate, limbs not merging"); // R50
-  if (cameraId === "cam_detail" && scene.id !== "guide_in") anatomyBits.push("hands not the main motif"); // R49
+  if (supine) anatomyBits.push("breasts falling to the sides, not round");
+  if (showsOpenings || supine) anatomyBits.push("both breasts visible, nipples visible");
+  if (!FEET_OK.includes(scene.id)) anatomyBits.push("feet out of frame");
+  // R38: höchstens eine Hand vollständig im Bild, Hüfte und Unterarm zählen nicht als Hand.
+  if (scene.id !== "anal_fingers") anatomyBits.push("at most one hand fully in frame, hips and forearms do not count");
+  if (withMan && scene.id !== "anal_fingers") {
+    anatomyBits.push(`${ORAL_BLOW.includes(scene.id) ? "his hand gripping the back of her head" : "his hand gripping her hip, fingers wrapped around it"}, one penis, one torso per person`);
+  } else if (!withMan) {
+    anatomyBits.push("one torso per person");
+  }
+  if (BODIES.includes(scene.id)) anatomyBits.push("bodies clearly separate, limbs not merging");
+  if (cameraId === "cam_detail" && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
   push("anatomy", anatomyBits.join(", "), scene.anatomy_de, { budget: BUDGETS.anatomy });
 
   // 8 OUTFIT (R51–R61)
@@ -218,11 +239,11 @@ export function buildScenePrompt(input) {
     push("outfit", fill(outfitEntry.en, color.en), fill(outfitEntry.de, color.de), { budget: BUDGETS.outfit });
     if (!compact) {
       push("fabric", "fabric folds, one strap slipping, twisted hem, red elastic marks on the skin",
-        "Stofffalten, ein Träger rutscht, verdrehter Saum, rote Gummispuren auf der Haut"); // R54
+        "Stofffalten, ein Träger rutscht, verdrehter Saum, rote Gummispuren auf der Haut");
       push("modifier", OUTFIT_MODIFIERS[Math.floor(Math.random() * OUTFIT_MODIFIERS.length)], "");
     }
-    if (supine) push("pushed", "fabric pushed up", "Stoff hochgeschoben"); // R58
-    if (!sourceClothed) push("fit", "natural fit, fabric follows her body", "natürlicher Sitz, der Stoff folgt ihrem Körper"); // R57
+    if (supine) push("pushed", "fabric pushed up", "Stoff hochgeschoben");
+    if (!sourceClothed) push("fit", "natural fit, fabric follows her body", "natürlicher Sitz, der Stoff folgt ihrem Körper");
     if (outfitEntry.id === "bra_down") push("braFit", "bra under the breasts, not over them", "BH unter den Brüsten, nicht darüber"); // R59
     if (outfitEntry.id === "panties_aside") push("pantyFit", "panties around the hips, not on the leg", "Slip um die Hüften, nicht am Bein"); // R60
   } else if (outfitEntry?.id === "nude") {
@@ -232,11 +253,11 @@ export function buildScenePrompt(input) {
   // 9 POSE_REF
   if (poseAssetId) push("pose", BLOCKS.poseRef.en, BLOCKS.poseRef.de);
 
-  // 10 toy — the dildo's colour comes from the toy reference, never guessed.
+  // 10 toy — die Dildo-Farbe kommt aus TOY_REF, nie geraten.
   if (scene.toy_allowed && toy) {
     if (toyAssetId) push("toyRef", BLOCKS.toyRef.en, BLOCKS.toyRef.de);
     if (toyStateEntry?.id === "toy_outside") {
-      push("toy", toyStateEntry.en, toyStateEntry.de); // R50 (alt)
+      push("toy", toyStateEntry.en, toyStateEntry.de);
     } else {
       push("toy", `a dildo ${toy.en}`, `ein Dildo ${toy.de}`);
       if (toyStateEntry && toyStateEntry.id !== "toy_inserted") push("toyState", toyStateEntry.en, toyStateEntry.de);
@@ -257,28 +278,35 @@ export function buildScenePrompt(input) {
     } else {
       const semenEn = compact
         ? BLOCKS.semenCompact.en
-        : scene.id === "anal_creampie" ? `${BLOCKS.semen.en}, thicker and whiter than vaginal` : BLOCKS.semen.en; // R39 (alt)
+        : scene.id === "anal_creampie" ? `${BLOCKS.semen.en}, thicker and whiter than vaginal` : BLOCKS.semen.en;
       push("fluid", semenEn, compact ? BLOCKS.semenCompact.de : BLOCKS.semen.de);
       push("direction", fluidDirection(scene, scene.action_en), "läuft ab");
     }
   }
 
-  // 12 environment
-  if (envAssetId) push("env", BLOCKS.envRef.en, BLOCKS.envRef.de, { budget: BUDGETS.env });
-  else if (env) push("env", env.en, env.de, { budget: BUDGETS.env });
+  // 12 environment — die Dusche trägt ihre Pflichtphrase fest im Block.
+  if (envAssetId) {
+    push("env", BLOCKS.envRef.en, BLOCKS.envRef.de, { budget: BUDGETS.env });
+  } else if (env) {
+    const envText = envId === "env_shower" ? "in a shower, water running, steam, wet tiles" : env.en;
+    push("env", envText, `${env.de}${envId === "env_shower" ? ", Wasser läuft, Dampf, nasse Fliesen" : ""}`, { budget: BUDGETS.env });
+  }
 
   // 13 camera
   if (camera) {
-    const cameraEn = envId === "env_car" && cameraId === "cam_third" // R28
+    const cameraEn = envId === "env_car" && cameraId === "cam_third"
       ? "shot from outside through the open window"
       : camera.en;
     push("camera", cameraEn, camera.de, { budget: BUDGETS.camera });
     if (his) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild");
-    if (pov && group === "after") push("phoneEdge", "phone edge in frame", "Handykante im Bild"); // test 14
+    if (pov && group === "after") push("phoneEdge", "phone edge in frame", "Handykante im Bild");
   }
 
-  // 14 light and shadow (R29)
-  if (light) push("light", compact ? light.en : `${light.en}, ${light.shadow_en}`, compact ? light.de : `${light.de}, ${light.shadow_de}`, { budget: BUDGETS.light });
+  // 14 light and shadow (R29). R5: Blitz bei Flüssigkeit trägt die Kantenphrase.
+  if (light) {
+    const blowout = lightId === "light_flash" && fluid !== "none" && !compact ? `, ${BLOCKS.flashFluid.en}` : "";
+    push("light", compact ? light.en : `${light.en}, ${light.shadow_en}${blowout}`, compact ? light.de : `${light.de}, ${light.shadow_de}`, { budget: BUDGETS.light });
+  }
 
   // 15 Menge (R7)
   if (fluid !== "none") {
@@ -293,10 +321,10 @@ export function buildScenePrompt(input) {
     if (support) push("support", support, support);
   }
 
-  // 17 extras
+  // 17 extras — dürfen deutsch sein und zählen voll ins Budget.
   if (String(extras ?? "").trim()) push("extras", String(extras).trim(), String(extras).trim(), { raw: true });
 
-  // 18 AMATEUR in CORE und DETAILS, 19 NEGATIVE in CORE und DETAILS (section 5).
+  // 18 AMATEUR in CORE und DETAILS, 19 NEGATIVE in CORE und DETAILS.
   push("amateurCore", BLOCKS.amateurCore.en, BLOCKS.amateurCore.de, { raw: true, budget: BUDGETS.amateurCore });
   if (!compact && TARGET_CHARS - length() > 300) {
     push("amateurDetails", BLOCKS.amateurDetails.en, BLOCKS.amateurDetails.de, { raw: true, budget: BUDGETS.amateurDetails });
@@ -304,69 +332,66 @@ export function buildScenePrompt(input) {
 
   push("negativeCore", BLOCKS.negativeCore.en, BLOCKS.negativeCore.de, { raw: true, budget: BUDGETS.negativeCore });
   const negativeBits = [];
-  if (withMan && his) negativeBits.push("no stranger's face, no model look"); // R67
+  if (withMan && his) negativeBits.push("no stranger's face, no model look");
   else if (withMan) negativeBits.push("no male face");
   if (fluid !== "none") negativeBits.push("no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount");
-  negativeBits.push(withMan ? "one man" : "no man in frame"); // R84
-  if (pov && group !== "after") negativeBits.push("no phone in frame"); // R87 with the after exception
+  negativeBits.push(withMan ? "one man" : "no man in frame");
+  if (pov && group !== "after") negativeBits.push("no phone in frame");
   push("negativeExtra", negativeBits.join(", "), "", { raw: true });
 
   if (!compact && TARGET_CHARS - length() > 300) {
     push("negativeDetails", BLOCKS.negativeDetails.en, BLOCKS.negativeDetails.de, { raw: true, budget: BUDGETS.negativeDetails });
   }
 
-  // Section 6: the trimming ladder, in this order, until under the target.
+  // Abschnitt 7: Kürzungsleiter, Stufen 1 bis 16, eingefroren.
   const trimmed = [];
   const note = (label) => {
     if (!trimmed.includes(label)) trimmed.push(label);
     return true;
   };
+  const shorten = (role, max, label) => {
+    const entry = part(role);
+    if (!entry) return false;
+    const next = cut(entry.en, max);
+    if (next === entry.en) return false;
+    entry.en = next;
+    return note(label);
+  };
+  const replaceWith = (role, text) => {
+    const entry = part(role);
+    if (!entry || entry.en === text) return false;
+    entry.en = text;
+    return true;
+  };
+
   const ladder = [
-    { label: "Extras", run: () => {
-      const entry = part("extras");
-      if (!entry) return false;
-      const next = cut(entry.en, 100);
-      if (next === entry.en) return false;
-      entry.en = next;
-      return true;
-    } },
+    { label: "Extras", run: () => shorten("extras", 100, "Extras") },
     { label: "AMATEUR_DETAILS", run: () => drop("amateurDetails") },
     { label: "NEGATIVE_DETAILS", run: () => drop("negativeDetails") },
     { label: "POSE_REF", run: () => drop("pose") },
     { label: "TOY_REF", run: () => drop("toyRef") },
     { label: "Menge", run: () => drop("amount") },
     { label: "Knie/Auflage", run: () => drop("support") },
-    { label: "AMATEUR", run: () => {
-      const entry = part("amateurCore");
-      if (!entry || entry.en === BLOCKS.amateurCore.en) return false;
-      entry.en = BLOCKS.amateurCore.en;
-      return true;
+    { label: "AMATEUR", run: () => replaceWith("amateurCore", BLOCKS.amateurCore.en) },
+    { label: "NEGATIVE", run: () => replaceWith("negativeCore", BLOCKS.negativeCore.en) },
+    { label: "env", run: () => shorten("env", 45, "env") },
+    { label: "light", run: () => shorten("light", 25, "light") },
+    { label: "SQUIRT/SEMEN", run: () => {
+      if (part("fluid") && fluid === "squirt") return replaceWith("fluid", BLOCKS.squirtCompact.en);
+      if (part("fluid") && fluid === "semen") return replaceWith("fluid", BLOCKS.semenCompact.en);
+      return false;
     } },
-    { label: "NEGATIVE", run: () => {
-      const entry = part("negativeCore");
-      if (!entry || entry.en === BLOCKS.negativeCore.en) return false;
-      entry.en = BLOCKS.negativeCore.en;
-      return true;
-    } },
-    { label: "IDENTITY", run: () => {
-      const entry = part("identity");
-      if (!entry || entry.en === BLOCKS.identityCompact.en) return false;
-      entry.en = BLOCKS.identityCompact.en;
-      return true;
-    } },
-    { label: "PENIS", run: () => {
-      const entry = part("penis");
-      if (!entry || entry.en === BLOCKS.penisCompact.en) return false;
-      entry.en = BLOCKS.penisCompact.en;
-      return true;
-    } },
-    { label: his ? "MALE_IDENTITY" : "MALE_ANON", run: () => {
-      const entry = part("male");
-      if (!entry) return false;
-      const next = his ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleAnonCompact.en;
-      if (entry.en === next) return false;
-      entry.en = next;
-      return true;
+    { label: "IDENTITY", run: () => replaceWith("identity", BLOCKS.identityCompact.en) },
+    { label: "PENIS", run: () => replaceWith("penis", BLOCKS.penisCompact.en) },
+    { label: "MALE", run: () => replaceWith("male", his ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleAnonCompact.en) },
+    { label: "Kernset", run: () => {
+      let changed = false;
+      for (let index = parts.length - 1; index >= 0; index -= 1) {
+        if (CORE_ROLES.includes(parts[index].role)) continue;
+        parts.splice(index, 1);
+        changed = true;
+      }
+      return changed;
     } },
   ];
 
@@ -380,7 +405,7 @@ export function buildScenePrompt(input) {
   const chars = promptEn.length;
   const largest = parts.reduce((best, entry) => (entry.en.length > (best?.en.length ?? 0) ? entry : best), null);
   const over = chars > hard ? { label: LABELS[largest?.role] ?? "Prompt", chars: largest?.en.length ?? 0 } : null;
-  if (over) warnings.push(`Nach dem Kürzen noch ${chars} Zeichen, erlaubt sind ${hard}. Längster Block: ${over.label} (${over.chars}).`);
+  if (over) warnings.push(`Szene zu komplex: auch das Kernset hat ${chars} Zeichen, erlaubt sind ${hard}. Bitte Extras leeren.`);
   else if (chars > TARGET_CHARS) warnings.push(`Der Prompt ist ${chars} Zeichen lang, Ziel sind ${TARGET_CHARS}.`);
 
   const stateBits = [

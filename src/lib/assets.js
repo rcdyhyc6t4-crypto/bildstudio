@@ -65,7 +65,7 @@ export async function assetForEditor(asset) {
   const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 3600 });
   const blob = await (await fetch(signed_url)).blob();
   const source = await prepareImage(new File([blob], "bild.png", { type: blob.type || "image/png" }));
-  return { id: asset.id, hash: asset.hash ?? "", preview: source.dataUrl, dataUrl: source.dataUrl, width: source.width, height: source.height };
+  return { id: asset.id, kind: asset.kind ?? "upload", hash: asset.hash ?? "", preview: source.dataUrl, dataUrl: source.dataUrl, width: source.width, height: source.height };
 }
 
 // Hands a prompt over to the editor page.

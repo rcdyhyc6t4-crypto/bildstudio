@@ -10,9 +10,9 @@ import { veniceGet } from "@/lib/veniceApi.server";
 import {
   editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
-import { anatomyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
+import { anatomyCheck, bodyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
 import { buildScenePrompt, hardLimit } from "@/lib/sceneAssembler";
-import { computeAvailability, sceneAssertions, validateSceneRequest } from "@/lib/rules";
+import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -179,6 +179,7 @@ const SelectionInput = {
   himAssetId: z.string().max(64).nullish(),
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
   compact: z.boolean().default(false),
+  sourceIsResult: z.boolean().default(false),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -228,7 +229,8 @@ export const prepareScene = createServerFn({ method: "POST" })
       charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = Math.max(1, sceneSlots(data).filter(([, id]) => id).length - dropped.length);
-    const cost = await estimateCost(data.model, used);
+    const cost = await estimateCost(data.model, used, data.resolution);
+    const risky = riskOf(scene) === "high";
     // Section 7: checked only after the trimming ladder.
     if (built.over) {
       return {
@@ -237,7 +239,7 @@ export const prepareScene = createServerFn({ method: "POST" })
         chars: built.chars,
         limit: built.limit,
         dropped_roles: built.dropped_roles,
-        error: `Der Prompt ist auch nach dem Kürzen ${built.chars} Zeichen lang, erlaubt sind ${built.hard}. Zu lang: ${built.over.label}.`,
+        error: `Der Prompt ist auch nach dem Kürzen ${built.chars} Zeichen lang, erlaubt sind ${built.hard} (${VENICE_EDIT_MODELS[data.model] ?? data.model}). Bitte Extras leeren.`,
       };
     }
     return {
@@ -246,6 +248,8 @@ export const prepareScene = createServerFn({ method: "POST" })
       dropped_roles: [...new Set([...built.dropped_roles, ...dropped])],
       cost_estimate: cost,
       credits_estimate: creditsOf(cost),
+      // Risikoszenen: die Schätzung zeigt drei Anläufe.
+      credits_attempts: risky ? creditsOf(cost == null ? null : cost * 3) : null,
       max_input_images: info.maxInputImages,
     };
   });
@@ -277,7 +281,7 @@ export const runScene = createServerFn({ method: "POST" })
         autoTrim: true,
         chars: data.prompt.length,
         limit: info.promptCharacterLimit,
-        error: `Der Prompt ist ${data.prompt.length} Zeichen lang, erlaubt sind ${hard}.`,
+        error: `Der Prompt ist ${data.prompt.length} Zeichen lang, erlaubt sind ${hard} (${VENICE_EDIT_MODELS[data.model] ?? data.model}).`,
       };
     }
     const urls = {};
@@ -293,7 +297,7 @@ export const runScene = createServerFn({ method: "POST" })
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
     });
-    const cost = await estimateCost(data.model, images.length);
+    const cost = await estimateCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, dropped_roles: dropped, credits_estimate: creditsOf(cost) };
   });
 
@@ -307,6 +311,19 @@ export const checkFace = createServerFn({ method: "POST" })
       loadAssetImage(base44, data.identityAssetId),
     ]);
     return faceCheck({ resultImage, identityImage });
+  });
+
+// Vulva-Detailaufnahmen: Identität ohne Gesicht, geprüft am Körper.
+export const checkBody = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ resultAssetId: z.string().max(64), identityAssetId: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const [resultImage, identityImage] = await Promise.all([
+      loadAssetImage(base44, data.resultAssetId),
+      loadAssetImage(base44, data.identityAssetId),
+    ]);
+    return bodyCheck({ resultImage, identityImage });
   });
 
 export const checkAnatomy = createServerFn({ method: "POST" })

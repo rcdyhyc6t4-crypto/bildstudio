@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 const KIND_LABEL = { environment: "Umfeld", toy: "Spielzeug" };
 
-export default function AssetPickDialog({ title = "Aus Bibliothek", kind, onClose, onPick }) {
+export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, onClose, onPick }) {
   const { data, isPending } = useQuery({
     queryKey: ["assets", "all"],
     queryFn: () => base44.entities.ImageAsset.list({ sort: "-created_date", limit: 100 }),
@@ -32,11 +32,22 @@ export default function AssetPickDialog({ title = "Aus Bibliothek", kind, onClos
           <p className="py-8 text-center text-sm text-muted-foreground">Keine Bilder in der Bibliothek.</p>
         ) : (
           <div className="grid grid-cols-3 gap-2 md:grid-cols-4">
-            {assets.map((asset) => (
-              <button key={asset.id} type="button" onClick={() => onPick(asset)} className="overflow-hidden rounded-lg border transition hover:border-primary">
-                <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-square w-full object-cover" />
-              </button>
-            ))}
+            {assets.map((asset) => {
+              // Referenzen: Umfeld- und Spielzeugbilder sind gesperrt, mit Grund.
+              const blocked = Boolean(only) && !only.includes(asset.kind);
+              return (
+                <button
+                  key={asset.id}
+                  type="button"
+                  disabled={blocked}
+                  title={blocked ? "Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar." : undefined}
+                  onClick={() => onPick(asset)}
+                  className={`overflow-hidden rounded-lg border transition ${blocked ? "cursor-not-allowed opacity-40" : "hover:border-primary"}`}
+                >
+                  <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-square w-full object-cover" />
+                </button>
+              );
+            })}
           </div>
         )}
       </DialogContent>
