@@ -5,8 +5,8 @@ import ImageGrid from "@/components/studio/ImageGrid";
 import InfoButton from "@/components/studio/InfoButton";
 import KeyNotice from "@/components/studio/KeyNotice";
 import OptionSelect from "@/components/studio/OptionSelect";
+import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
-import { Textarea } from "@/components/ui/textarea";
 import { estimateCost, MAX_SOURCES, nearestRatio, RATIO_LABELS, RATIOS, RESOLUTIONS, TOOLS } from "@/lib/tools";
 import { useGenerate } from "@/lib/useGenerate";
 
@@ -44,12 +44,7 @@ export default function Studio({ toolId, initialSources = [] }) {
           <div className="flex-1 space-y-4 pb-4">
             <KeyNotice />
             {tool.needsImage && picker}
-            {tool.promptLabel && (
-              <div>
-                <label htmlFor="prompt" className="mb-1.5 block text-[13px] text-muted-foreground">{tool.promptLabel}</label>
-                <Textarea id="prompt" value={text} maxLength={3500} onChange={(event) => setText(event.target.value)} placeholder={tool.placeholder} className="min-h-32 text-base md:text-sm" />
-              </div>
-            )}
+            {tool.promptLabel && <PromptField tool={tool} toolId={toolId} value={text} onChange={setText} />}
             <div className="grid grid-cols-3 gap-2 md:gap-3">
               <OptionSelect label="Qualität" value={resolution} onChange={setResolution} options={Object.entries(RESOLUTIONS)} />
               <OptionSelect label="Format" value={aspect} onChange={setAspect} options={ratios} />

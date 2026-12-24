@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { MAX_SOURCES, RATIOS, RESOLUTIONS } from "@/lib/tools";
 
@@ -79,3 +80,8 @@ export const generateImage = createServerFn({ method: "POST" })
     });
     return { image };
   });
+
+export const improvePrompt = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ text: z.string().trim().min(1).max(3500), tool: z.enum(["create", "edit", "background"]) }))
+  .handler(({ data }) => improveText(data));

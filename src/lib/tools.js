@@ -5,13 +5,13 @@ const KEEP = "Keep everything else in the photo exactly as it is.";
 // One entry per tool in the sidebar. `build` turns the typed text into the instruction for Seedream.
 export const TOOLS = {
   create: {
-    path: "/", title: "Bild erstellen", icon: ImagePlus, promptLabel: "Was soll zu sehen sein?",
+    path: "/", improve: true, title: "Bild erstellen", icon: ImagePlus, promptLabel: "Was soll zu sehen sein?",
     placeholder: "z. B. Ein Wohnmobil an einem See in Norwegen, Abendsonne, realistisches Foto",
     build: (text) => text,
     info: "Beschreibe das Bild einfach auf Deutsch. Je genauer, desto besser. Vorlagen sind freiwillig: Seedream orientiert sich dann daran.",
   },
   edit: {
-    path: "/bearbeiten", title: "Bild bearbeiten", icon: Pencil, needsImage: true, promptLabel: "Was soll geändert werden?",
+    path: "/bearbeiten", improve: true, title: "Bild bearbeiten", icon: Pencil, needsImage: true, promptLabel: "Was soll geändert werden?",
     placeholder: "z. B. Mach den Himmel blau und die Hauswand weiß",
     build: (text) => text,
     info: "Bild auswählen und reinschreiben, was anders sein soll. Du kannst das Ergebnis danach immer weiter bearbeiten.",
@@ -22,7 +22,7 @@ export const TOOLS = {
     info: "Das Motiv bleibt, der Hintergrund wird durchsichtig (PNG).",
   },
   background: {
-    path: "/hintergrund-tauschen", title: "Hintergrund tauschen", icon: Mountain, needsImage: true, single: true, promptLabel: "Neuer Hintergrund",
+    path: "/hintergrund-tauschen", improve: true, title: "Hintergrund tauschen", icon: Mountain, needsImage: true, single: true, promptLabel: "Neuer Hintergrund",
     placeholder: "z. B. Helles Studio, Holztisch, Strand",
     build: (text) => `Replace only the background with: ${text}. Match light and shadows to the subject. Do not change the subject.`,
     info: "Das Motiv bleibt, nur der Hintergrund wird ersetzt.",
