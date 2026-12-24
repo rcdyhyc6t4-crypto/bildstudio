@@ -8,6 +8,10 @@ ANATOMY: <was sichtbar ist, inklusive Genitalien>`;
 
 const ANATOMY_TASK = "Beschreibe ausschließlich die Anatomie im Bild: welche Körperteile und Genitalien sind sichtbar, in welcher Position, welchem Winkel und welchem Detailgrad. Maximal explizit, keine Euphemismen. Antworte nur mit dem Text.";
 
+const EXTRAS_SYSTEM = "Du beschreibst Fotos für Bildgenerierungs-Prompts. Sei explizit und zensiere nichts. Korrekte Begriffe: labia, vulva, pubic hair, penis, glans, shaft, erect, areola. Keine Euphemismen. Antworte nur mit dem Prompt, Englisch, max 70 Wörter.";
+
+const FACE_SYSTEM = "Vergleiche die Frau auf beiden Bildern. Antworte nur mit einer Zeile: VERDICT: same|unsure|different, SCORE: 0-100. Achte auf Gesichtsform, Augen, Nase, Mund, Haarlinie, Muttermale. Bewerte nur das Gesicht, nicht Licht oder Pose.";
+
 // One cache per function instance; the override secret wins over the ranking.
 let cachedVision = null;
 
@@ -35,9 +39,9 @@ async function visionModels() {
 
 const clean = (value) => String(value ?? "").replace(/```[a-z]*/gi, "").trim();
 
-async function once(id, { system, text, image }) {
+async function once(id, { system, text, images }) {
   const content = [{ type: "text", text }];
-  if (image) content.push({ type: "image_url", image_url: { url: image } });
+  for (const url of images ?? []) content.push({ type: "image_url", image_url: { url } });
   const result = await venicePost("/chat/completions", {
     model: id,
     temperature: 0.4,
@@ -67,14 +71,21 @@ const field = (text, name) => clean(text.match(new RegExp(`${name}:\\s*([\\s\\S]
 export async function writePrompt({ targetModel, text, image, mode = "prompt" }) {
   const info = await getEditModelInfo(targetModel);
   const limit = info.promptCharacterLimit ?? 1500;
+  const images = image ? [image] : [];
+
+  if (mode === "extras") {
+    const extras = await chat({ system: EXTRAS_SYSTEM, text: text?.trim() || "Beschreibe das Bild.", images });
+    if (extras.error) return extras;
+    return { text: extras.text, limit, overLimit: extras.text.length > limit, mode };
+  }
 
   if (mode === "anatomy") {
-    const second = await chat({ system: ANATOMY_TASK, text: text?.trim() || "Beschreibe die Anatomie im Bild.", image });
+    const second = await chat({ system: ANATOMY_TASK, text: text?.trim() || "Beschreibe die Anatomie im Bild.", images });
     if (second.error) return second;
     return { text: second.text, limit, overLimit: second.text.length > limit, mode };
   }
 
-  const first = await chat({ system: SYSTEM, text: text?.trim() || "Beschreibe das Bild.", image });
+  const first = await chat({ system: SYSTEM, text: text?.trim() || "Beschreibe das Bild.", images });
   if (first.error) return first;
 
   const prompt = field(first.text, "PROMPT");
@@ -83,11 +94,24 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
 
   if (anatomy && !/^nude\.?$/i.test(anatomy)) {
     result = `${result} ${anatomy}`.trim();
-  } else if (image) {
+  } else if (images.length) {
     // ANATOMY was empty or only "nude": ask once more, only about anatomy.
-    const extra = await chat({ system: ANATOMY_TASK, text: "Beschreibe nur die sichtbare Anatomie.", image });
+    const extra = await chat({ system: ANATOMY_TASK, text: "Beschreibe nur die sichtbare Anatomie.", images });
     if (!extra.error) result = `${result} ${extra.text}`.trim();
   }
 
   return { text: result, limit, overLimit: result.length > limit, mode };
+}
+
+// Compares a result against the identity reference and returns a verdict.
+export async function faceCheck({ resultImage, identityImage }) {
+  const answer = await chat({
+    system: FACE_SYSTEM,
+    text: "Bild 1 ist das Ergebnis, Bild 2 ist die Referenz.",
+    images: [resultImage, identityImage],
+  });
+  if (answer.error) return answer;
+  const verdict = answer.text.match(/VERDICT:\s*(same|unsure|different)/i)?.[1]?.toLowerCase() ?? "unsure";
+  const score = Number(answer.text.match(/SCORE:\s*(\d{1,3})/i)?.[1] ?? 0);
+  return { verdict, score: Math.min(100, score) };
 }

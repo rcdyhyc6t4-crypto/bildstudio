@@ -1,19 +1,21 @@
-import { ImagePlus, Layers, Sparkles, Trash2 } from "lucide-react";
+import { House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-react";
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 
-export default function AssetCard({ asset, onBase, onReference, onPrompt, onDelete }) {
+export default function AssetCard({ asset, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-square w-full object-cover" />
       <div className="space-y-2 p-2">
         <p className="flex items-center justify-between px-1 text-[13px] text-muted-foreground">
-          <span>{asset.kind === "result" ? "Ergebnis" : "Upload"}</span>
+          <span>{{ upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug" }[asset.kind] ?? "Bild"}</span>
           <span>{asset.width} × {asset.height}</span>
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           <Button size="sm" variant="secondary" onClick={onBase}><ImagePlus /> Als Basis</Button>
           <Button size="sm" variant="outline" onClick={onReference}><Layers /> Als Referenz</Button>
+          <Button size="sm" variant="outline" onClick={onEnv}><House /> Als Umfeld</Button>
+          <Button size="sm" variant="outline" onClick={onToy}><ToyBrick /> Als Spielzeug</Button>
           <Button size="sm" variant="outline" onClick={onPrompt}><Sparkles /> Prompt daraus</Button>
           <Button size="sm" variant="ghost" onClick={onDelete}><Trash2 /> Löschen</Button>
         </div>

@@ -60,6 +60,16 @@ function LibraryPage() {
     }
   };
 
+  const mark = async (asset, kind) => {
+    try {
+      await base44.entities.ImageAsset.update(asset.id, { kind });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success(kind === "environment" ? "Als Umfeld markiert." : "Als Spielzeug markiert.");
+    } catch {
+      toast.error("Das hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
+
   return (
     <div className="px-4 pb-8 md:h-full md:overflow-y-auto md:px-5">
       <div className="flex h-16 items-center gap-3">
@@ -85,6 +95,8 @@ function LibraryPage() {
               asset={asset}
               onBase={() => open(asset)}
               onReference={() => navigate({ to: "/bearbeiten", search: { refs: asset.id } })}
+              onEnv={() => mark(asset, "environment")}
+              onToy={() => mark(asset, "toy")}
               onPrompt={() => promptFrom(asset)}
               onDelete={() => remove(asset)}
             />

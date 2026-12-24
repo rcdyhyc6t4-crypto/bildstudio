@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Aperture, Bookmark, Images, LogOut, Wallet } from "lucide-react";
+import { Aperture, Bookmark, Clapperboard, Images, LogOut, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { getStatus } from "@/lib/server-fns";
 import { formatUsd, TOOLS } from "@/lib/tools";
@@ -23,6 +23,9 @@ export default function Sidebar({ onNavigate }) {
           </Link>
         ))}
         <div className="!my-3 border-t border-sidebar-border" />
+        <Link to="/szene" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
+          <Clapperboard className="h-[18px] w-[18px]" /> Szenen-Generator
+        </Link>
         <Link to="/bilder" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Images className="h-[18px] w-[18px]" /> Bildbibliothek
         </Link>

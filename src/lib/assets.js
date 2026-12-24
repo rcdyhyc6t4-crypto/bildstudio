@@ -28,7 +28,7 @@ const thumbnailOf = (dataUrl) => new Promise((resolve) => {
 });
 
 // Stores a picture privately and records it as an ImageAsset.
-export async function uploadAsset({ dataUrl, width, height, kind }) {
+export async function uploadAsset({ dataUrl, width, height, kind, extra = {} }) {
   const main = await base44.integrations.Core.UploadPrivateFile({ file: dataUrlToFile(dataUrl, `bild-${Date.now()}.png`) });
   const thumbData = await thumbnailOf(dataUrl);
   const thumb = thumbData
@@ -37,7 +37,7 @@ export async function uploadAsset({ dataUrl, width, height, kind }) {
   const asset = await base44.entities.ImageAsset.create({
     file_url: main.file_uri,
     thumbnail_url: thumb?.file_uri ?? main.file_uri,
-    width, height, kind, created_at: new Date().toISOString(),
+    width, height, kind, ...extra, created_at: new Date().toISOString(),
   });
   return { ...asset, dataUrl, preview: dataUrl, thumbnail: thumbData ?? dataUrl };
 }

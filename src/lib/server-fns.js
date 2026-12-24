@@ -4,10 +4,14 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
-import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_MODELS } from "@/lib/tools";
+import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
-import { editWithVenice, getEditModelInfo as readEditModelInfo } from "@/lib/veniceEdit.server";
-import { writePrompt } from "@/lib/veniceVision.server";
+import { veniceGet } from "@/lib/veniceApi.server";
+import {
+  editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
+} from "@/lib/veniceEdit.server";
+import { faceCheck, writePrompt } from "@/lib/veniceVision.server";
+import { buildScenePrompt } from "@/lib/sceneAssembler";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -130,7 +134,7 @@ export const writeEditPrompt = createServerFn({ method: "POST" })
     targetModel: z.string().max(60),
     text: z.string().max(33000),
     assetId: z.string().max(64).nullish(),
-    mode: z.enum(["prompt", "anatomy"]).default("prompt"),
+    mode: z.enum(["prompt", "anatomy", "extras"]).default("prompt"),
   }))
   .handler(async ({ data, context }) => {
     let image = null;
@@ -146,4 +150,106 @@ export const writeEditPrompt = createServerFn({ method: "POST" })
       image = `data:${type};base64,${bytes.toString("base64")}`;
     }
     return writePrompt({ targetModel: data.targetModel, text: data.text, image, mode: data.mode });
+  });
+
+const SlotInput = {
+  baseAssetId: z.string().max(64),
+  identityAssetId: z.string().max(64).nullish(),
+  envAssetId: z.string().max(64).nullish(),
+  toyAssetId: z.string().max(64).nullish(),
+  poseAssetId: z.string().max(64).nullish(),
+};
+
+// Priority for dropping: identity stays longest, pose drops first.
+const sceneSlots = (ids) => [
+  ["identity", ids.identityAssetId],
+  ["base", ids.baseAssetId],
+  ["env", ids.envAssetId],
+  ["toy", ids.toyAssetId],
+  ["pose", ids.poseAssetId],
+];
+
+export const prepareScene = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    sceneId: z.string().max(64),
+    cameraId: z.string().max(30),
+    envId: z.string().max(30),
+    toyId: z.string().max(30).nullish(),
+    holderId: z.string().max(30).nullish(),
+    extras: z.string().max(4000).default(""),
+    ...SlotInput,
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const scene = await context.getBase44().entities.Scene.get(data.sceneId).catch(() => null);
+    if (!scene) return { status: 400, error: "Szene nicht gefunden." };
+
+    const info = await readEditModelInfo(data.model);
+    const { dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
+    const built = buildScenePrompt({
+      scene,
+      cameraId: data.cameraId,
+      envId: data.envId,
+      toyId: data.toyId,
+      holderId: data.holderId,
+      envAssetId: data.envAssetId,
+      toyAssetId: data.toyAssetId,
+      poseAssetId: data.poseAssetId,
+      extras: data.extras,
+    });
+    const used = Math.max(1, sceneSlots(data).filter(([, id]) => id).length - dropped.length);
+    return { ...built, cost_estimate: await estimateCost(data.model, used), dropped_roles: dropped, max_input_images: info.maxInputImages };
+  });
+
+export const runScene = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    prompt: z.string().min(1).max(33000),
+    aspect: z.string().max(10),
+    resolution: z.enum(["1K", "2K", "4K"]),
+    ...SlotInput,
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+
+    const urls = {};
+    for (const [role, id] of sceneSlots(data)) {
+      if (id) urls[role] = await loadAssetImage(base44, id);
+    }
+    const { kept, dropped } = orderSlots(sceneSlots(data).map(([role]) => [role, urls[role]]), info.maxInputImages);
+    const images = ["base", "identity", "env", "toy", "pose"]
+      .map((role) => kept.find(([name]) => name === role)?.[1])
+      .filter(Boolean);
+    if (!images.length) return { status: 400, error: "Kein Basisbild vorhanden." };
+
+    const result = await runEdit({
+      model: data.model, prompt: data.prompt, images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
+    });
+    return result.error ? result : { image: result.image, dropped_roles: dropped };
+  });
+
+export const checkFace = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ resultAssetId: z.string().max(64), identityAssetId: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const [resultImage, identityImage] = await Promise.all([
+      loadAssetImage(base44, data.resultAssetId),
+      loadAssetImage(base44, data.identityAssetId),
+    ]);
+    return faceCheck({ resultImage, identityImage });
+  });
+
+export const getBalance = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async () => {
+    const { body, error, status } = await veniceGet("/billing/balance");
+    if (error) return { available: false, reason: status === 401 ? "Guthaben braucht einen Admin-Schlüssel." : error };
+    const balance = Number(body?.balance ?? body?.credits ?? body?.usd ?? NaN);
+    return Number.isFinite(balance) ? { available: true, balance } : { available: false, reason: "Guthaben nicht lesbar." };
   });

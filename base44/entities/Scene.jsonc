@@ -1,0 +1,70 @@
+{
+  "name": "Scene",
+  "type": "object",
+  "properties": {
+    "label_de": {
+      "type": "string"
+    },
+    "label_en": {
+      "type": "string"
+    },
+    "with_man": {
+      "type": "boolean",
+      "default": false
+    },
+    "toy_allowed": {
+      "type": "boolean",
+      "default": false
+    },
+    "toy_required": {
+      "type": "boolean",
+      "default": false
+    },
+    "squirt": {
+      "type": "boolean",
+      "default": false
+    },
+    "cameras": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "action_en": {
+      "type": "string"
+    },
+    "action_de": {
+      "type": "string"
+    },
+    "anatomy_en": {
+      "type": "string"
+    },
+    "anatomy_de": {
+      "type": "string"
+    },
+    "default_env": {
+      "type": "string"
+    },
+    "sort": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "label_de",
+    "action_en"
+  ],
+  "rls": {
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -20,17 +20,52 @@
       "type": "string",
       "enum": [
         "upload",
-        "result"
+        "result",
+        "environment",
+        "toy"
       ],
       "enumColors": [
         "blue",
-        "purple"
+        "purple",
+        "green",
+        "yellow"
       ],
       "default": "upload"
     },
     "created_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "resolution": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "same",
+        "unsure",
+        "different"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red"
+      ]
+    },
+    "scene_id": {
+      "type": "string"
+    },
+    "reference_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

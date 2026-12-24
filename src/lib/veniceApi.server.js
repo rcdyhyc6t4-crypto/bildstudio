@@ -17,6 +17,20 @@ export async function veniceModels(type) {
   return { models: body?.data ?? [] };
 }
 
+export async function veniceGet(path) {
+  const key = veniceKey();
+  if (!key) return { status: 401, error: "Es fehlt noch der Venice-API-Schlüssel." };
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) });
+  } catch {
+    return { status: 0, error: "Venice hat nicht geantwortet." };
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) return { status: response.status, error: String(body?.error ?? `Fehler ${response.status}`).slice(0, 300) };
+  return { body };
+}
+
 // Posts JSON and passes status, body text and retry hints straight through on failure.
 export async function venicePost(path, body) {
   const key = veniceKey();
