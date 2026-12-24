@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SnippetCard from "@/components/prompts/SnippetCard";
+import SnippetEditorDialog from "@/components/prompts/SnippetEditorDialog";
+import SnippetImportDialog from "@/components/prompts/SnippetImportDialog";
 import OptionSelect from "@/components/studio/OptionSelect";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { stashPrompt } from "@/lib/assets";
 import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
@@ -19,6 +22,8 @@ function PromptsPage() {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("all");
   const [model, setModel] = useState("all");
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -77,6 +82,10 @@ function PromptsPage() {
       <div className="flex h-16 items-center gap-3">
         <h1 className="text-xl md:text-2xl">Prompt-Bibliothek</h1>
         {isPending && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+        <div className="ml-auto flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Upload /> Mehrere importieren</Button>
+          <Button size="sm" onClick={() => setCreating(true)}><Plus /> Neuer Prompt</Button>
+        </div>
       </div>
       <div className="mb-4 grid gap-2 md:grid-cols-[2fr_1fr_1fr]">
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Titel oder Text suchen" className="h-11 md:h-9" />
@@ -100,6 +109,9 @@ function PromptsPage() {
           ))}
         </div>
       )}
+
+      {creating && <SnippetEditorDialog onClose={() => setCreating(false)} />}
+      {importing && <SnippetImportDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }
