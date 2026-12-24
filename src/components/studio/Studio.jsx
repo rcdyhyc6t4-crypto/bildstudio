@@ -7,7 +7,10 @@ import KeyNotice from "@/components/studio/KeyNotice";
 import OptionSelect from "@/components/studio/OptionSelect";
 import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
-import { estimateCost, MAX_SOURCES, nearestRatio, RATIO_LABELS, RATIOS, RESOLUTIONS, TOOLS } from "@/lib/tools";
+import {
+  estimateCost, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, RESOLUTIONS, STYLES,
+  TOOLS, VENICE_MODEL_OPTIONS, withStyle,
+} from "@/lib/tools";
 import { useGenerate } from "@/lib/useGenerate";
 
 const COUNTS = ["1", "2", "3", "4"].map((n) => [n, n]);
@@ -19,6 +22,9 @@ export default function Studio({ toolId, initialSources = [] }) {
   const [aspect, setAspect] = useState(tool.needsImage ? "original" : "1:1");
   const [resolution, setResolution] = useState("1.5K");
   const [count, setCount] = useState("1");
+  const [provider, setProvider] = useState("openrouter");
+  const [model, setModel] = useState("seedream-v5-5");
+  const [style, setStyle] = useState("none");
   const { pending, generate } = useGenerate();
   const resultsRef = useRef(null);
 
@@ -27,7 +33,8 @@ export default function Studio({ toolId, initialSources = [] }) {
 
   const start = () => {
     generate({
-      prompt: tool.build(text.trim()), note: text.trim() || tool.title, tool: toolId, resolution,
+      prompt: withStyle(tool.build(text.trim()), tool.style ? style : "none"),
+      note: text.trim() || tool.title, tool: toolId, resolution, provider, model,
       aspect: aspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : aspect,
       transparent: Boolean(tool.transparent),
       sources: sources.map(({ imageId, dataUrl }) => (imageId ? { imageId } : { dataUrl })),
@@ -42,17 +49,22 @@ export default function Studio({ toolId, initialSources = [] }) {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
-            <KeyNotice />
+            <KeyNotice provider={provider} />
             {tool.needsImage && picker}
             {tool.promptLabel && <PromptField tool={tool} toolId={toolId} value={text} onChange={setText} />}
+            <div className={provider === "venice" ? "grid grid-cols-2 gap-2 md:gap-3" : ""}>
+              <OptionSelect label="Anbieter" value={provider} onChange={setProvider} options={PROVIDERS} />
+              {provider === "venice" && <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_MODEL_OPTIONS} />}
+            </div>
             <div className="grid grid-cols-3 gap-2 md:gap-3">
               <OptionSelect label="Qualität" value={resolution} onChange={setResolution} options={Object.entries(RESOLUTIONS)} />
               <OptionSelect label="Format" value={aspect} onChange={setAspect} options={ratios} />
               <OptionSelect label="Anzahl" value={count} onChange={setCount} options={COUNTS} />
             </div>
+            {tool.style && <OptionSelect label="Stil" value={style} onChange={setStyle} options={STYLES} />}
             {!tool.needsImage && picker}
           </div>
-          <GenerateBar hint={hint} price={estimateCost({ resolution, sources: sources.length, count: Number(count) })} onClick={start} />
+          <GenerateBar hint={hint} price={estimateCost({ provider, model, resolution, sources: sources.length, count: Number(count) })} onClick={start} />
         </section>
         <section ref={resultsRef} className="min-h-0 scroll-mt-14 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-0">
           <h2 className="mb-4 inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm text-primary"><Images className="h-4 w-4" /> Meine Ergebnisse</h2>

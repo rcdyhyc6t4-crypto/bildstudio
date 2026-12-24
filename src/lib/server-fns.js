@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
-import { MAX_SOURCES, RATIOS, RESOLUTIONS } from "@/lib/tools";
+import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_MODELS } from "@/lib/tools";
+import { callVenice, veniceKey } from "@/lib/venice.server";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -16,6 +17,8 @@ const GenerateInput = z.object({
   tool: z.string().max(30),
   aspect: z.enum(["auto", ...RATIOS]),
   resolution: z.enum(Object.keys(RESOLUTIONS)),
+  provider: z.enum(["openrouter", "venice"]),
+  model: z.string().max(60),
   transparent: z.boolean(),
   sources: z.array(Source).max(MAX_SOURCES),
 });
@@ -28,7 +31,11 @@ export const getStatus = createServerFn({ method: "GET" })
     // The cost line is a nice-to-have: a failed sum must not hide the missing-key notice.
     const totals = await context.getBase44().entities.StudioImage
       .aggregate({ query: { created_date: { $gte: since } }, sum: ["cost"] }).catch(() => null);
-    return { hasKey: Boolean(apiKey()), monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) : null };
+    return {
+      hasKey: Boolean(apiKey()),
+      hasVeniceKey: Boolean(veniceKey()),
+      monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) : null,
+    };
   });
 
 export const listImages = createServerFn({ method: "GET" })
@@ -66,10 +73,12 @@ export const generateImage = createServerFn({ method: "POST" })
       return signed_url;
     }));
 
-    const result = await callSeedream({ ...data, references });
+    const result = data.provider === "venice"
+      ? await callVenice({ ...data, model: VENICE_MODELS[data.model] ? data.model : "seedream-v5-5", references })
+      : await callSeedream({ ...data, references });
     if (result.error) return { error: result.error };
 
-    const extension = result.mediaType === "image/png" ? "png" : "jpg";
+    const extension = result.mediaType === "image/png" ? "png" : result.mediaType === "image/webp" ? "webp" : "jpg";
     const file = new File([result.bytes], `bild-${Date.now()}.${extension}`, { type: result.mediaType });
     const upload = () => base44.integrations.Core.UploadPrivateFile({ file });
     // The image is already paid for: try the upload a second time before giving up.
