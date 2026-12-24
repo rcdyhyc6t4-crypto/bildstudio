@@ -12,28 +12,33 @@ const SYSTEM = {
   default: "Du schreibst Prompts für einen Bild-Editor. Natürliche Sprache, präzise Objekte, Positionen und Licht. Keine Schönheitswörter.",
 };
 
-// The vision model is read from Venice's catalog instead of being hard-wired.
-async function visionModel() {
-  const { models, error } = await veniceModels("text");
-  if (error) return { error };
-  const found = (models ?? []).find((entry) => entry.model_spec?.capabilities?.supportsVision === true);
-  return found ? { id: found.id } : { error: "Venice meldet gerade kein Vision-Modell." };
-}
-
-async function ask({ system, text, images }) {
-  const { id, error } = await visionModel();
-  if (error) return { error };
+async function once(id, { system, text, images }) {
   const content = [{ type: "text", text }];
   for (const url of images ?? []) content.push({ type: "image_url", image_url: { url } });
   const result = await venicePost("/chat/completions", {
     model: id,
-    max_tokens: 600,
+    max_tokens: 2000,
     messages: [{ role: "system", content: system }, { role: "user", content }],
   });
-  if (!result.response) return result;
+  if (!result.response) return { error: result.error };
   const body = await result.response.json().catch(() => null);
-  const answer = body?.choices?.[0]?.message?.content?.trim();
+  const answer = body?.choices?.[0]?.message?.content?.trim().replace(/^"([\s\S]*)"$/, "$1").trim();
   return answer ? { text: answer } : { error: "Das Modell hat keinen Text geliefert." };
+}
+
+// The vision model comes from Venice's catalog, never a hard-wired id.
+async function ask(payload) {
+  const { models, error } = await veniceModels("text");
+  if (error) return { error };
+  const candidates = (models ?? []).filter((entry) => entry.model_spec?.capabilities?.supportsVision === true).slice(0, 2);
+  if (!candidates.length) return { error: "Venice meldet gerade kein Vision-Modell." };
+  let last = null;
+  for (const candidate of candidates) {
+    const answer = await once(candidate.id, payload);
+    if (answer.text) return answer;
+    last = answer.error;
+  }
+  return { error: last ?? "Das Modell hat keinen Text geliefert." };
 }
 
 export async function writePrompt({ targetModel, text, images }) {

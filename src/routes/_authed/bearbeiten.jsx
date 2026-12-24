@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Studio from "@/components/studio/Studio";
+import Editor from "@/components/editor/Editor";
 import { getImage } from "@/lib/server-fns";
 import { signedUrl } from "@/lib/signedUrl";
 
@@ -8,13 +8,13 @@ export const Route = createFileRoute("/_authed/bearbeiten")({
   loaderDeps: ({ search }) => ({ bild: search.bild }),
   loader: async ({ deps }) => {
     const image = deps.bild ? await getImage({ data: { id: deps.bild } }) : null;
-    return image ? [{ key: image.id, imageId: image.id, url: await signedUrl(image.file_uri) }] : [];
+    return image ? { key: image.id, url: await signedUrl(image.file_uri) } : null;
   },
   head: () => ({ meta: [{ title: "Bild bearbeiten – Bildstudio" }] }),
   component: EditPage,
 });
 
 function EditPage() {
-  const sources = Route.useLoaderData();
-  return <Studio key={sources[0]?.key ?? "new"} toolId="edit" initialSources={sources} />;
+  const source = Route.useLoaderData();
+  return <Editor key={source?.key ?? "new"} initialSource={source} />;
 }
