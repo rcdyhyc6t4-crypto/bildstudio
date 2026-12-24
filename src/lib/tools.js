@@ -28,7 +28,7 @@ export const TOOLS = {
     info: "Das Motiv bleibt, nur der Hintergrund wird ersetzt.",
   },
   remove: {
-    path: "/entfernen", title: "Gegenstand entfernen", icon: Eraser, needsImage: true, single: true, promptLabel: "Was soll weg?",
+    path: "/entfernen", title: "Etwas entfernen", icon: Eraser, needsImage: true, single: true, promptLabel: "Was soll weg?",
     placeholder: "z. B. Die Mülltonne links",
     build: (text) => `Remove this from the photo: ${text}. Fill the gap naturally. ${KEEP}`,
     info: "Schreib, was verschwinden soll. Die Lücke wird passend aufgefüllt.",
