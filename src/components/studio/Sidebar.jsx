@@ -28,7 +28,7 @@ export default function Sidebar({ onNavigate }) {
         </Link>
       </nav>
       <div className="mt-auto space-y-0.5 pt-6">
-        <p className="px-3 pb-2 text-xs text-sidebar-foreground/70">Diesen Monat: {status ? formatUsd(status.monthCost) : "…"}</p>
+        <p className="px-3 pb-2 text-xs text-sidebar-foreground/70">Diesen Monat: {status?.monthCost != null ? formatUsd(status.monthCost) : "…"}</p>
         <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noreferrer" className={ITEM}>
           <Wallet className="h-[18px] w-[18px]" /> Guthaben aufladen
         </a>

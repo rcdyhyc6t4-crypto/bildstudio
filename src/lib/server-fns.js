@@ -24,8 +24,10 @@ export const getStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const now = new Date();
     const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const { rows } = await context.getBase44().entities.StudioImage.aggregate({ query: { created_date: { $gte: since } }, sum: ["cost"] });
-    return { hasKey: Boolean(apiKey()), monthCost: rows?.[0]?.sum_cost ?? 0 };
+    // The cost line is a nice-to-have: a failed sum must not hide the missing-key notice.
+    const totals = await context.getBase44().entities.StudioImage
+      .aggregate({ query: { created_date: { $gte: since } }, sum: ["cost"] }).catch(() => null);
+    return { hasKey: Boolean(apiKey()), monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) : null };
   });
 
 export const listImages = createServerFn({ method: "GET" })
