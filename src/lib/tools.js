@@ -71,19 +71,21 @@ export const VENICE_MODELS = {
 
 export const VENICE_MODEL_OPTIONS = Object.entries(VENICE_MODELS).map(([id, { label }]) => [id, label]);
 
-// Models for tools that start from an existing photo. Only these keys reach Venice.
-export const DEFAULT_EDIT_MODEL = "qwen-edit-uncensored";
+// Allowlist of edit models. Only these keys reach Venice.
+export const DEFAULT_EDIT_MODEL = "flux-2-max-edit";
 
 export const VENICE_EDIT_MODELS = {
-  "qwen-edit-uncensored": { label: "Qwen Uncensored" },
-  "seedream-v5-5-edit": { label: "Seedream 5.5" },
-  "flux-3-image-edit": { label: "Flux 3 (Fotorealistisch)" },
-  "gpt-image-2-6-flare-edit": { label: "GPT Image (Text im Bild)" },
-  "nano-banana-3-edit": { label: "Nano Banana 3" },
-  "firered-image-edit": { label: "FireRed (schnell)" },
+  "flux-2-max-edit": "Flux 2 Max (Standard)",
+  "qwen-edit-uncensored": "Qwen Uncensored",
+  "nano-banana-pro-edit": "Nano Banana Pro",
+  "firered-image-edit": "FireRed",
+  "seedream-v5-5-edit": "Seedream 5.5",
+  "seedream-v5-pro-edit": "Seedream 5 Pro",
+  "seedream-v4-edit": "Seedream 4",
+  "grok-imagine-edit": "Grok Imagine",
 };
 
-export const VENICE_EDIT_MODEL_OPTIONS = Object.entries(VENICE_EDIT_MODELS).map(([id, { label }]) => [id, label]);
+export const VENICE_EDIT_MODEL_OPTIONS = Object.entries(VENICE_EDIT_MODELS);
 
 export const RATIOS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2"];
 export const RATIO_LABELS = { "1:1": "1:1 Quadrat", "4:3": "4:3 Quer", "3:4": "3:4 Hoch", "16:9": "16:9 Breitbild", "9:16": "9:16 Handy" };

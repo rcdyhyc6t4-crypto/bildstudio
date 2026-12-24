@@ -5,6 +5,8 @@ import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
+import { editWithVenice, getEditModelInfo as readEditModelInfo } from "@/lib/veniceEdit.server";
+import { describeImage, writePrompt } from "@/lib/veniceVision.server";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -95,3 +97,51 @@ export const improvePrompt = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ text: z.string().trim().min(1).max(3500), tool: z.enum(["create", "edit", "background"]) }))
   .handler(({ data }) => improveText(data));
+
+const Picture = z.string().max(12_000_000).regex(/^(data:image\/(png|jpe?g|webp);base64,|https:\/\/)/);
+
+export const getEditModel = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ model: z.string().max(60) }))
+  .handler(({ data }) => readEditModelInfo(data.model));
+
+export const editImage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    prompt: z.string().max(33000),
+    base: Picture,
+    mask: Picture.nullish(),
+    references: z.array(Picture).max(12),
+    aspect: z.string().max(10),
+    resolution: z.enum(["1K", "2K", "4K"]),
+  }))
+  .handler(async ({ data, context }) => {
+    // The text reaches Venice exactly as typed, only outer whitespace is trimmed.
+    const prompt = data.prompt.trim();
+    const result = await editWithVenice({ ...data, prompt });
+    if (result.error) return result;
+
+    const base44 = context.getBase44();
+    const file = new File([result.bytes], `bearbeitet-${Date.now()}.png`, { type: result.mediaType });
+    const upload = () => base44.integrations.Core.UploadPrivateFile({ file });
+    const { file_uri } = await upload().catch(upload);
+    const image = await base44.entities.StudioImage.create({
+      file_uri, prompt, tool: "edit", aspect_ratio: data.aspect, resolution: data.resolution, media_type: result.mediaType,
+    });
+    return { image: result.image, imageId: image.id };
+  });
+
+export const writeEditPrompt = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    targetModel: z.string().max(60),
+    text: z.string().max(33000),
+    images: z.array(Picture).max(3).default([]),
+  }))
+  .handler(({ data }) => writePrompt(data));
+
+export const describeEditImage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ image: Picture }))
+  .handler(({ data }) => describeImage(data));
