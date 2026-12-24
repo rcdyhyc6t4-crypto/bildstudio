@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Library, Save, WandSparkles } from "lucide-react";
+import { toast } from "sonner";
 import AssetPicker from "@/components/editor/AssetPicker";
 import MaskEditor from "@/components/editor/MaskEditor";
 import PromptWriter from "@/components/editor/PromptWriter";
@@ -100,9 +101,15 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
       }
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
-      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result" });
-      setResult({ image: response.image, assetId: asset.id, width, height });
-      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      // The picture stays on screen even when saving it to the library fails.
+      setResult({ image: response.image, width, height, assetId: null });
+      try {
+        const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result" });
+        setResult({ image: response.image, width, height, assetId: asset.id });
+        queryClient.invalidateQueries({ queryKey: ["assets"] });
+      } catch {
+        toast.error("Das Bild ist da, konnte aber nicht in die Bibliothek gespeichert werden.");
+      }
     } catch {
       setError({ status: 0, error: "Die Bearbeitung hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
     } finally {
@@ -112,7 +119,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
 
   const asNewBase = () => {
     if (!result) return;
-    setBase([{ id: result.assetId, preview: result.image, dataUrl: result.image, width: result.width, height: result.height }]);
+    setBase([{ id: result.assetId ?? crypto.randomUUID(), preview: result.image, dataUrl: result.image, width: result.width, height: result.height }]);
     setRefs([]);
     setMask(null);
   };
@@ -135,9 +142,14 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
       });
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
-      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result" });
-      setResult({ image: response.image, assetId: asset.id, width, height });
-      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      setResult({ image: response.image, width, height, assetId: null });
+      try {
+        const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result" });
+        setResult({ image: response.image, width, height, assetId: asset.id });
+        queryClient.invalidateQueries({ queryKey: ["assets"] });
+      } catch {
+        toast.error("Das Bild ist da, konnte aber nicht in die Bibliothek gespeichert werden.");
+      }
     } catch {
       setError({ status: 0, error: "Gesicht nachziehen hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
     } finally {
