@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
@@ -6,7 +7,7 @@ import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { editWithVenice, getEditModelInfo as readEditModelInfo } from "@/lib/veniceEdit.server";
-import { describeImage, writePrompt } from "@/lib/veniceVision.server";
+import { writePrompt } from "@/lib/veniceVision.server";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -116,20 +117,11 @@ export const editImage = createServerFn({ method: "POST" })
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
   }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     // The text reaches Venice exactly as typed, only outer whitespace is trimmed.
     const prompt = data.prompt.trim();
     const result = await editWithVenice({ ...data, prompt });
-    if (result.error) return result;
-
-    const base44 = context.getBase44();
-    const file = new File([result.bytes], `bearbeitet-${Date.now()}.png`, { type: result.mediaType });
-    const upload = () => base44.integrations.Core.UploadPrivateFile({ file });
-    const { file_uri } = await upload().catch(upload);
-    const image = await base44.entities.StudioImage.create({
-      file_uri, prompt, tool: "edit", aspect_ratio: data.aspect, resolution: data.resolution, media_type: result.mediaType,
-    });
-    return { image: result.image, imageId: image.id };
+    return result.error ? result : { image: result.image, mediaType: result.mediaType };
   });
 
 export const writeEditPrompt = createServerFn({ method: "POST" })
@@ -137,11 +129,21 @@ export const writeEditPrompt = createServerFn({ method: "POST" })
   .validator(z.object({
     targetModel: z.string().max(60),
     text: z.string().max(33000),
-    images: z.array(Picture).max(3).default([]),
+    assetId: z.string().max(64).nullish(),
+    mode: z.enum(["prompt", "anatomy"]).default("prompt"),
   }))
-  .handler(({ data }) => writePrompt(data));
-
-export const describeEditImage = createServerFn({ method: "POST" })
-  .middleware([requireUser])
-  .validator(z.object({ image: Picture }))
-  .handler(({ data }) => describeImage(data));
+  .handler(async ({ data, context }) => {
+    let image = null;
+    if (data.assetId) {
+      const base44 = context.getBase44();
+      // Access rules keep this to the caller's own assets.
+      const asset = await base44.entities.ImageAsset.get(data.assetId);
+      const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 600 });
+      const response = await fetch(signed_url);
+      if (!response.ok) return { error: "Das Bild konnte nicht geladen werden." };
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const type = response.headers.get("content-type")?.split(";")[0] ?? "image/jpeg";
+      image = `data:${type};base64,${bytes.toString("base64")}`;
+    }
+    return writePrompt({ targetModel: data.targetModel, text: data.text, image, mode: data.mode });
+  });

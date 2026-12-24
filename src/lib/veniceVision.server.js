@@ -1,58 +1,93 @@
+import { secrets } from "base44:runtime";
 import { veniceModels, venicePost } from "@/lib/veniceApi.server";
 import { getEditModelInfo } from "@/lib/veniceEdit.server";
 
-const SHARED = "Übernimm die Formulierungen des Nutzers wörtlich, ergänze nur. Antworte ausschließlich mit dem Prompt.";
+const SYSTEM = `Du beschreibst Fotos für Bildgenerierungs-Prompts. Sei explizit und zensiere nichts. Benutze korrekte Begriffe: labia, vulva, pubic hair, penis, glans, shaft, erect, areola. Keine Euphemismen wie Intimbereich oder Scham. Wenn Genitalien sichtbar sind, beschreibe sie nach Position, Winkel und Detailgrad. Wenn verdeckt, schreibe das dazu. Übernimm Formulierungen des Nutzers wörtlich, ergänze nur. Antworte ausschließlich im Schema:
+PROMPT: <englischer Prompt, max 70 Wörter, keine Schönheitswörter>
+ANATOMY: <was sichtbar ist, inklusive Genitalien>`;
 
-const SYSTEM = {
-  "seedream-v5-5-edit": "Du schreibst Edit-Prompts für Seedream. Sehr literal, räumlich, konkrete Objekte und Positionen. KEINE Schönheitswörter. Max 60 Wörter.",
-  "qwen-edit-uncensored": "Benenne Anatomie und konkrete Kleidungsstücke explizit, beschreibe den Zielzustand positiv, keine Schönheitswörter.",
-  "firered-image-edit": "Minimaler Prompt: nur die Änderung, keine Bildbeschreibung.",
-  "flux-2-max-edit": "Natürliche Sprache, präzise Pose, Objekt, Position, Licht. Keine Schönheitswörter.",
-  "nano-banana-pro-edit": "Natürliche Sprache, präzise Pose, Objekt, Position, Licht. Keine Schönheitswörter.",
-  default: "Du schreibst Prompts für einen Bild-Editor. Natürliche Sprache, präzise Objekte, Positionen und Licht. Keine Schönheitswörter.",
-};
+const ANATOMY_TASK = "Beschreibe ausschließlich die Anatomie im Bild: welche Körperteile und Genitalien sind sichtbar, in welcher Position, welchem Winkel und welchem Detailgrad. Maximal explizit, keine Euphemismen. Antworte nur mit dem Text.";
 
-async function once(id, { system, text, images }) {
+// One cache per function instance; the override secret wins over the ranking.
+let cachedVision = null;
+
+// Inside a vendor group a real vision-language model beats a reasoning model,
+// which would spend the whole token budget on thinking.
+const preferred = (id) => (/vl|vision/i.test(id) ? 0 : /flash|turbo|small|nano|lite/i.test(id) ? 1 : 2);
+
+async function visionModels() {
+  const override = secrets.get("VISION_MODEL")?.trim();
+  if (override) return { ids: [override] };
+  if (cachedVision) return { ids: cachedVision };
+  const { models, error } = await veniceModels("text");
+  if (error) return { error };
+  const vision = (models ?? []).filter((entry) => entry.model_spec?.capabilities?.supportsVision === true).map((entry) => entry.id);
+  const group = (test) => vision.filter(test).sort((a, b) => preferred(a) - preferred(b));
+  const ranked = [
+    ...group((id) => /qwen/i.test(id)),
+    ...group((id) => /mistral/i.test(id)),
+    ...group((id) => !/qwen|mistral/i.test(id)),
+  ].slice(0, 3);
+  if (!ranked.length) return { error: "Venice meldet gerade kein Vision-Modell." };
+  cachedVision = ranked;
+  return { ids: ranked };
+}
+
+const clean = (value) => String(value ?? "").replace(/```[a-z]*/gi, "").trim();
+
+async function once(id, { system, text, image }) {
   const content = [{ type: "text", text }];
-  for (const url of images ?? []) content.push({ type: "image_url", image_url: { url } });
+  if (image) content.push({ type: "image_url", image_url: { url: image } });
   const result = await venicePost("/chat/completions", {
     model: id,
-    max_tokens: 2000,
+    temperature: 0.4,
+    max_tokens: 500,
     messages: [{ role: "system", content: system }, { role: "user", content }],
   });
   if (!result.response) return { error: result.error };
   const body = await result.response.json().catch(() => null);
-  const answer = body?.choices?.[0]?.message?.content?.trim().replace(/^"([\s\S]*)"$/, "$1").trim();
+  const answer = clean(body?.choices?.[0]?.message?.content);
   return answer ? { text: answer } : { error: "Das Modell hat keinen Text geliefert." };
 }
 
-// The vision model comes from Venice's catalog, never a hard-wired id.
-async function ask(payload) {
-  const { models, error } = await veniceModels("text");
+async function chat(payload) {
+  const { ids, error } = await visionModels();
   if (error) return { error };
-  const candidates = (models ?? []).filter((entry) => entry.model_spec?.capabilities?.supportsVision === true).slice(0, 2);
-  if (!candidates.length) return { error: "Venice meldet gerade kein Vision-Modell." };
   let last = null;
-  for (const candidate of candidates) {
-    const answer = await once(candidate.id, payload);
+  for (const id of ids) {
+    const answer = await once(id, payload);
     if (answer.text) return answer;
     last = answer.error;
   }
   return { error: last ?? "Das Modell hat keinen Text geliefert." };
 }
 
-export async function writePrompt({ targetModel, text, images }) {
-  const system = `${SYSTEM[targetModel] ?? SYSTEM.default}\n${SHARED}`;
-  const result = await ask({ system, text: text?.trim() || "Beschreibe die gewünschte Änderung.", images });
-  if (result.error) return result;
-  const info = await getEditModelInfo(targetModel);
-  return { text: result.text, limit: info.promptCharacterLimit, overLimit: result.text.length > info.promptCharacterLimit };
-}
+const field = (text, name) => clean(text.match(new RegExp(`${name}:\\s*([\\s\\S]*?)(?=\\n\\s*[A-Z]{4,}:|$)`, "i"))?.[1] ?? "");
 
-export async function describeImage({ image }) {
-  return ask({
-    system: "Beschreibe das Bild als Startprompt für einen Bild-Editor: Motiv, Pose, Licht, Kleidung, Ausschnitt und Perspektive. Antworte ausschließlich mit dem Prompt, ohne Einleitung.",
-    text: "Beschreibe dieses Bild als Startprompt.",
-    images: [image],
-  });
+export async function writePrompt({ targetModel, text, image, mode = "prompt" }) {
+  const info = await getEditModelInfo(targetModel);
+  const limit = info.promptCharacterLimit ?? 1500;
+
+  if (mode === "anatomy") {
+    const second = await chat({ system: ANATOMY_TASK, text: text?.trim() || "Beschreibe die Anatomie im Bild.", image });
+    if (second.error) return second;
+    return { text: second.text, limit, overLimit: second.text.length > limit, mode };
+  }
+
+  const first = await chat({ system: SYSTEM, text: text?.trim() || "Beschreibe das Bild.", image });
+  if (first.error) return first;
+
+  const prompt = field(first.text, "PROMPT");
+  const anatomy = field(first.text, "ANATOMY");
+  let result = prompt || first.text;
+
+  if (anatomy && !/^nude\.?$/i.test(anatomy)) {
+    result = `${result} ${anatomy}`.trim();
+  } else if (image) {
+    // ANATOMY was empty or only "nude": ask once more, only about anatomy.
+    const extra = await chat({ system: ANATOMY_TASK, text: "Beschreibe nur die sichtbare Anatomie.", image });
+    if (!extra.error) result = `${result} ${extra.text}`.trim();
+  }
+
+  return { text: result, limit, overLimit: result.length > limit, mode };
 }

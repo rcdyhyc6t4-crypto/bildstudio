@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { Loader2, ScanText, WandSparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2, ScanFace, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { describeEditImage, writeEditPrompt } from "@/lib/server-fns";
+import { writeEditPrompt } from "@/lib/server-fns";
 
 // Suggests a prompt only on a click and never sends anything by itself.
-export default function PromptWriter({ model, value, onChange, images, onSend }) {
+export default function PromptWriter({ model, value, onChange, assetId, onSend, runSignal = 0 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [suggestion, setSuggestion] = useState(null);
@@ -13,13 +13,11 @@ export default function PromptWriter({ model, value, onChange, images, onSend })
   const [previous, setPrevious] = useState(null);
   const [error, setError] = useState("");
 
-  const run = async (task) => {
+  const run = async (mode) => {
     setBusy(true);
     setError("");
     try {
-      const result = task === "describe"
-        ? await describeEditImage({ data: { image: images[0] } })
-        : await writeEditPrompt({ data: { targetModel: model, text: value, images: images.slice(0, 3) } });
+      const result = await writeEditPrompt({ data: { targetModel: model, text: value, assetId, mode } });
       if (result.error) return setError(result.error);
       setSuggestion(result.text);
       setOverLimit(Boolean(result.overLimit));
@@ -29,6 +27,13 @@ export default function PromptWriter({ model, value, onChange, images, onSend })
       setBusy(false);
     }
   };
+
+  // "Aus Bild ableiten" in the editor asks for one suggestion, never automatic.
+  useEffect(() => {
+    if (!runSignal) return;
+    setOpen(true);
+    run("prompt");
+  }, [runSignal]);
 
   const apply = () => {
     setPrevious(value);
@@ -47,11 +52,11 @@ export default function PromptWriter({ model, value, onChange, images, onSend })
       {open && (
         <div className="mb-3 space-y-2 rounded-lg border bg-secondary/40 p-3">
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => run("write")}>
+            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => run("prompt")}>
               {busy ? <Loader2 className="animate-spin" /> : <WandSparkles />} Vorschlag schreiben
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || !images.length} onClick={() => run("describe")}>
-              <ScanText /> Aus Bild beschreiben
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run("anatomy")}>
+              <ScanFace /> Nur Anatomie nachschärfen
             </Button>
           </div>
           {error && <p className="text-[13px] text-destructive">{error}</p>}
@@ -63,7 +68,7 @@ export default function PromptWriter({ model, value, onChange, images, onSend })
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={apply}>Übernehmen</Button>
                 <Button type="button" size="sm" variant="secondary" onClick={() => { apply(); onSend(suggestion); }}>Übernehmen und senden</Button>
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run("write")}>Neu schreiben</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run("prompt")}>Neu schreiben</Button>
               </div>
             </div>
           )}

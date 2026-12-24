@@ -33,7 +33,7 @@ export default function ImageViewer({ image, onClose }) {
           <DialogTitle className="pr-8 text-base font-medium">{image.prompt || "Bild"}</DialogTitle>
           <SignedImage image={image} className="mx-auto max-h-[65dvh] min-h-40 w-auto max-w-full rounded-lg object-contain" />
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button className="h-11" onClick={() => { close(); navigate({ to: "/bearbeiten", search: { bild: image.id } }); }}><Pencil /> Weiter bearbeiten</Button>
+            <Button className="h-11" onClick={() => { close(); navigate({ to: "/bilder" }); }}><Pencil /> In Bibliothek</Button>
             <Button className="h-11" variant="outline" onClick={() => saveImage(image)}><Download /> Speichern</Button>
             <Button className="h-11" variant={confirming ? "destructive" : "outline"} onClick={remove}><Trash2 /> {confirming ? "Wirklich löschen?" : "Löschen"}</Button>
           </div>

@@ -1,0 +1,53 @@
+{
+  "name": "ImageAsset",
+  "type": "object",
+  "properties": {
+    "file_url": {
+      "type": "string",
+      "description": "Privater Speicherort des Bildes"
+    },
+    "thumbnail_url": {
+      "type": "string",
+      "description": "Privater Speicherort des 400-px-Thumbnails"
+    },
+    "width": {
+      "type": "number"
+    },
+    "height": {
+      "type": "number"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "upload",
+        "result"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "upload"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "file_url"
+  ],
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

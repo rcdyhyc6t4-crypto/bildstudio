@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import SnippetCard from "@/components/prompts/SnippetCard";
+import OptionSelect from "@/components/studio/OptionSelect";
+import { Input } from "@/components/ui/input";
+import { stashPrompt } from "@/lib/assets";
+import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+
+export const Route = createFileRoute("/_authed/prompts")({
+  head: () => ({ meta: [{ title: "Prompt-Bibliothek – Bildstudio" }] }),
+  component: PromptsPage,
+});
+
+function PromptsPage() {
+  const [search, setSearch] = useState("");
+  const [tag, setTag] = useState("all");
+  const [model, setModel] = useState("all");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const { data, isPending } = useQuery({
+    queryKey: ["snippets"],
+    queryFn: () => base44.entities.PromptSnippet.list({ sort: "-created_date", limit: 200 }),
+  });
+  const all = data?.items ?? [];
+  const tags = [...new Set(all.flatMap((snippet) => snippet.tags ?? []))];
+  const term = search.trim().toLowerCase();
+  const items = all.filter((snippet) => (!term || `${snippet.title} ${snippet.text}`.toLowerCase().includes(term))
+    && (tag === "all" || (snippet.tags ?? []).includes(tag))
+    && (model === "all" || snippet.target_model === model));
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["snippets"] });
+
+  const load = async (snippet) => {
+    try {
+      await base44.entities.PromptSnippet.update(snippet.id, { usage_count: (snippet.usage_count ?? 0) + 1 });
+      await refresh();
+      stashPrompt({ text: snippet.text, model: snippet.target_model });
+      navigate({ to: "/bearbeiten" });
+    } catch {
+      toast.error("Der Prompt konnte nicht geladen werden. Bitte nochmal versuchen.");
+    }
+  };
+
+  const duplicate = async (snippet) => {
+    try {
+      await base44.entities.PromptSnippet.create({
+        title: `${snippet.title} (Kopie)`,
+        text: snippet.text,
+        target_model: snippet.target_model,
+        tags: snippet.tags ?? [],
+        is_favorite: false,
+        usage_count: 0,
+      });
+      await refresh();
+    } catch {
+      toast.error("Duplizieren hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
+
+  const favorite = async (snippet) => {
+    await base44.entities.PromptSnippet.update(snippet.id, { is_favorite: !snippet.is_favorite });
+    refresh();
+  };
+
+  const remove = async (snippet) => {
+    await base44.entities.PromptSnippet.delete(snippet.id);
+    refresh();
+  };
+
+  return (
+    <div className="px-4 pb-8 md:h-full md:overflow-y-auto md:px-5">
+      <div className="flex h-16 items-center gap-3">
+        <h1 className="text-xl md:text-2xl">Prompt-Bibliothek</h1>
+        {isPending && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+      </div>
+      <div className="mb-4 grid gap-2 md:grid-cols-[2fr_1fr_1fr]">
+        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Titel oder Text suchen" className="h-11 md:h-9" />
+        <OptionSelect label="Tag" value={tag} onChange={setTag} options={[["all", "Alle Tags"], ...tags.map((entry) => [entry, entry])]} />
+        <OptionSelect label="Modell" value={model} onChange={setModel} options={[["all", "Alle Modelle"], ...VENICE_EDIT_MODEL_OPTIONS]} />
+      </div>
+
+      {!isPending && !items.length ? (
+        <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">Hier erscheinen deine gespeicherten Prompts.</p>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {items.map((snippet) => (
+            <SnippetCard
+              key={snippet.id}
+              snippet={snippet}
+              onLoad={() => load(snippet)}
+              onDuplicate={() => duplicate(snippet)}
+              onFavorite={() => favorite(snippet)}
+              onDelete={() => remove(snippet)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
