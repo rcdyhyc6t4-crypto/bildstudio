@@ -182,6 +182,7 @@ const SelectionInput = {
   compact: z.boolean().default(false),
   sourceIsResult: z.boolean().default(false),
   faceProtect: z.boolean().default(true),
+  faceMask: z.boolean().default(false),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -222,7 +223,11 @@ export const prepareScene = createServerFn({ method: "POST" })
       ...data, hasHimSet: Boolean(data.himAssetId), refCount: data.identityAssetIds.length, scene, scenes,
     });
     const info = await readEditModelInfo(data.model);
-    const { kept, dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
+    // R68: mit Gesichtsschutz reist die Maske als zweites Bild mit, alle Positionen verschieben sich.
+    const slots = data.faceMask
+      ? [["base", data.baseAssetId], ["mask", "mask"], ...sceneSlots(data).slice(1)]
+      : sceneSlots(data);
+    const { kept, dropped } = orderSlots(slots, info.maxInputImages);
     // R69: der Gesichtsschutz hebt die Auflösung serverseitig an.
     const resolution = availability.autoSet.resolution ?? data.resolution;
     const built = buildScenePrompt({
@@ -277,6 +282,7 @@ export const runScene = createServerFn({ method: "POST" })
     prompt: z.string().min(1).max(33000),
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
+    mask: Picture.nullish(),
     ...SelectionInput,
     ...SlotInput,
   }))
@@ -310,10 +316,10 @@ export const runScene = createServerFn({ method: "POST" })
       delete urls.env;
     }
     const order = ["base", ...Object.keys(urls).filter((role) => role.startsWith("identity")).sort(), "env", "toy", "pose"];
-    const { kept, dropped } = orderSlots(
-      order.filter((role) => urls[role]).map((role) => [role, urls[role]]),
-      info.maxInputImages,
-    );
+    const ordered = order.filter((role) => urls[role]).map((role) => [role, urls[role]]);
+    // R68: die Maske steht direkt hinter dem Basisbild und wird nie verdrängt.
+    if (data.mask) ordered.splice(1, 0, ["mask", data.mask]);
+    const { kept, dropped } = orderSlots(ordered, info.maxInputImages);
     const images = kept.map(([, url]) => url);
     if (!images.length) return { status: 400, error: "Kein Basisbild vorhanden." };
 

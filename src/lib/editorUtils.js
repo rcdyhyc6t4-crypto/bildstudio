@@ -46,6 +46,21 @@ export function fluidMask(width, height) {
   return canvas.toDataURL("image/png");
 }
 
+// Inverse of headMask: everything may change except the head (R68 face protection).
+export function protectHeadMask(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#000000";
+  ctx.beginPath();
+  ctx.ellipse(width * 0.5, height * 0.26, width * 0.26, height * 0.26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  return canvas.toDataURL("image/png");
+}
+
 // White ellipse over the head area, used by "Gesicht nachziehen".
 export function headMask(width, height) {
   const canvas = document.createElement("canvas");

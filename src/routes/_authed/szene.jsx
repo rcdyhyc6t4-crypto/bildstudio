@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { fluidMask, headMask, imageSize } from "@/lib/editorUtils";
+import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
 import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -163,6 +163,9 @@ function ScenePage() {
     toast(`Auflösung auf ${next} angehoben: ihr Gesicht ist im Bild.`);
   }, [availability.autoSet.resolution, state.resolution]);
 
+  // R68: der Gesichtsschutz reist als Maske mit, alles außer dem Kopf darf sich ändern.
+  const faceMaskOn = Boolean(state.faceProtect) && scene?.her_face_in_frame !== false;
+
   // Greyed selections fall back to the first valid option, and say why.
   useEffect(() => {
     if (!scene) return;
@@ -224,7 +227,7 @@ function ScenePage() {
     setBusy(true);
     setError(null);
     try {
-      const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, compact: compactOverride, sourceIsResult: base[0]?.kind === "result", ...selection, ...ids, features } });
+      const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, compact: compactOverride, sourceIsResult: base[0]?.kind === "result", faceMask: faceMaskOn, ...selection, ...ids, features } });
       if (built.limit) setLimit(built.limit);
       if (built.resolution && built.resolution !== state.resolution) {
         setState((current) => ({ ...current, resolution: built.resolution }));
@@ -266,7 +269,11 @@ function ScenePage() {
     lock.current = true;
     setBusy(true);
     setError(null);
-    const payload = { model, prompt: promptEn.trim(), aspect, resolution: state.resolution, ...selection, ...ids };
+    const mask = faceMaskOn && base[0]?.width ? protectHeadMask(base[0].width, base[0].height) : null;
+    const payload = {
+      model, prompt: promptEn.trim(), aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      ...(mask ? { mask } : {}), ...selection, ...ids,
+    };
     try {
       let response = await runScene({ data: payload });
       setRuns((value) => value + 1);
@@ -409,8 +416,13 @@ function ScenePage() {
     try {
       const prompt = `fix only this: ${failed.map((finding) => finding.assertion.replaceAll("_", " ")).join(", ")}; keep everything else unchanged`;
       const usedModel = model || DEFAULT_EDIT_MODEL;
+      // R71: der Fix-Pass übergibt die Identitätsreferenz als echtes Eingabebild.
+      const reference = herRefs[0] ? await assetForEditor(herRefs[0]) : null;
       const response = await editImage({
-        data: { model: usedModel, prompt, base: result.image, mask: fluidMask(result.width, result.height), references: [], aspect: "auto", resolution: "2K" },
+        data: {
+          model: usedModel, prompt, base: result.image, mask: fluidMask(result.width, result.height),
+          references: reference ? [reference.dataUrl] : [], aspect: "auto", resolution: "2K",
+        },
       });
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
