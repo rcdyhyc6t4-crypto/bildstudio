@@ -3,6 +3,8 @@ import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 
 export default function AssetCard({ asset, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
+  const isEnv = asset.kind === "environment";
+  const isToy = asset.kind === "toy";
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-square w-full object-cover" />
@@ -14,8 +16,8 @@ export default function AssetCard({ asset, onBase, onReference, onEnv, onToy, on
         <div className="grid grid-cols-2 gap-1.5">
           <Button size="sm" variant="secondary" onClick={onBase}><ImagePlus /> Als Basis</Button>
           <Button size="sm" variant="outline" onClick={onReference}><Layers /> Als Referenz</Button>
-          <Button size="sm" variant="outline" onClick={onEnv}><House /> Als Umfeld</Button>
-          <Button size="sm" variant="outline" onClick={onToy}><ToyBrick /> Als Spielzeug</Button>
+          <Button size="sm" variant={isEnv ? "secondary" : "outline"} onClick={onEnv}><House /> {isEnv ? "Umfeld ✓" : "Als Umfeld"}</Button>
+          <Button size="sm" variant={isToy ? "secondary" : "outline"} onClick={onToy}><ToyBrick /> {isToy ? "Spielzeug ✓" : "Als Spielzeug"}</Button>
           <Button size="sm" variant="outline" onClick={onPrompt}><Sparkles /> Prompt daraus</Button>
           <Button size="sm" variant="ghost" onClick={onDelete}><Trash2 /> Löschen</Button>
         </div>

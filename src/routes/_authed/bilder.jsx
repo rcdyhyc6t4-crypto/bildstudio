@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
 import { Button } from "@/components/ui/button";
-import { stashPrompt } from "@/lib/assets";
+import { stashPrompt, uploadFile } from "@/lib/assets";
 import { writeEditPrompt } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL } from "@/lib/tools";
 
@@ -15,12 +15,19 @@ export const Route = createFileRoute("/_authed/bilder")({
   component: LibraryPage,
 });
 
-const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"]];
+const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"]];
+
+const KIND_TOAST = {
+  environment: "Als Umfeld markiert.",
+  toy: "Als Spielzeug markiert.",
+  upload: "Markierung entfernt.",
+};
 
 function LibraryPage() {
   const [kind, setKind] = useState("all");
   const [newest, setNewest] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -64,9 +71,25 @@ function LibraryPage() {
     try {
       await base44.entities.ImageAsset.update(asset.id, { kind });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
-      toast.success(kind === "environment" ? "Als Umfeld markiert." : "Als Spielzeug markiert.");
+      toast.success(KIND_TOAST[kind] ?? "Markierung gesetzt.");
     } catch {
       toast.error("Das hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
+
+  // Pictures uploaded here land in the library and can be marked afterwards.
+  const addFiles = async (fileList) => {
+    const files = [...fileList].filter((file) => file.type.startsWith("image/"));
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      for (const file of files) await uploadFile(file);
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success(files.length === 1 ? "Bild hochgeladen." : `${files.length} Bilder hochgeladen.`);
+    } catch {
+      toast.error("Der Upload hat nicht geklappt. Bitte nochmal versuchen.");
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -75,6 +98,18 @@ function LibraryPage() {
       <div className="flex h-16 items-center gap-3">
         <h1 className="text-xl md:text-2xl">Bildbibliothek</h1>
         {busy && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+        <label className="ml-auto inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploading ? "Wird geladen …" : "Hochladen"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            disabled={uploading}
+            onChange={(event) => { addFiles(event.target.files); event.target.value = ""; }}
+          />
+        </label>
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
         {KINDS.map(([value, label]) => (
@@ -95,8 +130,8 @@ function LibraryPage() {
               asset={asset}
               onBase={() => open(asset)}
               onReference={() => navigate({ to: "/bearbeiten", search: { refs: asset.id } })}
-              onEnv={() => mark(asset, "environment")}
-              onToy={() => mark(asset, "toy")}
+              onEnv={() => mark(asset, asset.kind === "environment" ? "upload" : "environment")}
+              onToy={() => mark(asset, asset.kind === "toy" ? "upload" : "toy")}
               onPrompt={() => promptFrom(asset)}
               onDelete={() => remove(asset)}
             />

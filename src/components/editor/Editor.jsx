@@ -194,7 +194,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setPicking(true)}><Library /> Aus Bibliothek</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setPicking(true)}><Library /> Prompt aus Bibliothek</Button>
               <Button type="button" size="sm" variant="outline" disabled={!baseAsset} onClick={() => setWriterSignal((value) => value + 1)}><WandSparkles /> Aus Bild ableiten</Button>
               <Button type="button" size="sm" variant="outline" disabled={!prompt.trim()} onClick={() => setSaving(true)}><Save /> Speichern</Button>
             </div>

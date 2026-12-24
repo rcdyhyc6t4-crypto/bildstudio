@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { Images, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { uploadFile } from "@/lib/assets";
+import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import { Button } from "@/components/ui/button";
+import { assetForEditor, uploadFile } from "@/lib/assets";
 
 // Upload field: every picture becomes a private ImageAsset with a 400 px thumbnail.
 export default function AssetPicker({ label, max, value, onChange, hint }) {
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const add = async (fileList) => {
     const files = [...fileList].filter((file) => file.type.startsWith("image/"));
@@ -18,6 +21,20 @@ export default function AssetPicker({ label, max, value, onChange, hint }) {
       onChange([...value, ...uploaded].slice(0, max));
     } catch {
       toast.error("Das Bild konnte nicht hochgeladen werden. Bitte nochmal versuchen.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Already uploaded pictures come straight out of the library.
+  const takeFromLibrary = async (asset) => {
+    setPicking(false);
+    setBusy(true);
+    try {
+      const source = await assetForEditor(asset);
+      onChange([...value, source].slice(0, max));
+    } catch {
+      toast.error("Das Bild konnte nicht geladen werden.");
     } finally {
       setBusy(false);
     }
@@ -59,7 +76,11 @@ export default function AssetPicker({ label, max, value, onChange, hint }) {
           />
         </label>
       )}
+      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy || value.length >= max} onClick={() => setPicking(true)}>
+        <Images /> Aus Bibliothek
+      </Button>
       {hint && <p className="mt-1.5 text-[13px] text-muted-foreground">{hint}</p>}
+      {picking && <AssetPickDialog onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
     </div>
   );
 }
