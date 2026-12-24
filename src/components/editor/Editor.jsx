@@ -21,6 +21,9 @@ const RESOLUTIONS = [["1K", "1K"], ["2K", "2K (Standard)"], ["4K", "4K"]];
 
 const PHOTO_REAL = "Shot on 35mm film, f/1.8, shallow depth of field, soft overcast daylight, visible skin pores, small blemishes, slight camera noise, muted natural color grading, unretouched. No skin smoothing, no plastic skin, no HDR, no oversaturation, no airbrush, no perfect symmetry.";
 
+// Every asset carries its picture either as data URL or as preview.
+const pictureOf = (item) => item.dataUrl ?? item.preview;
+
 const errorText = (error) => {
   if (error.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
   if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
@@ -86,9 +89,9 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
     const payload = {
       model,
       prompt: finalPrompt,
-      base: baseAsset.dataUrl,
+      base: pictureOf(baseAsset),
       mask: mask ?? null,
-      references: refs.map((item) => item.dataUrl),
+      references: refs.map(pictureOf),
       aspect,
       resolution,
     };
@@ -135,7 +138,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
           prompt: "Übernimm das Gesicht aus dem Referenzbild unverändert, alles andere bleibt gleich.",
           base: result.image,
           mask: headMask(result.width, result.height),
-          references: [baseAsset.dataUrl],
+          references: [pictureOf(baseAsset)],
           aspect: "auto",
           resolution: "2K",
         },

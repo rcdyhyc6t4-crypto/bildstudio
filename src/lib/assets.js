@@ -39,7 +39,7 @@ export async function uploadAsset({ dataUrl, width, height, kind }) {
     thumbnail_url: thumb?.file_uri ?? main.file_uri,
     width, height, kind, created_at: new Date().toISOString(),
   });
-  return { ...asset, preview: dataUrl, thumbnail: thumbData ?? dataUrl };
+  return { ...asset, dataUrl, preview: dataUrl, thumbnail: thumbData ?? dataUrl };
 }
 
 // Picked file: shrink to 2048 px, upload, record the asset.
