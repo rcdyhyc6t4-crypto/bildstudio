@@ -68,6 +68,13 @@
       "default": false,
       "description": "Dein Gesicht ist in dieser Position sichtbar"
     },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Fakten f\u00fcr die Anatomiepr\u00fcfung"
+    },
     "cameras": {
       "type": "array",
       "items": {

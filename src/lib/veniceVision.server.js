@@ -103,6 +103,40 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
   return { text: result, limit, overLimit: result.length > limit, mode };
 }
 
+// C5: checks the picture against the scene's assertions with the same vision model.
+const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus.";
+
+const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+
+// Turns the model's lines into findings; a single FAIL makes the whole picture red.
+export function parseFindings(text, assertions = []) {
+  const lines = clean(text).split("\n").map((line) => line.trim()).filter(Boolean);
+  const findings = assertions.map((assertion) => {
+    const needle = normalize(assertion);
+    const line = lines.find((entry) => normalize(entry).includes(needle));
+    if (!line) return { assertion, result: "unknown", note: "" };
+    const result = /\bfail\b/i.test(line) ? "fail" : /\bok\b/i.test(line) ? "ok" : "unknown";
+    const note = line.split(":").slice(1).join(":").replace(/\b(ok|fail)\b/i, "").trim().split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
+    return { assertion, result, note };
+  });
+  return {
+    verdict_anatomy: findings.some((finding) => finding.result === "fail") ? "fail" : "ok",
+    findings,
+  };
+}
+
+export async function anatomyCheck({ resultImage, assertions = [] }) {
+  if (!assertions.length) return { verdict_anatomy: "ok", findings: [] };
+  const system = `Prüfe das Bild gegen diese Liste: ${assertions.join(", ")}${ANATOMY_TAIL}`;
+  const answer = await chat({
+    system,
+    text: "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",
+    images: [resultImage],
+  });
+  if (answer.error) return answer;
+  return parseFindings(answer.text, assertions);
+}
+
 // Compares a result against the identity reference and returns a verdict.
 export async function faceCheck({ resultImage, identityImage }) {
   const answer = await chat({

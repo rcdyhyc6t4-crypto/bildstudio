@@ -1,6 +1,6 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, CAMERAS, ENVIRONMENTS, HIS_FACE_SCENES, HOLDERS, LIGHTS,
+  ACCESS_SCENES, AMOUNTS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HIS_FACE_SCENES, HOLDERS, LIGHTS,
   OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
@@ -118,6 +118,15 @@ export function computeAvailability(input) {
       if (OUTFIT_ACCESS.includes(entry.id)) continue;
       disabled.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
     }
+  }
+
+  // Bauch und Brust müssen frei sein, wenn das Sperma dorthin geht (C7, R93).
+  const FREE_BELLY = ["nude", "topless", "bra_down", "bottomless", "panties_aside", "dress_lifted"];
+  if (scene?.id === "cum_belly" || scene?.id === "cum_breasts") {
+    for (const entry of OUTFITS) {
+      if (!FREE_BELLY.includes(entry.id)) disabled.outfit[entry.id] = "Bauch oder Brust muss frei sein.";
+    }
+    if (!FREE_BELLY.includes(outfit)) warnings.push("Bauch oder Brust muss frei sein.");
   }
 
   // Du im Bild (R66–R75)
@@ -263,4 +272,19 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   }
 
   return problems;
+}
+
+// C4: scene facts plus the base facts from R84, R85 and R87.
+export function sceneAssertions(scene, cameraId) {
+  if (!scene) return [];
+  const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame"];
+  if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
+  const own = scene.assertions ?? ASSERTIONS[scene.id] ?? [];
+  return [...new Set([...base, ...own])];
+}
+
+// R95: the same assertion failed twice in a row.
+export function repeatedFindings(previous = [], current = []) {
+  const before = new Set((previous ?? []).filter((finding) => finding.result === "fail").map((finding) => finding.assertion));
+  return (current ?? []).filter((finding) => finding.result === "fail" && before.has(finding.assertion)).map((finding) => finding.assertion);
 }

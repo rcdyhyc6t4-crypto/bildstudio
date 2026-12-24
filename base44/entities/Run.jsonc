@@ -50,6 +50,36 @@
         "gray"
       ]
     },
+    "verdict_anatomy": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fail",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "assertion": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "credits_estimate": {
       "type": "number"
     },

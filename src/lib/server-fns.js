@@ -10,9 +10,9 @@ import { veniceGet } from "@/lib/veniceApi.server";
 import {
   editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
-import { faceCheck, writePrompt } from "@/lib/veniceVision.server";
+import { anatomyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
 import { buildScenePrompt } from "@/lib/sceneAssembler";
-import { computeAvailability, validateSceneRequest } from "@/lib/rules";
+import { computeAvailability, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -289,6 +289,23 @@ export const checkFace = createServerFn({ method: "POST" })
       loadAssetImage(base44, data.identityAssetId),
     ]);
     return faceCheck({ resultImage, identityImage });
+  });
+
+export const checkAnatomy = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    resultAssetId: z.string().max(64),
+    sceneId: z.string().max(64),
+    cameraId: z.string().max(30).nullish(),
+  }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const scene = await base44.entities.Scene.get(data.sceneId).catch(() => null);
+    const assertions = sceneAssertions(scene, data.cameraId);
+    if (!assertions.length) return { verdict_anatomy: "ok", findings: [], assertions };
+    const resultImage = await loadAssetImage(base44, data.resultAssetId);
+    const check = await anatomyCheck({ resultImage, assertions });
+    return { ...check, assertions };
   });
 
 export const getBalance = createServerFn({ method: "GET" })

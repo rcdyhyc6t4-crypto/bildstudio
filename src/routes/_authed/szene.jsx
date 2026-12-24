@@ -20,9 +20,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize } from "@/lib/editorUtils";
 import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES } from "@/lib/sceneCatalog";
-import { computeAvailability, resolveSelection } from "@/lib/rules";
+import { computeAvailability, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
-import { checkFace, editImage, getBalance, prepareScene, runScene, writeEditPrompt } from "@/lib/server-fns";
+import { checkAnatomy, checkFace, editImage, getBalance, prepareScene, runScene, writeEditPrompt } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
@@ -70,7 +70,9 @@ function ScenePage() {
   const [spent, setSpent] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(null);
+  const [repeatHint, setRepeatHint] = useState([]);
   const lock = useRef(false);
+  const previousFindings = useRef([]);
   const queryClient = useQueryClient();
 
   const { data: sceneData } = useQuery({ queryKey: ["scenes"], queryFn: () => base44.entities.Scene.list({ sort: "sort", limit: 100 }) });
@@ -220,20 +222,31 @@ function ScenePage() {
       setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      if (availability.faceCheck && identity[0]?.id) {
-        const verdict = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: identity[0].id } }).catch(() => null);
-        if (verdict && !verdict.error) {
-          await base44.entities.ImageAsset.update(asset.id, { verdict: verdict.verdict }).catch(() => {});
-          await base44.entities.Run.update(run.id, { verdict: verdict.verdict }).catch(() => {});
-          setResult((current) => (current ? { ...current, verdict: verdict.verdict, score: verdict.score } : current));
-        }
+      // Gesichts- und Anatomieprüfung laufen zusammen (C5).
+      const wantFace = availability.faceCheck && Boolean(identity[0]?.id);
+      const wantHim = availability.faceCheck && state.himVisible && Boolean(himSet?.asset_ids?.[0]);
+      const wantAnatomy = sceneAssertions(scene, state.cameraId).length > 0;
+      const [face, him, anatomy] = await Promise.all([
+        wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identity[0].id } }).catch(() => null) : null,
+        wantHim ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: himSet.asset_ids[0] } }).catch(() => null) : null,
+        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId } }).catch(() => null) : null,
+      ]);
+
+      if (face && !face.error) {
+        await base44.entities.ImageAsset.update(asset.id, { verdict: face.verdict }).catch(() => {});
+        await base44.entities.Run.update(run.id, { verdict: face.verdict }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdict: face.verdict, score: face.score } : current));
       }
-      if (availability.faceCheck && state.himVisible && himSet?.asset_ids?.[0]) {
-        const him = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: himSet.asset_ids[0] } }).catch(() => null);
-        if (him && !him.error) {
-          await base44.entities.Run.update(run.id, { verdict_him: him.verdict }).catch(() => {});
-          setResult((current) => (current ? { ...current, verdictHim: him.verdict } : current));
-        }
+      if (him && !him.error) {
+        await base44.entities.Run.update(run.id, { verdict_him: him.verdict }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdictHim: him.verdict } : current));
+      }
+      if (anatomy && !anatomy.error) {
+        const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
+        previousFindings.current = anatomy.findings ?? [];
+        await base44.entities.Run.update(run.id, { verdict_anatomy: anatomy.verdict_anatomy, findings: anatomy.findings }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdictAnatomy: anatomy.verdict_anatomy, findings: anatomy.findings } : current));
+        setRepeatHint(repeated);
       }
     } catch {
       setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
@@ -298,6 +311,15 @@ function ScenePage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const useAsBase = async () => {
+    if (!result?.assetId) return;
+    if (result.verdictAnatomy === "fail" && !window.confirm("Die Anatomieprüfung ist fehlgeschlagen. Trotzdem als Referenz verwenden?")) return;
+    const asset = await base44.entities.ImageAsset.get(result.assetId).catch(() => null);
+    if (!asset) return;
+    setBase([await assetForEditor(asset)]);
+    toast.success("Ergebnis ist jetzt das Basisbild.");
   };
 
   const savePreset = async () => {
@@ -553,7 +575,12 @@ function ScenePage() {
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} />
+          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} />
+          {repeatHint.length > 0 && (
+            <p className="mt-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-[13px]">
+              {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt für diese Szene nicht.
+            </p>
+          )}
         </section>
       </div>
 

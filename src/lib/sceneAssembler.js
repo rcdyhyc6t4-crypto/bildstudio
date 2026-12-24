@@ -15,6 +15,15 @@ const sentence = (text) => {
 };
 
 const SHEET_ENVS = ["env_bed", "env_sofa", "env_hotel"];
+const VAGINAL_PEN = [
+  "vag_sex", "missionary", "legs_shoulders", "pile_driver", "edge_of_bed", "bent_over_furniture",
+  "cowgirl", "reverse_cowgirl", "grinding_pov", "standing_behind", "wall_fuck", "carry_fuck",
+  "spooning", "pronebone", "face_down_ass_up", "anal_fingers", "both", "squirt_fuck", "squirt_riding", "double_stim",
+];
+const VAGINAL_OPEN = [
+  "vag_sex", "missionary", "legs_shoulders", "pile_driver", "edge_of_bed", "bent_over_furniture",
+  "standing_behind", "squirt_fuck", "anal_fingers", "both",
+];
 const ORAL_BLOW = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge"];
 const SUPINE = ["cum_belly", "cum_breasts", "cum_face", "cum_mouth", "after_sex"];
 
@@ -78,6 +87,10 @@ export function buildScenePrompt(input) {
     } else {
       push("male", BLOCKS.maleAnon.en, BLOCKS.maleAnon.de);
     }
+    push("bodies", "two clearly separate bodies", "zwei klar getrennte Körper"); // R90
+    if (cameraId === "cam_pov" || cameraId === "cam_pov_low") {
+      push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild"); // R88
+    }
   }
 
   // 3 PENIS (not for the after group, R38)
@@ -90,10 +103,16 @@ export function buildScenePrompt(input) {
   const pen = withMan && group !== "after" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de);
 
-  // 6 anatomy
+  // 6 anatomy — every penetration names its opening (R76–R79)
+  const showsOpenings = /vulva|genitals|openings|labia|anus/.test(scene.anatomy_en);
   let anatomy = scene.anatomy_en;
-  if (ORAL_BLOW.includes(scene.id)) anatomy += ", shaft partly visible, lips stretched around it"; // R11
+  if (ORAL_BLOW.includes(scene.id)) anatomy += ", lips stretched around the shaft, no vulva around the shaft"; // R11, R77
+  if (scene.id === "anal_sex" && penState !== "just_out") anatomy += ", anus stretched around the shaft, labia clearly separate below"; // R78
   if (group === "anal" && penState === "half") anatomy += ", anus stretched around the tip"; // R12
+  if (penState === "inside" && VAGINAL_PEN.includes(scene.id)) anatomy += ", penis in her vagina";
+  if (penState === "inside" && VAGINAL_OPEN.includes(scene.id)) anatomy += ", labia around the shaft, anus visible below"; // R79
+  if (showsOpenings) anatomy += ", vulva below the pubic hair, above the anus"; // R83
+  if (/kneel/i.test(scene.action_en)) anatomy += ", knees on the mattress"; // R89
   push("anatomy", anatomy, scene.anatomy_de);
 
   // OUTFIT (R57–R65)
@@ -106,6 +125,8 @@ export function buildScenePrompt(input) {
     push("modifier", OUTFIT_MODIFIERS[Math.floor(Math.random() * OUTFIT_MODIFIERS.length)], ""); // A4
     if (/on her back|collapsed on their backs/.test(scene.action_en)) push("pushed", "fabric pushed up", "Stoff hochgeschoben"); // R64
     if (!sourceClothed) push("fit", "natural fit, fabric follows her body", "natürlicher Sitz, der Stoff folgt ihrem Körper"); // R63
+    if (outfitEntry.id === "bra_down") push("braFit", "bra under the breasts, not over them", "BH unter den Brüsten, nicht darüber"); // R91
+    if (outfitEntry.id === "panties_aside") push("pantyFit", "panties around the hips, not on the leg", "Slip um die Hüften, nicht am Bein"); // R92
   } else if (outfitEntry?.id === "nude") {
     push("outfit", outfitEntry.en, outfitEntry.de);
   }
@@ -167,11 +188,14 @@ export function buildScenePrompt(input) {
   if (String(extras ?? "").trim()) push("extras", String(extras).trim(), String(extras).trim(), true);
 
   // 15 AMATEUR, 16 NEGATIVE
-  push("amateur", BLOCKS.amateur.en, BLOCKS.amateur.de, true);
+  push("amateur", `${BLOCKS.amateur.en} Two legs, two arms, five fingers per hand.`, BLOCKS.amateur.de, true); // R86
   let negative = BLOCKS.negative.en;
   if (withMan && himVisible) negative += " no stranger's face, no model look."; // R75
   else if (withMan) negative += " no male face.";
   if (fluid !== "none") negative += " no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount.";
+  negative += " exactly one woman, no extra limbs, no floating objects, no mirrored text."; // R85, R86
+  negative += withMan ? " one man." : " no man in frame."; // R84
+  if (cameraId === "cam_pov" || cameraId === "cam_pov_low") negative += " no phone in frame."; // R87
   push("negative", negative, BLOCKS.negative.de, true);
 
   // R34: over the model's character limit, AMATEUR goes first, then NEGATIVE, then Extras.
