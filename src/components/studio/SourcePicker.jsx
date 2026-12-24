@@ -7,7 +7,7 @@ import { assetForEditor } from "@/lib/assets";
 import { prepareImage } from "@/lib/prepareImage";
 import { cn } from "@/lib/utils";
 
-export default function SourcePicker({ label, max, sources, onChange }) {
+export default function SourcePicker({ label, max, sources, onChange, libraryKind }) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -69,7 +69,7 @@ export default function SourcePicker({ label, max, sources, onChange }) {
       <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => setPicking(true)}>
         <Images /> Aus Bibliothek
       </Button>
-      {picking && <AssetPickDialog onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
+      {picking && <AssetPickDialog kind={libraryKind} onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
     </div>
   );
 }

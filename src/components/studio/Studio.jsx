@@ -19,6 +19,7 @@ export default function Studio({ toolId, initialSources = [] }) {
   const tool = TOOLS[toolId];
   const [text, setText] = useState("");
   const [sources, setSources] = useState(initialSources);
+  const [background, setBackground] = useState([]);
   const [aspect, setAspect] = useState(tool.needsImage ? "original" : "1:1");
   const [resolution, setResolution] = useState("1.5K");
   const [count, setCount] = useState("1");
@@ -29,18 +30,28 @@ export default function Studio({ toolId, initialSources = [] }) {
   const { pending, generate } = useGenerate();
   const resultsRef = useRef(null);
 
-  const hint = (tool.needsImage && !sources.length && "Erst ein Bild auswählen") || (tool.promptLabel && !text.trim() && "Erst Text eingeben") || "";
+  const hasBackground = toolId === "background" && background.length > 0;
+  const hint = (tool.needsImage && !sources.length && "Erst ein Bild auswählen") || (tool.promptLabel && !text.trim() && !hasBackground && "Erst Text eingeben") || "";
   const ratios = [...(tool.needsImage ? [["original", "Wie Original"]] : []), ...RATIOS.map((ratio) => [ratio, RATIO_LABELS[ratio] ?? ratio])];
   // Tools that start from a photo use Venice's edit models, "Bild erstellen" its generation models.
   const editMode = tool.needsImage && !tool.transparent;
 
+  // A picked background image replaces the typed description.
+  const buildText = () => {
+    if (hasBackground) {
+      const extra = text.trim() ? ` ${text.trim()}` : "";
+      return `Replace only the background with the background of the second reference image.${extra} Match light and shadows to the subject. Do not change the subject.`;
+    }
+    return tool.build(text.trim());
+  };
+
   const start = () => {
     generate({
-      prompt: withStyle(tool.build(text.trim()), tool.style ? style : "none"),
+      prompt: withStyle(buildText(), tool.style ? style : "none"),
       note: text.trim() || tool.title, tool: toolId, resolution, provider, model, editModel,
       aspect: aspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : aspect,
       transparent: Boolean(tool.transparent),
-      sources: sources.map(({ imageId, dataUrl }) => (imageId ? { imageId } : { dataUrl })),
+      sources: [...sources, ...background].map(({ imageId, dataUrl }) => (imageId ? { imageId } : { dataUrl })),
     }, Number(count));
     if (window.matchMedia("(max-width: 1023px)").matches) resultsRef.current?.scrollIntoView({ behavior: "smooth" });
   };
@@ -54,6 +65,15 @@ export default function Studio({ toolId, initialSources = [] }) {
           <div className="flex-1 space-y-4 pb-4">
             <KeyNotice provider={provider} />
             {tool.needsImage && picker}
+            {toolId === "background" && (
+              <SourcePicker
+                label="Hintergrund aus der Bibliothek (optional)"
+                max={1}
+                sources={background}
+                onChange={setBackground}
+                libraryKind="environment"
+              />
+            )}
             {tool.promptLabel && <PromptField tool={tool} toolId={toolId} value={text} onChange={setText} />}
             <div className={provider === "venice" ? "grid grid-cols-2 gap-2 md:gap-3" : ""}>
               <OptionSelect label="Anbieter" value={provider} onChange={setProvider} options={PROVIDERS} />
