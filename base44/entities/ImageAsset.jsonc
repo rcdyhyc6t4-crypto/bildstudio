@@ -16,6 +16,10 @@
     "height": {
       "type": "number"
     },
+    "hash": {
+      "type": "string",
+      "description": "SHA-256 des Bildinhalts, erkennt doppelte Bilder"
+    },
     "kind": {
       "type": "string",
       "enum": [

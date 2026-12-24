@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices, Loader2, Save, Send, Wand2 } from "lucide-react";
@@ -6,34 +6,42 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
-import ChoiceChips from "@/components/scene/ChoiceChips";
+import GatedChips from "@/components/scene/GatedChips";
+import IdentityFeatures from "@/components/scene/IdentityFeatures";
+import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import SceneResult from "@/components/scene/SceneResult";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { headMask, imageSize } from "@/lib/editorUtils";
-import { camerasFor } from "@/lib/sceneAssembler";
-import { CAMERAS, ENVIRONMENTS, HOLDERS, TOYS } from "@/lib/sceneCatalog";
+import { fluidMask, headMask, imageSize } from "@/lib/editorUtils";
+import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES } from "@/lib/sceneCatalog";
+import { computeAvailability, resolveSelection } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { checkFace, editImage, getBalance, prepareScene, runScene, writeEditPrompt } from "@/lib/server-fns";
-import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Szenen-Generator – Bildstudio" }] }),
   component: ScenePage,
 });
 
-const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K"], ["4K", "4K"]];
-const DEFAULTS = { sceneId: "", cameraId: "", envId: "env_bed", toyId: "", holderId: "she", resolution: "1K", extras: "" };
+const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K (bei Flüssigkeit)"], ["4K", "4K"]];
+const DEFAULTS = {
+  sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
+  penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
+};
 
 const errorText = (error) => {
   if (error.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
   if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
   if (error.status === 413) return "Zu viele Referenzen. Bitte Umfeld, Spielzeug oder Pose weglassen.";
+  if (error.status === 409) return error.error;
   return error.error;
 };
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function ScenePage() {
   const [state, setState] = useState(() => ({ ...DEFAULTS, ...loadSceneState() }));
@@ -47,13 +55,17 @@ function ScenePage() {
   const [promptDe, setPromptDe] = useState("");
   const [aspect, setAspect] = useState("9:16");
   const [cost, setCost] = useState(null);
+  const [credits, setCredits] = useState(null);
+  const [builtWarnings, setBuiltWarnings] = useState([]);
   const [dropped, setDropped] = useState([]);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [runs, setRuns] = useState(0);
+  const [spent, setSpent] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(null);
+  const lock = useRef(false);
   const queryClient = useQueryClient();
 
   const { data: sceneData } = useQuery({ queryKey: ["scenes"], queryFn: () => base44.entities.Scene.list({ sort: "sort", limit: 100 }) });
@@ -79,65 +91,74 @@ function ScenePage() {
 
   useEffect(() => {
     if (scene || !scenes.length) return;
-    const first = scenes[0];
-    setState((current) => ({ ...current, sceneId: first.id, cameraId: camerasFor(first)[0] ?? "", envId: first.default_env ?? "env_bed" }));
+    setState((current) => ({ ...current, sceneId: scenes[0].id }));
   }, [scenes, scene]);
 
-  const cameras = camerasFor(scene).map((id) => CAMERAS.find((entry) => entry.id === id)).filter(Boolean);
-  const toyOptions = scene?.toy_allowed ? TOYS : [];
-  const holderOptions = state.toyId ? HOLDERS : [];
+  const availability = useMemo(() => computeAvailability({ ...state, scene, scenes }), [state, scene, scenes]);
 
-  const pickScene = (id) => {
-    const next = scenes.find((entry) => entry.id === id);
-    const allowed = camerasFor(next);
-    setState((current) => ({
-      ...current,
-      sceneId: id,
-      cameraId: allowed.includes(current.cameraId) ? current.cameraId : allowed[0] ?? "",
-      envId: next?.default_env ?? current.envId,
-      toyId: next?.toy_allowed ? current.toyId : "",
-    }));
-  };
+  // Greyed selections fall back to the first valid option, and say why.
+  useEffect(() => {
+    if (!scene) return;
+    const { selection, changes } = resolveSelection({ scene, scenes, selection: state });
+    if (!changes.length) return;
+    setState((current) => ({ ...current, ...selection }));
+    changes.forEach((change) => toast(change.reason));
+  }, [scene, scenes, state]);
 
-  const roll = () => {
-    if (!scenes.length) return;
-    const next = scenes[Math.floor(Math.random() * scenes.length)];
-    const allowed = camerasFor(next);
-    setState((current) => ({
-      ...current,
-      sceneId: next.id,
-      cameraId: allowed[Math.floor(Math.random() * allowed.length)] ?? "",
-      envId: ENVIRONMENTS[Math.floor(Math.random() * ENVIRONMENTS.length)].id,
-      toyId: next.toy_allowed ? TOYS[Math.floor(Math.random() * TOYS.length)].id : "",
-      holderId: next.toy_allowed ? HOLDERS[Math.floor(Math.random() * 2)].id : "she",
-    }));
-  };
-
+  const features = (defaultSet?.feature_list ?? []).filter((entry) => entry?.visible && entry.label).map((entry) => ({ label: entry.label, visible: true }));
   const ids = {
     baseAssetId: base[0]?.id ?? "",
-    identityAssetId: identity[0]?.id ?? null,
+    identityAssetId: identity[0]?.id ?? "",
     envAssetId: envAsset[0]?.id ?? null,
     toyAssetId: toyAsset[0]?.id ?? null,
     poseAssetId: poseAsset[0]?.id ?? null,
   };
+  const selection = {
+    sceneId: state.sceneId, cameraId: state.cameraId, envId: state.envId, lightId: state.lightId,
+    toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
+    toyState: state.toyState || null, amount: state.amount || null,
+  };
+
+  const pickScene = (id) => {
+    const next = scenes.find((entry) => entry.id === id);
+    setState((current) => ({ ...current, sceneId: id, envId: next?.default_env ?? current.envId }));
+  };
+
+  const roll = () => {
+    const pool = scenes.filter((entry) => !availability.disabled.scene[entry.id]);
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const seed = { ...state, sceneId: pick.id, envId: pick.default_env ?? "env_bed", toyId: "", holderId: "she", penState: "inside", toyState: "toy_inserted" };
+    const { selection: resolved } = resolveSelection({ scene: pick, scenes, selection: seed });
+    const rules = computeAvailability({ ...resolved, scene: pick, scenes });
+    const random = (list, key) => {
+      const valid = list.filter((option) => !rules.disabled[key][option.id]);
+      return valid.length ? valid[Math.floor(Math.random() * valid.length)].id : resolved[key];
+    };
+    setState({
+      ...resolved,
+      cameraId: random(CAMERAS, "camera"),
+      envId: random(ENVIRONMENTS, "env"),
+      lightId: random(LIGHTS, "light"),
+      toyId: resolved.toyId ? resolved.toyId : random(TOYS, "toy"),
+      amount: rules.show.amount ? random(AMOUNTS, "amount") : resolved.amount,
+    });
+  };
 
   const build = async () => {
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
+    if (!model) return toast.error("Bitte erst ein Modell wählen.");
     setBusy(true);
     setError(null);
     try {
-      const built = await prepareScene({
-        data: {
-          model: model || VENICE_EDIT_MODEL_OPTIONS[0][0],
-          sceneId: scene.id, cameraId: state.cameraId, envId: state.envId,
-          toyId: state.toyId || null, holderId: state.holderId || null, extras: state.extras, ...ids,
-        },
-      });
+      const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, ...selection, ...ids, features } });
       if (built.error) return setError(built);
       setPromptEn(built.prompt_en);
       setPromptDe(built.prompt_de);
       setAspect(built.aspect_ratio);
       setCost(built.cost_estimate);
+      setCredits(built.credits_estimate);
+      setBuiltWarnings(built.warnings ?? []);
       setDropped(built.dropped_roles ?? []);
     } catch {
       setError({ status: 0, error: "Prompt bauen hat nicht geklappt." });
@@ -147,6 +168,8 @@ function ScenePage() {
   };
 
   const send = async () => {
+    if (lock.current) return;
+    if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
@@ -155,13 +178,16 @@ function ScenePage() {
       return;
     }
     setConfirming(false);
+    lock.current = true;
     setBusy(true);
     setError(null);
-    const payload = { model, prompt: promptEn.trim(), aspect, resolution: state.resolution, ...ids };
+    const payload = { model, prompt: promptEn.trim(), aspect, resolution: state.resolution, ...selection, ...ids };
     try {
       let response = await runScene({ data: payload });
+      setRuns((value) => value + 1);
+      setSpent((value) => value + (response.credits_estimate ?? credits ?? 0));
       if (response.status === 422 && response.retryable) {
-        await new Promise((resolve) => setTimeout(resolve, 5000));
+        await sleep(5000);
         response = await runScene({ data: payload });
       }
       if (response.error) return setError(response);
@@ -170,21 +196,54 @@ function ScenePage() {
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene?.id, reference_ids: [base[0]?.id, identity[0]?.id].filter(Boolean) },
+        extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, identity[0]?.id].filter(Boolean) },
       });
-      setRuns((value) => value + 1);
-      setResult({ image: response.image, assetId: asset.id, width, height });
+      const run = await base44.entities.Run.create({
+        scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
+        asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
+        credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
+      });
+      setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      if (identity[0]?.id) {
+      if (availability.faceCheck && identity[0]?.id) {
         const verdict = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: identity[0].id } }).catch(() => null);
         if (verdict && !verdict.error) {
           await base44.entities.ImageAsset.update(asset.id, { verdict: verdict.verdict }).catch(() => {});
+          await base44.entities.Run.update(run.id, { verdict: verdict.verdict }).catch(() => {});
           setResult((current) => (current ? { ...current, verdict: verdict.verdict, score: verdict.score } : current));
         }
       }
     } catch {
       setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const fluidPass = async () => {
+    if (!result || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const prompt = scene?.fluid === "semen"
+        ? "a small amount of semen, thin, slightly milky and translucent, irregular strands and small clumps, slowly running, partly absorbed, thin, natural"
+        : "out of her urethra between the labia, thin and water-like, moderate amount, while she comes, thin, natural";
+      const response = await editImage({
+        data: { model: model || DEFAULT_EDIT_MODEL, prompt, base: result.image, mask: fluidMask(result.width, result.height), references: [], aspect: "auto", resolution: "2K" },
+      });
+      if (response.error) return setError(response);
+      const { width, height } = await imageSize(response.image);
+      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result", extra: { prompt, model: model || DEFAULT_EDIT_MODEL, resolution: "2K", scene_id: scene?.id } });
+      await base44.entities.Run.create({
+        scene_id: scene?.id ?? "", prompt_en: prompt, model: model || DEFAULT_EDIT_MODEL, resolution: "2K",
+        asset_id: asset.id, parent_asset_id: result.assetId ?? "", created_at: new Date().toISOString(),
+      });
+      setResult({ image: response.image, assetId: asset.id, width, height });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+    } catch {
+      setError({ status: 0, error: "Flüssigkeit nachsetzen hat nicht geklappt." });
     } finally {
       setBusy(false);
     }
@@ -199,16 +258,13 @@ function ScenePage() {
         data: {
           model: "firered-image-edit",
           prompt: "face identical to reference, keep the phone photo look, do not change hair",
-          base: result.image,
-          mask: headMask(result.width, result.height),
-          references: [identity[0].dataUrl],
-          aspect: "auto",
-          resolution: "1K",
+          base: result.image, mask: headMask(result.width, result.height), references: [identity[0].dataUrl],
+          aspect: "auto", resolution: "1K",
         },
       });
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
-      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result", extra: { prompt: "face redraw", model: "firered-image-edit", resolution: "1K" } });
+      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result", extra: { prompt: "face redraw", model: "firered-image-edit", resolution: "1K", scene_id: scene?.id } });
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       const verdict = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: identity[0].id } }).catch(() => null);
@@ -229,8 +285,9 @@ function ScenePage() {
     try {
       await base44.entities.ScenePreset.create({
         name: `${scene.label_de}${camera ? ` · ${camera.label}` : ""}`,
-        scene_id: scene.id, toy_id: state.toyId || "", toy_holder: state.holderId || "",
-        env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "", camera_id: state.cameraId,
+        scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
+        toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
+        camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
       });
       queryClient.invalidateQueries({ queryKey: ["scene-presets"] });
@@ -246,8 +303,12 @@ function ScenePage() {
       sceneId: preset.scene_id ?? current.sceneId,
       cameraId: preset.camera_id ?? current.cameraId,
       envId: preset.env_id ?? current.envId,
+      lightId: preset.light_id || current.lightId,
       toyId: preset.toy_id ?? "",
+      toyState: preset.toy_state || current.toyState,
       holderId: preset.toy_holder || "she",
+      penState: preset.pen_state || current.penState,
+      amount: preset.fluid_amount || current.amount,
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
     }));
@@ -266,7 +327,7 @@ function ScenePage() {
     setBusy(true);
     try {
       const suggestion = await writeEditPrompt({
-        data: { targetModel: model || VENICE_EDIT_MODEL_OPTIONS[0][0], text: state.extras, assetId: base[0].id, mode: "extras" },
+        data: { targetModel: model || DEFAULT_EDIT_MODEL, text: state.extras, assetId: base[0].id, mode: "extras" },
       });
       if (suggestion.error) return toast.error(suggestion.error);
       setState((current) => ({ ...current, extras: suggestion.text }));
@@ -299,6 +360,15 @@ function ScenePage() {
     setPicking(null);
   };
 
+  const hashClash = Boolean(base[0]?.hash && identity[0]?.hash && base[0].hash === identity[0].hash);
+  const warnings = [
+    ...(hashClash ? ["Basisbild und Identität sind dasselbe Bild. Die Identität braucht ein eigenes Foto."] : []),
+    ...(identity[0] ? [] : ["Ohne Identitätsreferenz prüft der Gesichts-Check nichts."]),
+    ...availability.warnings,
+    ...builtWarnings,
+  ];
+  const canFluid = Boolean(result && availability.show.fluidPass);
+
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
       <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:px-5">
@@ -313,14 +383,36 @@ function ScenePage() {
           <div className="flex-1 space-y-4 pb-4">
             <AssetSlot label="Basisbild (Pflicht)" value={base} onChange={setBase} onPick={() => setPicking("base")} />
             <AssetSlot label="Identität (Referenz)" value={identity} onChange={(next) => { setIdentity(next); ensureIdentitySet(next); }} onPick={() => setPicking("identity")} hint="Kommt automatisch aus dem Standard-IdentitySet." />
+            <IdentityFeatures identitySet={defaultSet} onChanged={() => queryClient.invalidateQueries({ queryKey: ["identity-sets"] })} />
 
-            <ChoiceChips label="Szene" value={state.sceneId} onChange={pickScene} options={scenes.map((entry) => ({ id: entry.id, label: entry.label_de }))} empty="Szenen werden geladen …" />
-            <ChoiceChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={cameras} />
-            <ChoiceChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS.map((entry) => ({ id: entry.id, label: entry.label }))} />
+            <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={availability.disabled.scene} />
+
+            {availability.show.pen && (
+              <GatedChips
+                label="Einführung"
+                value={state.penState}
+                onChange={(penState) => setState((current) => ({ ...current, penState }))}
+                options={PEN_STATES}
+                disabled={availability.disabled.pen}
+                hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
+              />
+            )}
+
+            <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={availability.disabled.camera} />
+            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={availability.disabled.env} />
             <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
-            <ChoiceChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={toyOptions.map((entry) => ({ id: entry.id, label: entry.label }))} empty="Diese Szene nutzt kein Spielzeug." />
-            <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />
-            <ChoiceChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={holderOptions} empty="Erst ein Spielzeug wählen." />
+            <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} disabled={availability.disabled.light} />
+
+            {availability.show.toy && (
+              <>
+                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} disabled={availability.disabled.toy} />
+                <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={availability.disabled.toyState} />
+                <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />
+                <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={availability.disabled.holder} />
+              </>
+            )}
+
+            <GatedChips label="Menge" value={state.amount} onChange={(amount) => setState((current) => ({ ...current, amount }))} options={AMOUNTS} disabled={availability.disabled.amount} />
             <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
@@ -350,13 +442,22 @@ function ScenePage() {
 
             <ScenePromptFields promptEn={promptEn} promptDe={promptDe} onChangeEn={setPromptEn} />
 
-            {(cost != null || dropped.length > 0) && (
+            {(cost != null || credits != null || dropped.length > 0) && (
               <p className="text-[13px] text-muted-foreground">
-                {cost != null && `Geschätzte Kosten: ${cost.toFixed(2)} $`}
+                {credits != null && `Geschätzt: ≈ ${credits} Credits`}
+                {cost != null && ` (${cost.toFixed(2)} $)`}
                 {dropped.length > 0 && ` · Verdrängt: ${dropped.join(", ")}`}
               </p>
             )}
-            <p className="text-[13px] text-muted-foreground">Läufe in dieser Sitzung: {runs}{balance?.available ? ` · Guthaben ${balance.balance}` : balance?.reason ? ` · ${balance.reason}` : ""}</p>
+            <p className="text-[13px] text-muted-foreground">
+              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.balance}` : balance?.reason ? ` · ${balance.reason}` : ""}
+            </p>
+
+            {warnings.length > 0 && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-[13px]">
+                {warnings.map((warning) => <p key={warning}>{warning}</p>)}
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
@@ -390,7 +491,7 @@ function ScenePage() {
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          <SceneResult result={result} busy={busy} onFace={faceRedraw} />
+          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} />
         </section>
       </div>
 

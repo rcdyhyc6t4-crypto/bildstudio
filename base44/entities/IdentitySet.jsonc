@@ -15,6 +15,21 @@
     "is_default": {
       "type": "boolean",
       "default": false
+    },
+    "feature_list": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
     }
   },
   "required": [

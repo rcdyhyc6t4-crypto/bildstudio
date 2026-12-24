@@ -12,6 +12,7 @@ import {
 } from "@/lib/veniceEdit.server";
 import { faceCheck, writePrompt } from "@/lib/veniceVision.server";
 import { buildScenePrompt } from "@/lib/sceneAssembler";
+import { computeAvailability, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -160,6 +161,20 @@ const SlotInput = {
   poseAssetId: z.string().max(64).nullish(),
 };
 
+// Selection the rules engine and the assembler both read.
+const SelectionInput = {
+  sceneId: z.string().max(64),
+  cameraId: z.string().max(30),
+  envId: z.string().max(30),
+  lightId: z.string().max(30),
+  toyId: z.string().max(30).nullish(),
+  holderId: z.string().max(30).nullish(),
+  penState: z.string().max(30).nullish(),
+  toyState: z.string().max(30).nullish(),
+  amount: z.string().max(30).nullish(),
+  features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
+};
+
 // Priority for dropping: identity stays longest, pose drops first.
 const sceneSlots = (ids) => [
   ["identity", ids.identityAssetId],
@@ -169,38 +184,53 @@ const sceneSlots = (ids) => [
   ["pose", ids.poseAssetId],
 ];
 
+const loadScenes = async (base44, sceneId) => {
+  const scene = await base44.entities.Scene.get(sceneId).catch(() => null);
+  const scenes = (await base44.entities.Scene.list({ limit: 100 })).items ?? [];
+  return { scene, scenes };
+};
+
+const creditsOf = (usd) => (usd == null ? null : Math.round(usd * 1000));
+
 export const prepareScene = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({
     model: z.string().max(60),
-    sceneId: z.string().max(64),
-    cameraId: z.string().max(30),
-    envId: z.string().max(30),
-    toyId: z.string().max(30).nullish(),
-    holderId: z.string().max(30).nullish(),
+    resolution: z.enum(["1K", "2K", "4K"]),
     extras: z.string().max(4000).default(""),
+    ...SelectionInput,
     ...SlotInput,
   }))
   .handler(async ({ data, context }) => {
     if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
-    const scene = await context.getBase44().entities.Scene.get(data.sceneId).catch(() => null);
+    const { scene, scenes } = await loadScenes(context.getBase44(), data.sceneId);
     if (!scene) return { status: 400, error: "Szene nicht gefunden." };
 
+    const problems = validateSceneRequest({ scene, scenes, selection: data });
+    if (problems.length) return { status: 409, error: problems[0], problems };
+
+    const availability = computeAvailability({ ...data, scene, scenes });
     const info = await readEditModelInfo(data.model);
     const { dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
     const built = buildScenePrompt({
+      ...data,
       scene,
-      cameraId: data.cameraId,
-      envId: data.envId,
-      toyId: data.toyId,
-      holderId: data.holderId,
       envAssetId: data.envAssetId,
       toyAssetId: data.toyAssetId,
       poseAssetId: data.poseAssetId,
-      extras: data.extras,
+      identityFeatures: data.features,
+      charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = Math.max(1, sceneSlots(data).filter(([, id]) => id).length - dropped.length);
-    return { ...built, cost_estimate: await estimateCost(data.model, used), dropped_roles: dropped, max_input_images: info.maxInputImages };
+    const cost = await estimateCost(data.model, used);
+    return {
+      ...built,
+      warnings: [...built.warnings, ...availability.warnings],
+      dropped_roles: [...new Set([...built.dropped_roles, ...dropped])],
+      cost_estimate: cost,
+      credits_estimate: creditsOf(cost),
+      max_input_images: info.maxInputImages,
+    };
   });
 
 export const runScene = createServerFn({ method: "POST" })
@@ -210,13 +240,23 @@ export const runScene = createServerFn({ method: "POST" })
     prompt: z.string().min(1).max(33000),
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
+    ...SelectionInput,
     ...SlotInput,
   }))
   .handler(async ({ data, context }) => {
     if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
     const base44 = context.getBase44();
-    const info = await readEditModelInfo(data.model);
+    const { scene, scenes } = await loadScenes(base44, data.sceneId);
 
+    // Section 7: the same rules as the page, answered with 409.
+    const problems = validateSceneRequest({ scene, scenes, selection: data, prompt: data.prompt });
+    if (problems.length) return { status: 409, error: problems[0], problems };
+
+    const info = await readEditModelInfo(data.model);
+    const limit = info.promptCharacterLimit ?? 1500;
+    if (data.prompt.length > limit) {
+      return { status: 409, error: `Der Prompt ist zu lang für dieses Modell (max ${limit} Zeichen).` };
+    }
     const urls = {};
     for (const [role, id] of sceneSlots(data)) {
       if (id) urls[role] = await loadAssetImage(base44, id);
@@ -230,7 +270,8 @@ export const runScene = createServerFn({ method: "POST" })
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
     });
-    return result.error ? result : { image: result.image, dropped_roles: dropped };
+    const cost = await estimateCost(data.model, images.length);
+    return result.error ? result : { image: result.image, dropped_roles: dropped, credits_estimate: creditsOf(cost) };
   });
 
 export const checkFace = createServerFn({ method: "POST" })

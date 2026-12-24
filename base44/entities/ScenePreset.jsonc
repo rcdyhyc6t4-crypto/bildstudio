@@ -8,7 +8,13 @@
     "scene_id": {
       "type": "string"
     },
+    "pen_state": {
+      "type": "string"
+    },
     "toy_id": {
+      "type": "string"
+    },
+    "toy_state": {
       "type": "string"
     },
     "toy_holder": {
@@ -21,6 +27,12 @@
       "type": "string"
     },
     "camera_id": {
+      "type": "string"
+    },
+    "light_id": {
+      "type": "string"
+    },
+    "fluid_amount": {
       "type": "string"
     },
     "model": {

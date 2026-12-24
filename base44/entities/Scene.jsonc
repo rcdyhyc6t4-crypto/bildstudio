@@ -2,6 +2,27 @@
   "name": "Scene",
   "type": "object",
   "properties": {
+    "group": {
+      "type": "string",
+      "enum": [
+        "solo",
+        "oral",
+        "vaginal",
+        "anal",
+        "cum",
+        "squirt",
+        "after"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink",
+        "yellow",
+        "red",
+        "green",
+        "gray"
+      ]
+    },
     "label_de": {
       "type": "string"
     },
@@ -12,15 +33,33 @@
       "type": "boolean",
       "default": false
     },
+    "fluid": {
+      "type": "string",
+      "enum": [
+        "none",
+        "squirt",
+        "semen"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "yellow"
+      ],
+      "default": "none"
+    },
     "toy_allowed": {
       "type": "boolean",
       "default": false
     },
-    "toy_required": {
+    "toy_forced": {
+      "type": "string",
+      "description": "wall oder clit, leer wenn frei"
+    },
+    "needs_visible_vulva": {
       "type": "boolean",
       "default": false
     },
-    "squirt": {
+    "hand_action": {
       "type": "boolean",
       "default": false
     },
@@ -29,6 +68,12 @@
       "items": {
         "type": "string"
       }
+    },
+    "pen_state_fixed": {
+      "type": "string"
+    },
+    "toy_state_fixed": {
+      "type": "string"
     },
     "action_en": {
       "type": "string"
@@ -51,6 +96,7 @@
     }
   },
   "required": [
+    "group",
     "label_de",
     "action_en"
   ],

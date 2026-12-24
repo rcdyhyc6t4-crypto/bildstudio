@@ -28,6 +28,24 @@ export function downloadImage(dataUrl, name = "bearbeitet.png") {
   link.click();
 }
 
+// White area over vulva and the sheet below her, used by "Flüssigkeit nachsetzen".
+export function fluidMask(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.ellipse(width * 0.5, height * 0.56, width * 0.3, height * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(width * 0.5, height * 0.82, width * 0.42, height * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  return canvas.toDataURL("image/png");
+}
+
 // White ellipse over the head area, used by "Gesicht nachziehen".
 export function headMask(width, height) {
   const canvas = document.createElement("canvas");

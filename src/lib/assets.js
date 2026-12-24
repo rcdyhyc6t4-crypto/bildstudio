@@ -27,6 +27,17 @@ const thumbnailOf = (dataUrl) => new Promise((resolve) => {
   image.src = dataUrl;
 });
 
+// SHA-256 of the picture bytes, so the same picture can be recognized again.
+const hashOf = async (dataUrl) => {
+  try {
+    const bytes = dataUrlToFile(dataUrl, "hash.png").arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", await bytes);
+    return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+};
+
 // Stores a picture privately and records it as an ImageAsset.
 export async function uploadAsset({ dataUrl, width, height, kind, extra = {} }) {
   const main = await base44.integrations.Core.UploadPrivateFile({ file: dataUrlToFile(dataUrl, `bild-${Date.now()}.png`) });
@@ -37,7 +48,7 @@ export async function uploadAsset({ dataUrl, width, height, kind, extra = {} }) 
   const asset = await base44.entities.ImageAsset.create({
     file_url: main.file_uri,
     thumbnail_url: thumb?.file_uri ?? main.file_uri,
-    width, height, kind, ...extra, created_at: new Date().toISOString(),
+    width, height, kind, hash: await hashOf(dataUrl), ...extra, created_at: new Date().toISOString(),
   });
   return { ...asset, dataUrl, preview: dataUrl, thumbnail: thumbData ?? dataUrl };
 }
@@ -54,7 +65,7 @@ export async function assetForEditor(asset) {
   const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 3600 });
   const blob = await (await fetch(signed_url)).blob();
   const source = await prepareImage(new File([blob], "bild.png", { type: blob.type || "image/png" }));
-  return { id: asset.id, preview: source.dataUrl, dataUrl: source.dataUrl, width: source.width, height: source.height };
+  return { id: asset.id, hash: asset.hash ?? "", preview: source.dataUrl, dataUrl: source.dataUrl, width: source.width, height: source.height };
 }
 
 // Hands a prompt over to the editor page.

@@ -1,0 +1,63 @@
+{
+  "name": "Run",
+  "type": "object",
+  "properties": {
+    "scene_id": {
+      "type": "string"
+    },
+    "prompt_en": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "resolution": {
+      "type": "string"
+    },
+    "asset_id": {
+      "type": "string"
+    },
+    "parent_asset_id": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "same",
+        "unsure",
+        "different",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red",
+        "gray"
+      ]
+    },
+    "credits_estimate": {
+      "type": "number"
+    },
+    "credits_actual": {
+      "type": "number"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "scene_id"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
