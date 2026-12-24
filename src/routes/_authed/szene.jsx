@@ -28,6 +28,7 @@ export const Route = createFileRoute("/_authed/szene")({
 });
 
 const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K (bei Flüssigkeit)"], ["4K", "4K"]];
+const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount"];
 const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
@@ -99,9 +100,10 @@ function ScenePage() {
   // Greyed selections fall back to the first valid option, and say why.
   useEffect(() => {
     if (!scene) return;
-    const { selection, changes } = resolveSelection({ scene, scenes, selection: state });
-    if (!changes.length) return;
-    setState((current) => ({ ...current, ...selection }));
+    const { selection: resolved, changes } = resolveSelection({ scene, scenes, selection: state });
+    // Scene-fixed values land here too, not only the ones that had to be replaced.
+    if (!RESOLVED_KEYS.some((key) => (resolved[key] ?? "") !== (state[key] ?? ""))) return;
+    setState((current) => ({ ...current, ...resolved }));
     changes.forEach((change) => toast(change.reason));
   }, [scene, scenes, state]);
 

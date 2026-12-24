@@ -188,6 +188,13 @@ export function resolveSelection({ scene, scenes = [], selection }) {
     if (!changed) break;
   }
 
+  // Fields that only exist for some scenes fall back to their default when they come back.
+  const finalRules = computeAvailability({ ...current, scene, scenes });
+  if (!current.amount && finalRules.show.amount) current.amount = "low";
+  if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
+  if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
+  if (!current.holderId && scene?.toy_allowed) current.holderId = "she";
+
   const seen = new Set();
   const unique = changes.filter((change) => {
     if (seen.has(change.field)) return false;
