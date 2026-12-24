@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { Images, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import { Button } from "@/components/ui/button";
+import { assetForEditor } from "@/lib/assets";
 import { prepareImage } from "@/lib/prepareImage";
 import { cn } from "@/lib/utils";
 
 export default function SourcePicker({ label, max, sources, onChange }) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const add = async (fileList) => {
     const files = [...fileList].filter((file) => file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name));
@@ -21,6 +25,22 @@ export default function SourcePicker({ label, max, sources, onChange }) {
       setBusy(false);
     }
   };
+
+  // Already uploaded pictures come straight out of the library.
+  const takeFromLibrary = async (asset) => {
+    setPicking(false);
+    setBusy(true);
+    try {
+      const source = await assetForEditor(asset);
+      const entry = { key: asset.id, url: source.dataUrl, dataUrl: source.dataUrl, width: source.width, height: source.height };
+      onChange((current) => (max === 1 ? [entry] : [...current, entry].slice(0, max)));
+    } catch {
+      toast.error("Das Bild konnte nicht geladen werden.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const drop = (event) => { event.preventDefault(); setDragging(false); add(event.dataTransfer.files); };
 
   return (
@@ -46,6 +66,10 @@ export default function SourcePicker({ label, max, sources, onChange }) {
           <input type="file" accept="image/*" multiple={max > 1} className="sr-only" onChange={(event) => { add(event.target.files); event.target.value = ""; }} />
         </label>
       )}
+      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => setPicking(true)}>
+        <Images /> Aus Bibliothek
+      </Button>
+      {picking && <AssetPickDialog onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
     </div>
   );
 }
