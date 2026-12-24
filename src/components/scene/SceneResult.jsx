@@ -7,7 +7,7 @@ const BADGES = {
   different: { label: "Gesicht anders", className: "bg-red-600 text-white" },
 };
 
-export default function SceneResult({ result, busy, onFace, onFluid, canFluid, onUseAsBase }) {
+export default function SceneResult({ result, busy, onFace, onFluid, canFluid, onUseAsBase, onFix }) {
   if (!result) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl border bg-secondary/40 px-6 py-20 text-center text-sm text-muted-foreground">
@@ -57,6 +57,9 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
         )}
         {canFluid && (
           <Button size="sm" variant="outline" disabled={busy} onClick={onFluid}>Flüssigkeit nachsetzen</Button>
+        )}
+        {onFix && (
+          <Button size="sm" variant={failed ? "default" : "outline"} disabled={busy} onClick={onFix}>Stelle nachbessern</Button>
         )}
         {onUseAsBase && (
           <Button size="sm" variant="outline" disabled={busy} onClick={onUseAsBase}>Als Referenz</Button>

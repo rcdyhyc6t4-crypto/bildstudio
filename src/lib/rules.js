@@ -1,16 +1,14 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HIS_FACE_SCENES, HOLDERS, LIGHTS,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS,
   OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
-// R33
+// R81
 export const FORBIDDEN = [
   "photorealistic", "8k", "cinematic", "hyperdetailed", "explosive", "massive", "fountain",
   "jet", "spray", "gush", "huge load", "thick white", "bokeh", "studio light", "shallow depth of field",
 ];
-
-export const FLUID_SCENES = ["squirt", "semen"];
 
 const FIXED_PEN_REASON = {
   at_entrance: "Diese Szene zeigt den Moment davor.",
@@ -30,6 +28,8 @@ const FIELD_KEYS = {
   holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
 };
 
+const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
+
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
@@ -44,6 +44,7 @@ export function computeAvailability(input) {
   const handAction = Boolean(scene?.hand_action);
   const group = scene?.group ?? "";
   const allowedCameras = scene?.cameras ?? [];
+  const allowedEnvs = scene?.env_allowed ?? [];
 
   // Cameras
   for (const camera of CAMERAS) {
@@ -57,11 +58,17 @@ export function computeAvailability(input) {
     }
   }
 
+  // Environments (R7, env_allowed)
+  for (const entry of ENVIRONMENTS) {
+    if (!allowedEnvs.includes(entry.id)) disabled.env[entry.id] = "Dieses Umfeld passt nicht zur Szene.";
+  }
+
   // Lights
   if (fluid !== "none") disabled.light.light_flash = "Blitz brennt Flüssigkeit aus.";
   if (envId === "env_balcony") {
     disabled.light.light_tv = "Auf dem Balkon gibt es keinen Fernseher.";
     disabled.light.light_lamp = "Auf dem Balkon steht keine Lampe.";
+    disabled.light.light_day = "In der Dämmerung gibt es kein Tageslicht.";
   }
   if (envId === "env_car") disabled.light.light_tv = "Im Auto gibt es keinen Fernseher.";
 
@@ -99,6 +106,8 @@ export function computeAvailability(input) {
   }
   if (toyForced) autoSet.holderId = "fixed";
   if (!withMan) disabled.holder.he = "Ohne Mann hält niemand anders.";
+  // R48: in pair scenes the dildo needs a holder, she does not hold it.
+  if (withMan && toyAllowed) disabled.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
 
   // Pen and toy states
   if (!withMan) {
@@ -112,29 +121,28 @@ export function computeAvailability(input) {
     for (const entry of TOY_STATES) disabled.toyState[entry.id] = "Diese Szene ist festgelegt.";
   }
 
-  // Aussehen (R57–R65)
+  // Aussehen (R51–R61)
   if (ACCESS_SCENES.includes(scene?.id)) {
     for (const entry of OUTFITS) {
       if (OUTFIT_ACCESS.includes(entry.id)) continue;
       disabled.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
     }
   }
-
-  // Bauch und Brust müssen frei sein, wenn das Sperma dorthin geht (C7, R93).
-  const FREE_BELLY = ["nude", "topless", "bra_down", "bottomless", "panties_aside", "dress_lifted"];
+  // R15, R16
   if (scene?.id === "cum_belly" || scene?.id === "cum_breasts") {
-    for (const entry of OUTFITS) {
-      if (!FREE_BELLY.includes(entry.id)) disabled.outfit[entry.id] = "Bauch oder Brust muss frei sein.";
-    }
-    if (!FREE_BELLY.includes(outfit)) warnings.push("Bauch oder Brust muss frei sein.");
+    disabled.outfit.bodysuit = "Bauch oder Brust muss frei sein.";
+  }
+  if (scene?.id === "cum_breasts") {
+    disabled.outfit.dress_lifted = "Bauch oder Brust muss frei sein.";
   }
 
-  // Du im Bild (R66–R75)
-  const hisFace = scene ? (scene.his_face_possible ?? HIS_FACE_SCENES.includes(scene.id)) : false;
-  if (himVisible) {
+  // Du im Bild (R62–R72)
+  const himOn = himVisible && withMan;
+  if (himVisible && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
+  if (himOn) {
     disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
     disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
-    if (!hisFace) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
+    if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
     if (cameraId === "cam_detail") warnings.push("Detailaufnahme zeigt kein Gesicht.");
     if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Dein Gesicht ist verdeckt.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
@@ -148,6 +156,10 @@ export function computeAvailability(input) {
     else if (cameraId !== "cam_detail") warnings.push("Detailaufnahme empfohlen.");
   }
   if (fluid !== "none" && resolution === "1K") warnings.push("2K ist bei Flüssigkeit empfohlen.");
+  if (cameraId === "cam_pov" && scene?.id === "oral_receiving") warnings.push("POV zeigt ihr Gesicht nicht, Detailaufnahme empfohlen.");
+  if (lightId === "light_flash" && DAYLIGHT_ENVS.includes(envId)) warnings.push("Blitz am Tag wirkt gestellt.");
+  if (cameraId === "cam_detail" && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
+  if (scene?.risk === "hoch") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
 
   // Scene list
   if (scene?.id === "pronebone") {
@@ -161,6 +173,7 @@ export function computeAvailability(input) {
 
   return {
     disabled, autoSet, warnings,
+    suggestedResolution: scene?.risk === "hoch" || fluid !== "none" ? "2K" : "1K",
     show: {
       pen: group !== "after" && withMan,
       toy: toyAllowed,
@@ -237,7 +250,7 @@ export function resolveSelection({ scene, scenes = [], selection }) {
   return { selection: current, changes: unique };
 }
 
-// R33 and R34 on the finished text.
+// R81 and R82 on the finished text.
 export function scanPrompt(text) {
   const clean = String(text ?? "");
   const forbidden = FORBIDDEN.filter((term) => {
@@ -248,7 +261,7 @@ export function scanPrompt(text) {
   return { forbidden, words };
 }
 
-// Section 8: the same checks on the server, answered with 409.
+// Section 9: the same checks on the server, answered with 409.
 export function validateSceneRequest({ scene, scenes = [], selection, prompt = "" }) {
   if (!scene) return ["Szene nicht gefunden."];
   const availability = computeAvailability({ ...selection, scene, scenes });
@@ -256,6 +269,7 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   const problems = [];
 
   if (disabled.camera[selection.cameraId]) problems.push(disabled.camera[selection.cameraId]);
+  if (selection.envId && disabled.env[selection.envId]) problems.push(disabled.env[selection.envId]);
   if (selection.lightId && disabled.light[selection.lightId]) problems.push(disabled.light[selection.lightId]);
   if (selection.toyId && disabled.toy[selection.toyId]) problems.push(disabled.toy[selection.toyId]);
   if (selection.holderId && disabled.holder[selection.holderId]) problems.push(disabled.holder[selection.holderId]);
@@ -274,16 +288,28 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   return problems;
 }
 
-// C4: scene facts plus the base facts from R84, R85 and R87.
+// R84: an assertion never demands a place the scene hides.
+const PRESENCE_FACTS = [
+  "penis_in_vulva", "labia_visible_below", "anus_visible_below", "both_openings_visible",
+  "open_vulva", "semen_from_vulva", "vulva_on_mouth",
+];
+
 export function sceneAssertions(scene, cameraId) {
   if (!scene) return [];
   const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame"];
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
-  const own = scene.assertions ?? ASSERTIONS[scene.id] ?? [];
-  return [...new Set([...base, ...own])];
+
+  const anatomy = String(scene.anatomy_en ?? "");
+  const hidden = ["vulva", "labia", "anus"].filter((term) => new RegExp(`${term}[^,]*hidden`, "i").test(anatomy));
+  const own = (scene.assertions ?? ASSERTIONS[scene.id] ?? []).filter((assertion) => {
+    if (!PRESENCE_FACTS.includes(assertion)) return true;
+    return !hidden.some((term) => assertion.includes(term));
+  });
+
+  return [...new Set([...base, ...own, ...ANATOMY_ITEMS])];
 }
 
-// R95: the same assertion failed twice in a row.
+// R88: the same assertion failed twice in a row.
 export function repeatedFindings(previous = [], current = []) {
   const before = new Set((previous ?? []).filter((finding) => finding.result === "fail").map((finding) => finding.assertion));
   return (current ?? []).filter((finding) => finding.result === "fail" && before.has(finding.assertion)).map((finding) => finding.assertion);

@@ -63,10 +63,30 @@
       "type": "boolean",
       "default": false
     },
+    "risk": {
+      "type": "string",
+      "enum": [
+        "niedrig",
+        "mittel",
+        "hoch"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red"
+      ],
+      "default": "mittel"
+    },
     "his_face_possible": {
       "type": "boolean",
       "default": false,
       "description": "Dein Gesicht ist in dieser Position sichtbar"
+    },
+    "env_allowed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
     "assertions": {
       "type": "array",

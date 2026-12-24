@@ -108,6 +108,9 @@ const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und d
 
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
+// Section 13: wrong counts, missing limbs and misplaced genitals are hard failures.
+const HARD = /finger|arms|legs|head|penis|breast|vulva|anus|opening|penetration|semen_from|toy_in|woman|man_in_frame/;
+
 // Turns the model's lines into findings; a single FAIL makes the whole picture red.
 export function parseFindings(text, assertions = []) {
   const lines = clean(text).split("\n").map((line) => line.trim()).filter(Boolean);
@@ -117,7 +120,7 @@ export function parseFindings(text, assertions = []) {
     if (!line) return { assertion, result: "unknown", note: "" };
     const result = /\bfail\b/i.test(line) ? "fail" : /\bok\b/i.test(line) ? "ok" : "unknown";
     const note = line.split(":").slice(1).join(":").replace(/\b(ok|fail)\b/i, "").trim().split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
-    return { assertion, result, note };
+    return { assertion, result, note, severity: HARD.test(assertion) ? "hart" : "weich" };
   });
   return {
     verdict_anatomy: findings.some((finding) => finding.result === "fail") ? "fail" : "ok",

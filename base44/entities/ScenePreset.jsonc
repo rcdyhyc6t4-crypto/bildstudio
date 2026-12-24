@@ -20,7 +20,10 @@
     "toy_holder": {
       "type": "string"
     },
-    "outfit": {
+    "outfit_id": {
+      "type": "string"
+    },
+    "outfit_color": {
       "type": "string"
     },
     "him_visible": {

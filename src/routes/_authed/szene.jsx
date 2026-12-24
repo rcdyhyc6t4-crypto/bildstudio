@@ -137,7 +137,8 @@ function ScenePage() {
 
   const pickScene = (id) => {
     const next = scenes.find((entry) => entry.id === id);
-    setState((current) => ({ ...current, sceneId: id, envId: next?.default_env ?? current.envId }));
+    const suggestion = computeAvailability({ ...state, hasHimSet, scene: next, scenes }).suggestedResolution;
+    setState((current) => ({ ...current, sceneId: id, envId: next?.default_env ?? current.envId, resolution: suggestion }));
   };
 
   const roll = () => {
@@ -158,6 +159,7 @@ function ScenePage() {
       lightId: random(LIGHTS, "light"),
       toyId: resolved.toyId ? resolved.toyId : random(TOYS, "toy"),
       amount: rules.show.amount ? random(AMOUNTS, "amount") : resolved.amount,
+      resolution: rules.suggestedResolution,
     });
   };
 
@@ -313,6 +315,44 @@ function ScenePage() {
     }
   };
 
+  // R86: mask on the spot, correction only, everything else untouched.
+  const fixPass = async () => {
+    if (!result || busy) return;
+    const failed = (result.findings ?? []).filter((finding) => finding.result === "fail");
+    if (!failed.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const prompt = `fix only this: ${failed.map((finding) => finding.assertion.replaceAll("_", " ")).join(", ")}; keep everything else unchanged`;
+      const usedModel = model || DEFAULT_EDIT_MODEL;
+      const response = await editImage({
+        data: { model: usedModel, prompt, base: result.image, mask: fluidMask(result.width, result.height), references: [], aspect: "auto", resolution: "2K" },
+      });
+      if (response.error) return setError(response);
+      const { width, height } = await imageSize(response.image);
+      const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result", extra: { prompt, model: usedModel, resolution: "2K", scene_id: scene?.id } });
+      const run = await base44.entities.Run.create({
+        scene_id: scene?.id ?? "", prompt_en: prompt, model: usedModel, resolution: "2K",
+        asset_id: asset.id, parent_asset_id: result.assetId ?? "", created_at: new Date().toISOString(),
+      });
+      setResult({ image: response.image, assetId: asset.id, width, height });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+
+      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId } }).catch(() => null);
+      if (anatomy && !anatomy.error) {
+        const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
+        previousFindings.current = anatomy.findings ?? [];
+        await base44.entities.Run.update(run.id, { verdict_anatomy: anatomy.verdict_anatomy, findings: anatomy.findings }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdictAnatomy: anatomy.verdict_anatomy, findings: anatomy.findings } : current));
+        setRepeatHint(repeated);
+      }
+    } catch {
+      setError({ status: 0, error: "Nachbessern hat nicht geklappt." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const useAsBase = async () => {
     if (!result?.assetId) return;
     if (result.verdictAnatomy === "fail" && !window.confirm("Die Anatomieprüfung ist fehlgeschlagen. Trotzdem als Referenz verwenden?")) return;
@@ -330,7 +370,7 @@ function ScenePage() {
         name: `${scene.label_de}${camera ? ` · ${camera.label}` : ""}`,
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
-        outfit: state.outfit, him_visible: state.himVisible && hasHimSet,
+        outfit_id: state.outfit, outfit_color: state.outfitColor, him_visible: state.himVisible && hasHimSet,
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
       });
@@ -353,7 +393,8 @@ function ScenePage() {
       holderId: preset.toy_holder || "she",
       penState: preset.pen_state || current.penState,
       amount: preset.fluid_amount || current.amount,
-      outfit: preset.outfit || current.outfit,
+      outfit: preset.outfit_id || current.outfit,
+      outfitColor: preset.outfit_color || current.outfitColor,
       himVisible: preset.him_visible ?? current.himVisible,
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
@@ -410,6 +451,8 @@ function ScenePage() {
   const warnings = [
     ...(hashClash ? ["Basisbild und Identität sind dasselbe Bild. Die Identität braucht ein eigenes Foto."] : []),
     ...(identity[0] ? [] : ["Ohne Identitätsreferenz prüft der Gesichts-Check nichts."]),
+    ...(state.resolution === "4K" && base[0] && base[0].width * base[0].height < 2000000
+      ? ["Basisbild ist unter 2 Megapixel. Für 4K bitte erst hochskalieren."] : []),
     ...availability.warnings,
     ...builtWarnings,
   ];
@@ -452,6 +495,17 @@ function ScenePage() {
               <HimIdentity set={himSet} onChanged={() => queryClient.invalidateQueries({ queryKey: ["identity-sets"] })} />
             )}
 
+            {availability.show.pen && (
+              <GatedChips
+                label="Einführung"
+                value={state.penState}
+                onChange={(penState) => setState((current) => ({ ...current, penState }))}
+                options={PEN_STATES}
+                disabled={availability.disabled.pen}
+                hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
+              />
+            )}
+
             <OutfitChips
               value={state.outfit}
               onChange={(outfit) => setState((current) => ({ ...current, outfit }))}
@@ -469,17 +523,6 @@ function ScenePage() {
                 />
                 Quellbild zeigt Kleidung
               </label>
-            )}
-
-            {availability.show.pen && (
-              <GatedChips
-                label="Einführung"
-                value={state.penState}
-                onChange={(penState) => setState((current) => ({ ...current, penState }))}
-                options={PEN_STATES}
-                disabled={availability.disabled.pen}
-                hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
-              />
             )}
 
             <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={availability.disabled.camera} />
@@ -575,7 +618,7 @@ function ScenePage() {
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} />
+          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} onFix={fixPass} />
           {repeatHint.length > 0 && (
             <p className="mt-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-[13px]">
               {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt für diese Szene nicht.
