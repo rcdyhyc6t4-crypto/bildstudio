@@ -146,6 +146,20 @@ export async function anatomyCheck({ resultImage, assertions = [], envImage = nu
 }
 
 // Körperprüfung für Vulva-Detailaufnahmen, in denen kein Gesicht zu sehen ist.
+// N12/N13: im Hintergrundmodus zählen nur zwei Punkte, verglichen mit dem Basisbild.
+export async function backgroundOnlyCheck({ resultImage, baseImage, envImage = null }) {
+  const assertions = ["subject_unchanged", "background_changed"];
+  const images = [resultImage, baseImage, ...(envImage ? [envImage] : [])];
+  const system = `Bild 1 ist das Ergebnis, Bild 2 ist das Basisbild${envImage ? ", Bild 3 ist das Umfeldbild" : ""}. Vergleiche mit dem Basisbild. Prüfe, ob Gesicht, Haare, Körper und Kleidung unverändert sind (subject_unchanged). Prüfe, ob der Hintergrund dem Umfeldbild entspricht und sich sichtbar verändert hat (background_changed). Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung.`;
+  const answer = await chat({
+    system,
+    text: "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",
+    images,
+  });
+  if (answer.error) return answer;
+  return parseFindings(answer.text, assertions);
+}
+
 export async function bodyCheck({ resultImage, identityImage }) {
   const answer = await chat({
     system: BODY_SYSTEM,

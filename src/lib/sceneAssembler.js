@@ -121,6 +121,54 @@ function penPhrase(scene, penState) {
   return find(PEN_STATES, penState);
 }
 
+// N9: die Auflösung fällt nie unter die des Basisbildes.
+export const RESOLUTION_RANK = { "1K": 1, "2K": 2, "4K": 3 };
+export const resolutionFloor = (width, height) => {
+  const longest = Math.max(width ?? 0, height ?? 0);
+  if (longest > 2048) return "4K";
+  if (longest > 1024) return "2K";
+  return "1K";
+};
+
+// N10/N11: im Hintergrundmodus steht nur das Nötigste im Prompt.
+export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1500 } = {}) {
+  const hard = hardLimit(charLimit);
+  // N4: nur zwei Bilder, das Umfeldbild ist immer das zweite.
+  const en = [
+    BLOCKS.identityCompact.en,
+    fillN(BLOCKS.envRef.en, 2),
+    light ? sentence(`${light.en}, ${light.shadow_en}`) : "",
+    sentence(String(extras ?? "").trim().slice(0, 50)),
+    BLOCKS.amateurCore.en,
+    BLOCKS.negativeCore.en,
+  ].filter(Boolean);
+  const de = [
+    BLOCKS.identityCompact.de,
+    fillN(BLOCKS.envRef.de, 2),
+    light ? sentence(`${light.de}, ${light.shadow_de}`) : "",
+    String(extras ?? "").trim().slice(0, 50),
+    BLOCKS.amateurCore.de,
+    BLOCKS.negativeCore.de,
+  ].filter(Boolean);
+
+  const promptEn = en.join(" ");
+  const chars = promptEn.length;
+  const over = chars > hard ? { label: "Hintergrund-Prompt", chars } : null;
+  return {
+    prompt_en: promptEn,
+    prompt_de: de.join(" "),
+    chars,
+    limit: charLimit,
+    hard,
+    target: TARGET_CHARS,
+    // N8: das Seitenverhältnis bleibt exakt das des Basisbildes.
+    aspect_ratio: "auto",
+    warnings: over ? [`Der Prompt ist ${chars} Zeichen lang, erlaubt sind ${hard}. Bitte Extras leeren.`] : [],
+    dropped_roles: [],
+    over,
+  };
+}
+
 export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;

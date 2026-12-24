@@ -5,6 +5,18 @@
     "name": {
       "type": "string"
     },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "mode_scene",
+        "mode_background"
+      ],
+      "enumColors": [
+        "blue",
+        "green"
+      ],
+      "default": "mode_scene"
+    },
     "scene_id": {
       "type": "string"
     },

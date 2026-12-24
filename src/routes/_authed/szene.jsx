@@ -12,6 +12,7 @@ import OutfitChips from "@/components/scene/OutfitChips";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
+import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
 import SceneSlots from "@/components/scene/SceneSlots";
 import OptionSelect from "@/components/studio/OptionSelect";
@@ -20,11 +21,14 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
-import { checkAnatomy, checkBody, checkFace, editImage, getBalance, prepareScene, runScene, writeEditPrompt } from "@/lib/server-fns";
+import {
+  checkAnatomy, checkBackgroundMode, checkBody, checkFace, cutOutPerson, editImage, getBalance,
+  prepareBackground, prepareScene, runBackground, runScene, writeEditPrompt,
+} from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
@@ -38,8 +42,33 @@ const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
   outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false, compact: false,
-  faceProtect: true,
+  faceProtect: true, mode: "mode_scene",
 };
+
+// N2: im Hintergrundmodus sind diese Panels gesperrt.
+const BLOCKED = "im Hintergrundmodus nicht anwendbar";
+const blockAll = (list = []) => Object.fromEntries(list.map((entry) => [entry.id, BLOCKED]));
+
+// N6/N15: freistellen, dann alles außer der Person als Maskenfläche.
+async function cutOutMask(asset) {
+  const cut = await cutOutPerson({ data: { assetId: asset.id } });
+  if (cut.error) return null;
+  const image = new Image();
+  image.src = cut.image;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.drawImage(image, 0, 0);
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png");
+}
 
 // R120: zwei Anatomie-FAILs machen die Szene dauerhaft risikoreich.
 const FAILS_KEY = "scene-fails";
@@ -73,6 +102,7 @@ function ScenePage() {
   const [herRefs, setHerRefs] = useState([]);
   const [himRef, setHimRef] = useState(null);
   const [fails, setFails] = useState({});
+  const [bgFails, setBgFails] = useState(0);
   const [recentIds, setRecentIds] = useState(() => loadRecentRefs());
   const [refsChanged, setRefsChanged] = useState(false);
   const [model, setModel] = useState("");
@@ -101,6 +131,8 @@ function ScenePage() {
   const { data: sceneData } = useQuery({ queryKey: ["scenes"], queryFn: () => base44.entities.Scene.list({ sort: "sort", limit: 100 }) });
   const scenes = useMemo(() => withSlug(sceneData?.items), [sceneData]);
   const scene = scenes.find((entry) => entry.id === state.sceneId) ?? null;
+  // N1: zwei Modi, Standard ist die Szene.
+  const background = state.mode === "mode_background";
 
   const { data: identityData } = useQuery({ queryKey: ["identity-sets"], queryFn: () => base44.entities.IdentitySet.list({ limit: 20 }) });
   const herSets = (identityData?.items ?? []).filter((set) => (set.kind ?? "her") !== "him");
@@ -124,6 +156,18 @@ function ScenePage() {
   const recent = recentData ?? [];
 
   useEffect(() => { saveSceneState(state); }, [state]);
+
+  // Beim Moduswechsel gehören Prompt und Ergebnis zum alten Modus.
+  useEffect(() => {
+    setPromptEn("");
+    setPromptDe("");
+    setResult(null);
+    setError(null);
+    setBuiltWarnings([]);
+    setDropped([]);
+    setTrimmed([]);
+    setBgFails(0);
+  }, [state.mode]);
 
   useEffect(() => { setFails(readFails()); }, []);
 
@@ -221,7 +265,129 @@ function ScenePage() {
     });
   };
 
+  // ---- Modus "Nur Hintergrund" (N1–N16) ----
+  const buildBackground = async () => {
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
+    if (!envAsset[0]) return toast.error("Bitte erst ein Umfeldbild wählen.");
+    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    setBusy(true);
+    setError(null);
+    try {
+      const built = await prepareBackground({
+        data: {
+          model, resolution: state.resolution, baseAssetId: base[0].id, envAssetId: envAsset[0].id,
+          lightId: state.lightId || null, extras: state.extras,
+        },
+      });
+      if (built.limit) setLimit(built.limit);
+      if (built.error) return setError(built);
+      setPromptEn(built.prompt_en);
+      setPromptDe(built.prompt_de);
+      setAspect(built.aspect_ratio ?? "auto");
+      setCost(built.cost_estimate);
+      setCredits(built.credits_estimate);
+      setCreditsAttempts(null);
+      setBuiltWarnings(built.warnings ?? []);
+      setTrimmed([]);
+      if (built.resolution && built.resolution !== state.resolution) {
+        setState((current) => ({ ...current, resolution: built.resolution }));
+      }
+    } catch {
+      setError({ status: 0, error: "Prompt bauen hat nicht geklappt." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runBackgroundOnce = async (promptText) => {
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      // N6: Maske invertiert, alles außer der Person.
+      const mask = await cutOutMask(base[0]).catch(() => null);
+      const payload = {
+        model, prompt: promptText, resolution: state.resolution,
+        baseAssetId: base[0].id, envAssetId: envAsset[0].id, ...(mask ? { mask } : {}),
+      };
+      let response = await runBackground({ data: payload });
+      setRuns((value) => value + 1);
+      setSpent((value) => value + (response.credits_estimate ?? credits ?? 0));
+      if (response.status === 422 && response.retryable) {
+        await sleep(5000);
+        response = await runBackground({ data: payload });
+      }
+      if (response.error) return setError(response);
+
+      const { width, height } = await imageSize(response.image);
+      const asset = await uploadAsset({
+        dataUrl: response.image, width, height, kind: "result",
+        extra: { prompt: promptText, model, resolution: state.resolution },
+      });
+      const run = await base44.entities.Run.create({
+        scene_id: "mode_background", mode: "mode_background", prompt_en: promptText, model,
+        resolution: state.resolution, asset_id: asset.id, parent_asset_id: base[0].id,
+        env_asset_id: envAsset[0].id, credits_estimate: response.credits_estimate ?? null,
+        created_at: new Date().toISOString(),
+      });
+      setResult({
+        image: response.image, assetId: asset.id, width, height,
+        credits: response.credits_estimate ?? null, mode: "mode_background", masked: Boolean(mask),
+      });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+
+      // N12: nur zwei Assertions, verglichen mit dem Basisbild.
+      const check = await checkBackgroundMode({
+        data: { resultAssetId: asset.id, baseAssetId: base[0].id, envAssetId: envAsset[0].id },
+      }).catch(() => null);
+      if (check && !check.error) {
+        const changed = (check.findings ?? []).find((finding) => finding.assertion === "background_changed");
+        const subject = (check.findings ?? []).find((finding) => finding.assertion === "subject_unchanged");
+        const verdictBackground = changed ? (changed.result === "ok" ? "ok" : "fail") : "none";
+        const verdictSubject = subject ? (subject.result === "ok" ? "ok" : "fail") : "none";
+        await base44.entities.Run.update(run.id, { verdict_background: verdictBackground, findings: check.findings }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdictBackground, verdictSubject, findings: check.findings } : current));
+        if (verdictSubject === "fail") setBgFails((value) => value + 1);
+      }
+    } catch {
+      setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const sendBackground = async () => {
+    if (lock.current) return;
+    if (!base[0] || !envAsset[0]) return toast.error("Basisbild und Umfeldbild sind Pflicht.");
+    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
+    if (runs >= 5 && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
+    await runBackgroundOnce(promptEn.trim());
+  };
+
+  // N14: "erneut, kürzer" baut den Prompt ohne Extras neu.
+  const retryShorter = async () => {
+    if (busy || !base[0] || !envAsset[0]) return;
+    const built = await prepareBackground({
+      data: {
+        model, resolution: state.resolution, baseAssetId: base[0].id, envAssetId: envAsset[0].id,
+        lightId: state.lightId || null, extras: "",
+      },
+    }).catch(() => null);
+    if (!built || built.error) return setError(built ?? { status: 0, error: "Kürzen hat nicht geklappt." });
+    setState((current) => ({ ...current, extras: "" }));
+    setPromptEn(built.prompt_en);
+    setPromptDe(built.prompt_de);
+    await runBackgroundOnce(built.prompt_en);
+  };
+
   const build = async (compactOverride = state.compact) => {
+    if (background) return buildBackground();
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     setBusy(true);
@@ -255,6 +421,7 @@ function ScenePage() {
   };
 
   const send = async () => {
+    if (background) return sendBackground();
     if (lock.current) return;
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
@@ -557,7 +724,10 @@ function ScenePage() {
   };
 
   // R86: die Bildliste steht vor dem Senden als Chips.
-  const slotChips = [
+  const slotChips = background ? [
+    { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
+    { label: "Umfeld", ok: Boolean(envAsset[0]), reason: "Pflicht" },
+  ] : [
     { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
     ...herRefs.map((asset, index) => ({ label: `Sie ${index + 1}`, ok: true })),
     ...(herRefs.length < availability.minRefs ? [{ label: "Sie", ok: false, reason: `${availability.minRefs} Pflicht` }] : []),
@@ -584,8 +754,15 @@ function ScenePage() {
   const baseArea = (base[0]?.width ?? 0) * (base[0]?.height ?? 0);
   const baseRatio = base[0]?.width && base[0]?.height ? base[0].width / base[0].height : 0;
   const cameraRatio = (() => { const [w, h] = String(aspect ?? "").split(":").map(Number); return w && h ? w / h : 0; })();
+  // N16: ein Umfeldbild, das dem Basisbild gleicht, ändert nichts.
+  const envSame = Boolean(envAsset[0]?.hash && base[0]?.hash && envAsset[0].hash === base[0].hash);
+  const backgroundWarnings = [...new Set([
+    ...(envAsset[0] ? [] : ["Umfeldbild fehlt: im Hintergrundmodus sind Basisbild und Umfeldbild Pflicht."]),
+    ...(envSame ? ["Das Umfeldbild ist das Basisbild: kaum Unterschied, anderes Bild wählen."] : []),
+    ...builtWarnings,
+  ])];
   // Section 10: jede Warnung genau einmal.
-  const warnings = [...new Set([
+  const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
     ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Fläche."] : []),
     ...(state.resolution === "4K" && baseArea && baseArea < 2000000
@@ -597,7 +774,9 @@ function ScenePage() {
     ...availability.warnings,
     ...builtWarnings,
   ])];
-  const canFluid = Boolean(result && availability.show.fluidPass);
+  const warnings = background ? backgroundWarnings : sceneWarnings;
+  // N2: im Hintergrundmodus sind Flüssigkeits-Pass und Fix-Pass gesperrt.
+  const canFluid = Boolean(result && availability.show.fluidPass) && !background;
 
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
@@ -611,56 +790,80 @@ function ScenePage() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
-            <AssetSlot label="Basisbild (Pflicht)" value={base} onChange={setBase} onPick={() => setPicking("base")} />
-            <ReferenceRows
-              her={herRefs}
-              him={himRef}
-              recent={recent}
-              showHim
-              disabled={busy}
-              minRefs={availability.minRefs}
-              onPick={(row) => setPicking(row)}
-              onRecent={(row, asset) => swapRef(row, asset)}
-              onRemove={removeRef}
-              onSaveSet={saveRefSet}
-            />
-            <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
-
-            {/* R68: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist. */}
-            {availability.show.faceProtect && (
-              <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                <div>
-                  <p className="text-[13px]">Gesicht schützen</p>
-                  <p className="text-[12px] text-muted-foreground">Kopf bleibt unverändert, mindestens 2K</p>
-                </div>
-                <Switch
-                  aria-label="Gesicht schützen"
-                  checked={state.faceProtect !== false}
-                  onCheckedChange={(checked) => setState((current) => ({ ...current, faceProtect: checked }))}
-                />
-              </div>
-            )}
-
-            <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={availability.disabled.scene} />
-
+            {/* N1: zwei Modi, Standard ist die Szene. */}
             <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
               <div>
-                <p className="text-[13px]">Ich im Bild</p>
-                {!hasHimSet && <p className="text-[12px] text-muted-foreground">braucht Referenzen von dir</p>}
+                <p className="text-[13px]">Nur Hintergrund</p>
+                <p className="text-[12px] text-muted-foreground">Person bleibt, nur der Raum wird getauscht</p>
               </div>
               <Switch
-                aria-label="Ich im Bild"
-                checked={Boolean(state.himVisible) && hasHimSet}
-                disabled={!hasHimSet}
-                onCheckedChange={(checked) => {
-                  if (!hasHimSet) return toast("Referenzen von dir nötig.");
-                  setState((current) => ({ ...current, himVisible: checked }));
-                }}
+                aria-label="Nur Hintergrund"
+                checked={background}
+                onCheckedChange={(on) => setState((current) => ({
+                  ...current,
+                  mode: on ? "mode_background" : "mode_scene",
+                  // N7: im Hintergrundmodus steht Firered fest, es ändert nur die angewiesene Fläche.
+                  ...(on ? { model: "firered-image-edit" } : {}),
+                }))}
               />
             </div>
-            {state.himVisible && hasHimSet && (
-              <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
-            )}
+
+            <AssetSlot label="Basisbild (Pflicht)" value={base} onChange={setBase} onPick={() => setPicking("base")} />
+
+            {/* N4/N6: im Hintergrundmodus reisen keine Referenzen mit, der Schutz deckt die Maske ab. */}
+            {!background && (<>
+              <ReferenceRows
+                her={herRefs}
+                him={himRef}
+                recent={recent}
+                showHim
+                disabled={busy}
+                minRefs={availability.minRefs}
+                onPick={(row) => setPicking(row)}
+                onRecent={(row, asset) => swapRef(row, asset)}
+                onRemove={removeRef}
+                onSaveSet={saveRefSet}
+              />
+              <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+
+              {/* R68: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist. */}
+              {availability.show.faceProtect && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                  <div>
+                    <p className="text-[13px]">Gesicht schützen</p>
+                    <p className="text-[12px] text-muted-foreground">Kopf bleibt unverändert, mindestens 2K</p>
+                  </div>
+                  <Switch
+                    aria-label="Gesicht schützen"
+                    checked={state.faceProtect !== false}
+                    onCheckedChange={(checked) => setState((current) => ({ ...current, faceProtect: checked }))}
+                  />
+                </div>
+              )}
+            </>)}
+
+            <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={background ? blockAll(scenes) : availability.disabled.scene} />
+
+            {!background && (<>
+              <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                <div>
+                  <p className="text-[13px]">Ich im Bild</p>
+                  {!hasHimSet && <p className="text-[12px] text-muted-foreground">braucht Referenzen von dir</p>}
+                </div>
+                <Switch
+                  aria-label="Ich im Bild"
+                  checked={Boolean(state.himVisible) && hasHimSet}
+                  disabled={!hasHimSet}
+                  onCheckedChange={(checked) => {
+                    if (!hasHimSet) return toast("Referenzen von dir nötig.");
+                    setState((current) => ({ ...current, himVisible: checked }));
+                  }}
+                />
+              </div>
+              {state.himVisible && hasHimSet && (
+                <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+              )}
+            </>)}
 
             {availability.show.pen && (
               <GatedChips
@@ -668,7 +871,7 @@ function ScenePage() {
                 value={state.penState}
                 onChange={(penState) => setState((current) => ({ ...current, penState }))}
                 options={PEN_STATES}
-                disabled={availability.disabled.pen}
+                disabled={background ? blockAll(PEN_STATES) : availability.disabled.pen}
                 hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
               />
             )}
@@ -678,10 +881,10 @@ function ScenePage() {
               onChange={(outfit) => setState((current) => ({ ...current, outfit }))}
               color={state.outfitColor}
               onColor={(outfitColor) => setState((current) => ({ ...current, outfitColor }))}
-              disabled={availability.disabled.outfit}
-              showColor={availability.show.clothingColor}
+              disabled={background ? blockAll(OUTFITS) : availability.disabled.outfit}
+              showColor={availability.show.clothingColor && !background}
             />
-            {state.outfit !== "keep" && (
+            {!background && state.outfit !== "keep" && (
               <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
                 <input
                   type="checkbox"
@@ -692,27 +895,32 @@ function ScenePage() {
               </label>
             )}
 
-            <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={availability.disabled.camera} />
-            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={availability.disabled.env} />
-            <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
+            <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={background ? blockAll(CAMERAS) : availability.disabled.camera} />
+            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={background ? blockAll(ENVIRONMENTS) : availability.disabled.env} />
+            <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
             <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} disabled={availability.disabled.light} />
 
             {availability.show.toy && (
               <>
-                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} disabled={availability.disabled.toy} />
-                <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={availability.disabled.toyState} />
-                <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />
-                <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={availability.disabled.holder} />
+                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} disabled={background ? blockAll(TOYS) : availability.disabled.toy} />
+                <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={background ? blockAll(TOY_STATES) : availability.disabled.toyState} />
+                {!background && <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
+                <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={background ? blockAll(HOLDERS) : availability.disabled.holder} />
               </>
             )}
 
-            <GatedChips label="Menge" value={state.amount} onChange={(amount) => setState((current) => ({ ...current, amount }))} options={AMOUNTS} disabled={availability.disabled.amount} />
-            <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />
+            <GatedChips label="Menge" value={state.amount} onChange={(amount) => setState((current) => ({ ...current, amount }))} options={AMOUNTS} disabled={background ? blockAll(AMOUNTS) : availability.disabled.amount} />
+            {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={[["", "Bitte wählen"], ...VENICE_EDIT_MODEL_OPTIONS]} />
               <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTIONS} />
             </div>
+            {background && (
+              <p className="text-[12px] text-muted-foreground">
+                Firered ändert nur die angewiesene Fläche. Flux und Nano Banana können sie verändern.
+              </p>
+            )}
 
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -724,15 +932,20 @@ function ScenePage() {
                 value={state.extras}
                 onChange={(event) => setState((current) => ({ ...current, extras: event.target.value }))}
                 className="min-h-20 text-base md:text-sm"
-                placeholder="Zusätze, werden vor dem Handy-Block angehängt."
+                maxLength={background ? 50 : undefined}
+                placeholder={background ? "Höchstens 50 Zeichen, z. B. Replace the background only." : "Zusätze, werden vor dem Handy-Block angehängt."}
               />
-              <p className="mt-1 text-[12px] text-muted-foreground">Deutsch erlaubt, zählt voll ins Zeichenbudget.</p>
+              <p className="mt-1 text-[12px] text-muted-foreground">
+                {background ? "Höchstens 50 Zeichen Zusatz zum Hintergrund." : "Deutsch erlaubt, zählt voll ins Zeichenbudget."}
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => build()}>Prompt bauen</Button>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={roll}><Dices /> Würfeln</Button>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={savePreset}><Save /> Als Preset speichern</Button>
+              {!background && (<>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={roll}><Dices /> Würfeln</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={savePreset}><Save /> Als Preset speichern</Button>
+              </>)}
             </div>
 
             <ScenePromptFields
@@ -775,7 +988,7 @@ function ScenePage() {
               </div>
             )}
 
-            {presets.length > 0 && (
+            {!background && presets.length > 0 && (
               <div>
                 <p className="mb-1.5 text-[13px] text-muted-foreground">Presets</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -790,15 +1003,19 @@ function ScenePage() {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0])} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>          </div>
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} onFix={fixPass} locked={hardFail} staleRefs={refsChanged} />
-          {repeatHint.length > 0 && (
+          {background ? (
+            <BackgroundResult result={result} busy={busy} fails={bgFails} onRetryShorter={retryShorter} onUseAsBase={useAsBase} />
+          ) : (
+            <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} onFix={fixPass} locked={hardFail} staleRefs={refsChanged} />
+          )}
+          {!background && repeatHint.length > 0 && (
             <p className="mt-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-[13px]">
               {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt für diese Szene nicht.
             </p>

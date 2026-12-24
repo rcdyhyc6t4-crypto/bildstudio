@@ -6,13 +6,13 @@ import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
-import { veniceGet } from "@/lib/veniceApi.server";
+import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
   editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
-import { anatomyCheck, bodyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
-import { buildScenePrompt, hardLimit } from "@/lib/sceneAssembler";
-import { withSlug } from "@/lib/sceneCatalog";
+import { anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
+import { buildBackgroundPrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor } from "@/lib/sceneAssembler";
+import { LIGHTS, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -375,6 +375,111 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     ]);
     const check = await anatomyCheck({ resultImage, assertions, envImage });
     return { ...check, assertions };
+  });
+
+// N1–N11: Modus "Nur Hintergrund". Basisbild und Umfeldbild, sonst nichts.
+const BackgroundInput = {
+  baseAssetId: z.string().max(64),
+  envAssetId: z.string().max(64),
+  lightId: z.string().max(30).nullish(),
+  extras: z.string().max(4000).default(""),
+};
+
+export const prepareBackground = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ model: z.string().max(60), resolution: z.enum(["1K", "2K", "4K"]), ...BackgroundInput }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+    if (info.maxInputImages < 2) {
+      return { status: 409, error: `Dieses Modell nimmt nur ${info.maxInputImages} Bild. Basis- und Umfeldbild brauchen zwei.` };
+    }
+    const base = await base44.entities.ImageAsset.get(data.baseAssetId).catch(() => null);
+    if (!base) return { status: 400, error: "Basisbild nicht gefunden." };
+
+    // N9: nie unter der Auflösung des Basisbildes.
+    const floor = resolutionFloor(base.width, base.height);
+    const resolution = RESOLUTION_RANK[data.resolution] < RESOLUTION_RANK[floor] ? floor : data.resolution;
+    const warnings = [];
+    if (resolution !== data.resolution) warnings.push(`Auflösung auf ${resolution} angehoben: das Basisbild ist so groß.`);
+    // N7: alles außer Firered kann sie verändern.
+    if (data.model !== "firered-image-edit") warnings.push("Dieses Modell kann sie verändern. Firered ändert nur die angewiesene Fläche.");
+
+    const light = LIGHTS.find((entry) => entry.id === data.lightId) ?? null;
+    const built = buildBackgroundPrompt({ light, extras: data.extras, charLimit: info.promptCharacterLimit ?? 1500 });
+    const cost = await estimateCost(data.model, 2, resolution);
+    return {
+      ...built,
+      resolution,
+      warnings: [...warnings, ...built.warnings],
+      cost_estimate: cost,
+      credits_estimate: creditsOf(cost),
+      max_input_images: info.maxInputImages,
+    };
+  });
+
+export const runBackground = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    prompt: z.string().min(1).max(33000),
+    resolution: z.enum(["1K", "2K", "4K"]),
+    mask: Picture.nullish(),
+    ...BackgroundInput,
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+    // N5: das Umfeldbild wird nie Basis, immer zweites Bild.
+    const images = [await loadAssetImage(base44, data.baseAssetId), await loadAssetImage(base44, data.envAssetId)];
+    if (data.mask) images.splice(1, 0, data.mask);
+    if (images.length > info.maxInputImages) {
+      return { status: 413, error: `Dieses Modell nimmt höchstens ${info.maxInputImages} Bilder.` };
+    }
+    // N8: das Seitenverhältnis des Basisbildes bleibt erhalten.
+    const result = await runEdit({
+      model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
+    });
+    const cost = await estimateCost(data.model, images.length, data.resolution);
+    return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };
+  });
+
+export const checkBackgroundMode = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    resultAssetId: z.string().max(64),
+    baseAssetId: z.string().max(64),
+    envAssetId: z.string().max(64).nullish(),
+  }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const [resultImage, baseImage, envImage] = await Promise.all([
+      loadAssetImage(base44, data.resultAssetId),
+      loadAssetImage(base44, data.baseAssetId),
+      data.envAssetId ? loadAssetImage(base44, data.envAssetId).catch(() => null) : null,
+    ]);
+    return backgroundOnlyCheck({ resultImage, baseImage, envImage });
+  });
+
+// N15: Freistellen als Kontrollbild für die invertierte Maske.
+export const cutOutPerson = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ assetId: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const image = await loadAssetImage(base44, data.assetId);
+    const result = await venicePost("/image/background-remove", { image });
+    if (!result.response) return result;
+    const type = result.response.headers.get("content-type") ?? "";
+    if (type.includes("application/json")) {
+      const body = await result.response.json().catch(() => null);
+      const url = body?.images?.[0] ?? body?.url ?? body?.data?.[0]?.url ?? null;
+      return url ? { image: url } : { error: "Freistellen hat kein Bild geliefert." };
+    }
+    const bytes = Buffer.from(await result.response.arrayBuffer());
+    return { image: `data:${type.split(";")[0] || "image/png"};base64,${bytes.toString("base64")}` };
   });
 
 export const getBalance = createServerFn({ method: "GET" })
