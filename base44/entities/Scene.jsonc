@@ -63,6 +63,11 @@
       "type": "boolean",
       "default": false
     },
+    "his_face_possible": {
+      "type": "boolean",
+      "default": false,
+      "description": "Dein Gesicht ist in dieser Position sichtbar"
+    },
     "cameras": {
       "type": "array",
       "items": {

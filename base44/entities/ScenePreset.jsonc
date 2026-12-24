@@ -20,6 +20,13 @@
     "toy_holder": {
       "type": "string"
     },
+    "outfit": {
+      "type": "string"
+    },
+    "him_visible": {
+      "type": "boolean",
+      "default": false
+    },
     "env_id": {
       "type": "string"
     },

@@ -1,6 +1,7 @@
 // Assembles the prompt from the fixed blocks. Pure: the page shows it, the server sends it.
 import {
-  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES,
+  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFIT_COLORS, OUTFIT_MODIFIERS,
+  OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
 const words = (text) => (String(text ?? "").trim() ? String(text).trim().split(/\s+/).length : 0);
@@ -32,6 +33,7 @@ function penPhrase(scene, penState) {
 export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 3000 } = input;
+  const { outfit = "nude", outfitColor = "black", sourceClothed = false, himVisible = false } = input;
   if (!scene) {
     return { prompt_en: "", prompt_de: "", short_de: "", aspect_ratio: "9:16", warnings: [], dropped_roles: [], words: 0 };
   }
@@ -63,8 +65,20 @@ export function buildScenePrompt(input) {
     features.length ? `${BLOCKS.identity.en} Visible and to be kept: ${features.join(", ")}.` : BLOCKS.identity.en,
     features.length ? `${BLOCKS.identity.de} Sichtbar und zu erhalten: ${features.join(", ")}.` : BLOCKS.identity.de);
 
-  // 2 MALE_ANON
-  if (withMan) push("male", BLOCKS.maleAnon.en, BLOCKS.maleAnon.de);
+  // R62: a clothed source becomes nude before anything else happens.
+  const outfitEntry = find(OUTFITS, outfit);
+  const clothing = Boolean(outfitEntry && !outfitEntry.keep && outfitEntry.id !== "nude");
+  if (outfitEntry?.id === "nude" && sourceClothed) push("undress", "remove all clothing", "alle Kleidung entfernen");
+
+  // 2 MALE_ANON oder MALE_IDENTITY (R66)
+  if (withMan) {
+    if (himVisible) {
+      push("male", BLOCKS.maleIdentity.en, BLOCKS.maleIdentity.de);
+      push("maleHands", "His hands and arms are visible, he is actively involved", "Seine Hände und Arme sind sichtbar, er ist aktiv dabei"); // R72
+    } else {
+      push("male", BLOCKS.maleAnon.en, BLOCKS.maleAnon.de);
+    }
+  }
 
   // 3 PENIS (not for the after group, R38)
   if (withMan && group !== "after") push("penis", BLOCKS.penis.en, BLOCKS.penis.de);
@@ -81,6 +95,20 @@ export function buildScenePrompt(input) {
   if (ORAL_BLOW.includes(scene.id)) anatomy += ", shaft partly visible, lips stretched around it"; // R11
   if (group === "anal" && penState === "half") anatomy += ", anus stretched around the tip"; // R12
   push("anatomy", anatomy, scene.anatomy_de);
+
+  // OUTFIT (R57–R65)
+  if (clothing) {
+    const color = find(OUTFIT_COLORS, outfitColor) ?? OUTFIT_COLORS[0];
+    const fill = (text, word) => String(text).replaceAll("{c}", word);
+    push("outfit", fill(outfitEntry.en, color.en), fill(outfitEntry.de, color.de));
+    push("fabric", "fabric folds, one strap slipping, twisted hem, red elastic marks on the skin",
+      "Stofffalten, ein Träger rutscht, verdrehter Saum, rote Gummispuren auf der Haut"); // R60
+    push("modifier", OUTFIT_MODIFIERS[Math.floor(Math.random() * OUTFIT_MODIFIERS.length)], ""); // A4
+    if (/on her back|collapsed on their backs/.test(scene.action_en)) push("pushed", "fabric pushed up", "Stoff hochgeschoben"); // R64
+    if (!sourceClothed) push("fit", "natural fit, fabric follows her body", "natürlicher Sitz, der Stoff folgt ihrem Körper"); // R63
+  } else if (outfitEntry?.id === "nude") {
+    push("outfit", outfitEntry.en, outfitEntry.de);
+  }
 
   // 7 POSE_REF
   if (poseAssetId) push("pose", BLOCKS.poseRef.en, BLOCKS.poseRef.de);
@@ -123,6 +151,7 @@ export function buildScenePrompt(input) {
       ? "shot from outside through the open window"
       : camera.en;
     push("camera", cameraEn, camera.de);
+    if (himVisible) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild"); // B8
   }
 
   // 12 light and shadow (R28)
@@ -140,7 +169,8 @@ export function buildScenePrompt(input) {
   // 15 AMATEUR, 16 NEGATIVE
   push("amateur", BLOCKS.amateur.en, BLOCKS.amateur.de, true);
   let negative = BLOCKS.negative.en;
-  if (withMan) negative += " no male face.";
+  if (withMan && himVisible) negative += " no stranger's face, no model look."; // R75
+  else if (withMan) negative += " no male face.";
   if (fluid !== "none") negative += " no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount.";
   push("negative", negative, BLOCKS.negative.de, true);
 
@@ -165,6 +195,7 @@ export function buildScenePrompt(input) {
   }
 
   const stateBits = [
+    outfitEntry && !outfitEntry.keep ? outfitEntry.label : "",
     pen ? PEN_STATES.find((entry) => entry.id === penState)?.label ?? pen.de : "",
     scene.toy_allowed && toyStateEntry ? toyStateEntry.label : "",
     amountEntry && fluid !== "none" ? `Menge ${amountEntry.label}` : "",

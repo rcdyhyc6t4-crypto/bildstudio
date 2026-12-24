@@ -5,6 +5,19 @@
     "name": {
       "type": "string"
     },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "her",
+        "him"
+      ],
+      "enumColors": [
+        "pink",
+        "blue"
+      ],
+      "default": "her",
+      "description": "her = sie, him = du"
+    },
     "asset_ids": {
       "type": "array",
       "items": {

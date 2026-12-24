@@ -10,6 +10,10 @@ export const BLOCKS = {
     en: "The man is anonymous: only his torso, arms, thighs and hips visible, his head out of frame. One hand partly out of frame. No male face visible.",
     de: "Der Mann bleibt anonym: nur Torso, Arme, Oberschenkel und Hüften sichtbar, Kopf außerhalb des Bildes. Eine Hand teilweise außerhalb. Kein Männergesicht.",
   },
+  maleIdentity: {
+    en: "Also the SAME MAN as in the male reference images: identical face, same beard stubble, same hair, same body. Ordinary male body, soft belly, natural body hair, not muscular. Do not beautify.",
+    de: "Auch derselbe Mann wie auf den männlichen Referenzbildern: Gesicht, Bartstoppeln, Haare, Körper identisch. Normaler Männerkörper, weicher Bauch, natürliche Körperbehaarung, nicht muskulös. Nicht verschönern.",
+  },
   penis: {
     en: "His penis is cleanly shaved, erect, anatomically correct, one to one and a half hand widths long, glans and shaft clearly visible, natural veins, foreskin retracted behind the glans.",
     de: "Sein Penis ist rasiert, erigiert, anatomisch korrekt, ein bis eineinhalb Handbreit lang, Eichel und Schaft deutlich sichtbar, natürliche Venen, Vorhaut hinter der Eichel zurückgezogen.",
@@ -105,6 +109,50 @@ export const AMOUNTS = [
   { id: "low", label: "wenig", en: "a few drops, single strands", de: "ein paar Tropfen, einzelne Fäden" },
   { id: "mid", label: "mittel", en: "moderate, running down", de: "mittel, läuft herunter" },
   { id: "high", label: "viel", en: "larger wet stain, some on the sheet", de: "größerer nasser Fleck, etwas auf dem Laken" },
+];
+
+// Aussehen. {c} is replaced by the chosen, neutral colour (R61).
+export const OUTFITS = [
+  { id: "nude", label: "Nackt", en: "completely nude, no bra, no panties, no fabric on her body", de: "komplett nackt" },
+  { id: "topless", label: "Oben frei", en: "topless, bare breasts, wearing only {c} cotton briefs", de: "oben frei, nur {c} Baumwollslip" },
+  { id: "bottomless", label: "Unten frei", en: "bottomless, bare vulva, wearing only a {c} top", de: "unten frei, nur ein {c} Top" },
+  { id: "panties_aside", label: "Slip zur Seite", en: "{c} panties pulled to the side, vulva exposed", de: "{c} Slip zur Seite gezogen, Vulva frei" },
+  { id: "bra_down", label: "BH herunter", en: "bra pulled down under her breasts, breasts bare", de: "BH unter die Brüste gezogen, Brüste frei" },
+  { id: "dress_lifted", label: "Kleid hoch", en: "summer dress bunched up over her hips, no panties", de: "Sommerkleid über die Hüften geschoben, kein Slip" },
+  { id: "lingerie_set", label: "Dessous-Set", en: "matching {c} lace lingerie, bra and thong", de: "passendes {c} Spitzen-Set, BH und Tanga" },
+  { id: "bra_thong", label: "BH und Tanga", en: "{c} lace bra and matching thong", de: "{c} Spitzen-BH und Tanga" },
+  { id: "bodysuit", label: "Body", en: "tight {c} bodysuit, pulled aside at the crotch", de: "enger {c} Body, am Schritt zur Seite" },
+  { id: "nightdress", label: "Nachthemd", en: "thin {c} nightdress, bunched up over her hips", de: "dünnes {c} Nachthemd, hochgeschoben" },
+  { id: "stockings", label: "Strapsen", en: "{c} hold-ups, otherwise nude", de: "{c} Strapsen, sonst nackt" },
+  { id: "keep", label: "Wie im Bild", en: "", de: "bleibt wie im Quellbild", keep: true },
+];
+
+export const OUTFIT_ACCESS = ["nude", "bottomless", "panties_aside", "dress_lifted", "bodysuit"];
+
+// Scenes that need access; everything else lets the outfit be chosen freely (R58, R59).
+export const ACCESS_SCENES = [
+  "vag_sex", "anal_sex", "both", "creampie", "anal_creampie", "squirt_fuck", "squirt_riding",
+  "double_stim", "anal_fingers", "solo_toy_vag", "solo_toy_anal", "solo_fingers", "guide_in",
+];
+
+export const OUTFIT_MODIFIERS = [
+  "one strap slipping off the shoulder",
+  "fabric pushed up",
+  "twisted hem",
+  "red elastic marks on her skin where the band sat",
+];
+
+export const OUTFIT_COLORS = [
+  { id: "black", label: "schwarz", en: "black", de: "schwarzes" },
+  { id: "grey", label: "grau", en: "grey", de: "graues" },
+  { id: "white", label: "weiß", en: "white", de: "weißes" },
+  { id: "darkred", label: "dunkelrot", en: "dark red", de: "dunkelrotes" },
+];
+
+// B5: only these positions show his face.
+export const HIS_FACE_SCENES = [
+  "missionary", "legs_shoulders", "edge_of_bed", "cowgirl", "wall_fuck", "carry_fuck",
+  "cum_belly", "cum_breasts", "after_sex", "vag_sex",
 ];
 
 export const SCENE_GROUPS = [

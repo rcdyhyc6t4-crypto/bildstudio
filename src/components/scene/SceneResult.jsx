@@ -20,6 +20,11 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid })
     <div className="space-y-3">
       <img src={result.image} alt="Ergebnis" className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-xl border object-contain" />
       <div className="flex flex-wrap items-center gap-2">
+        {result.verdictHim && BADGES[result.verdictHim] && (
+          <span className={`rounded-full px-3 py-1 text-[13px] ${BADGES[result.verdictHim].className}`}>
+            Du: {result.verdictHim === "same" ? "gleich" : result.verdictHim === "different" ? "anders" : "unsicher"}
+          </span>
+        )}
         {badge ? (
           <span className={`rounded-full px-3 py-1 text-[13px] ${badge.className}`}>
             {badge.label}{typeof result.score === "number" ? ` · ${result.score}` : ""}

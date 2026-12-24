@@ -172,6 +172,11 @@ const SelectionInput = {
   penState: z.string().max(30).nullish(),
   toyState: z.string().max(30).nullish(),
   amount: z.string().max(30).nullish(),
+  outfit: z.string().max(20).default("nude"),
+  outfitColor: z.string().max(20).default("black"),
+  sourceClothed: z.boolean().default(false),
+  himVisible: z.boolean().default(false),
+  himAssetId: z.string().max(64).nullish(),
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
 };
 
@@ -209,7 +214,7 @@ export const prepareScene = createServerFn({ method: "POST" })
     const problems = validateSceneRequest({ scene, scenes, selection: data });
     if (problems.length) return { status: 409, error: problems[0], problems };
 
-    const availability = computeAvailability({ ...data, scene, scenes });
+    const availability = computeAvailability({ ...data, hasHimSet: Boolean(data.himAssetId), scene, scenes });
     const info = await readEditModelInfo(data.model);
     const { dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
     const built = buildScenePrompt({

@@ -7,12 +7,15 @@ import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
 import GatedChips from "@/components/scene/GatedChips";
+import HimIdentity from "@/components/scene/HimIdentity";
 import IdentityFeatures from "@/components/scene/IdentityFeatures";
+import OutfitChips from "@/components/scene/OutfitChips";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import SceneResult from "@/components/scene/SceneResult";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize } from "@/lib/editorUtils";
@@ -28,10 +31,11 @@ export const Route = createFileRoute("/_authed/szene")({
 });
 
 const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K (bei Flüssigkeit)"], ["4K", "4K"]];
-const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount"];
+const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
 const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
+  outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false,
 };
 
 const errorText = (error) => {
@@ -74,7 +78,10 @@ function ScenePage() {
   const scene = scenes.find((entry) => entry.id === state.sceneId) ?? null;
 
   const { data: identityData } = useQuery({ queryKey: ["identity-sets"], queryFn: () => base44.entities.IdentitySet.list({ limit: 20 }) });
-  const defaultSet = (identityData?.items ?? []).find((set) => set.is_default) ?? (identityData?.items ?? [])[0] ?? null;
+  const herSets = (identityData?.items ?? []).filter((set) => (set.kind ?? "her") !== "him");
+  const defaultSet = herSets.find((set) => set.is_default) ?? herSets[0] ?? null;
+  const himSet = (identityData?.items ?? []).find((set) => set.kind === "him") ?? null;
+  const hasHimSet = Boolean(himSet?.asset_ids?.length);
 
   const { data: presetData } = useQuery({ queryKey: ["scene-presets"], queryFn: () => base44.entities.ScenePreset.list({ sort: "-created_date", limit: 30 }) });
   const presets = presetData?.items ?? [];
@@ -95,7 +102,10 @@ function ScenePage() {
     setState((current) => ({ ...current, sceneId: scenes[0].id }));
   }, [scenes, scene]);
 
-  const availability = useMemo(() => computeAvailability({ ...state, scene, scenes }), [state, scene, scenes]);
+  const availability = useMemo(
+    () => computeAvailability({ ...state, hasHimSet, scene, scenes }),
+    [state, hasHimSet, scene, scenes],
+  );
 
   // Greyed selections fall back to the first valid option, and say why.
   useEffect(() => {
@@ -119,6 +129,8 @@ function ScenePage() {
     sceneId: state.sceneId, cameraId: state.cameraId, envId: state.envId, lightId: state.lightId,
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
     toyState: state.toyState || null, amount: state.amount || null,
+    outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
+    himVisible: state.himVisible && hasHimSet, himAssetId: himSet?.asset_ids?.[0] ?? null,
   };
 
   const pickScene = (id) => {
@@ -216,6 +228,13 @@ function ScenePage() {
           setResult((current) => (current ? { ...current, verdict: verdict.verdict, score: verdict.score } : current));
         }
       }
+      if (availability.faceCheck && state.himVisible && himSet?.asset_ids?.[0]) {
+        const him = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: himSet.asset_ids[0] } }).catch(() => null);
+        if (him && !him.error) {
+          await base44.entities.Run.update(run.id, { verdict_him: him.verdict }).catch(() => {});
+          setResult((current) => (current ? { ...current, verdictHim: him.verdict } : current));
+        }
+      }
     } catch {
       setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
     } finally {
@@ -289,6 +308,7 @@ function ScenePage() {
         name: `${scene.label_de}${camera ? ` · ${camera.label}` : ""}`,
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
+        outfit: state.outfit, him_visible: state.himVisible && hasHimSet,
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
       });
@@ -311,6 +331,8 @@ function ScenePage() {
       holderId: preset.toy_holder || "she",
       penState: preset.pen_state || current.penState,
       amount: preset.fluid_amount || current.amount,
+      outfit: preset.outfit || current.outfit,
+      himVisible: preset.him_visible ?? current.himVisible,
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
     }));
@@ -388,6 +410,44 @@ function ScenePage() {
             <IdentityFeatures identitySet={defaultSet} onChanged={() => queryClient.invalidateQueries({ queryKey: ["identity-sets"] })} />
 
             <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={availability.disabled.scene} />
+
+            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+              <div>
+                <p className="text-[13px]">Ich im Bild</p>
+                {!hasHimSet && <p className="text-[12px] text-muted-foreground">braucht Referenzen von dir</p>}
+              </div>
+              <Switch
+                aria-label="Ich im Bild"
+                checked={Boolean(state.himVisible) && hasHimSet}
+                disabled={!hasHimSet}
+                onCheckedChange={(checked) => {
+                  if (!hasHimSet) return toast("Referenzen von dir nötig.");
+                  setState((current) => ({ ...current, himVisible: checked }));
+                }}
+              />
+            </div>
+            {state.himVisible && hasHimSet && (
+              <HimIdentity set={himSet} onChanged={() => queryClient.invalidateQueries({ queryKey: ["identity-sets"] })} />
+            )}
+
+            <OutfitChips
+              value={state.outfit}
+              onChange={(outfit) => setState((current) => ({ ...current, outfit }))}
+              color={state.outfitColor}
+              onColor={(outfitColor) => setState((current) => ({ ...current, outfitColor }))}
+              disabled={availability.disabled.outfit}
+              showColor={availability.show.clothingColor}
+            />
+            {state.outfit !== "keep" && (
+              <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={state.sourceClothed}
+                  onChange={(event) => setState((current) => ({ ...current, sourceClothed: event.target.checked }))}
+                />
+                Quellbild zeigt Kleidung
+              </label>
+            )}
 
             {availability.show.pen && (
               <GatedChips

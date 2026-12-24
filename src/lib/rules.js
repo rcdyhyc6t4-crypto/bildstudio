@@ -1,6 +1,7 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES,
+  ACCESS_SCENES, AMOUNTS, CAMERAS, ENVIRONMENTS, HIS_FACE_SCENES, HOLDERS, LIGHTS,
+  OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
 // R33
@@ -21,18 +22,19 @@ const FIXED_PEN_REASON = {
 
 const FIELD_OPTIONS = {
   cameraId: CAMERAS, lightId: LIGHTS, envId: ENVIRONMENTS, toyId: TOYS, holderId: HOLDERS,
-  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS,
+  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS,
 };
 
 const FIELD_KEYS = {
   cameraId: "camera", lightId: "light", envId: "env", toyId: "toy",
-  holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount",
+  holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
 };
 
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
-  const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, resolution: {}, scene: {} };
+  const { outfit = "nude", himVisible = false, hasHimSet = false } = input;
+  const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {} };
   const autoSet = {};
   const warnings = [];
   const withMan = Boolean(scene?.with_man);
@@ -110,6 +112,26 @@ export function computeAvailability(input) {
     for (const entry of TOY_STATES) disabled.toyState[entry.id] = "Diese Szene ist festgelegt.";
   }
 
+  // Aussehen (R57–R65)
+  if (ACCESS_SCENES.includes(scene?.id)) {
+    for (const entry of OUTFITS) {
+      if (OUTFIT_ACCESS.includes(entry.id)) continue;
+      disabled.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
+    }
+  }
+
+  // Du im Bild (R66–R75)
+  const hisFace = scene ? (scene.his_face_possible ?? HIS_FACE_SCENES.includes(scene.id)) : false;
+  if (himVisible) {
+    disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
+    disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
+    if (!hisFace) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
+    if (cameraId === "cam_detail") warnings.push("Detailaufnahme zeigt kein Gesicht.");
+    if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Dein Gesicht ist verdeckt.");
+    if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
+    if (!hasHimSet) warnings.push("Referenzen von dir nötig.");
+  }
+
   // Warnings
   if (resolution === "4K") warnings.push("12 Cent pro Lauf.");
   if (penState === "outside" || penState === "at_entrance") {
@@ -136,6 +158,7 @@ export function computeAvailability(input) {
       holder: toyAllowed,
       amount: fluid !== "none",
       fluidPass: fluid !== "none",
+      clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
     faceCheck: cameraId !== "cam_detail" && scene?.id !== "guide_in",
   };
@@ -190,6 +213,7 @@ export function resolveSelection({ scene, scenes = [], selection }) {
 
   // Fields that only exist for some scenes fall back to their default when they come back.
   const finalRules = computeAvailability({ ...current, scene, scenes });
+  if (!current.outfit) current.outfit = "nude";
   if (!current.amount && finalRules.show.amount) current.amount = "low";
   if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
   if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
@@ -229,6 +253,8 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (selection.penState && disabled.pen[selection.penState]) problems.push(disabled.pen[selection.penState]);
   if (selection.toyState && disabled.toyState[selection.toyState]) problems.push(disabled.toyState[selection.toyState]);
   if (selection.amount && disabled.amount[selection.amount]) problems.push(disabled.amount[selection.amount]);
+  if (selection.outfit && disabled.outfit[selection.outfit]) problems.push(disabled.outfit[selection.outfit]);
+  if (selection.himVisible && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
 
   if (prompt) {
     const scan = scanPrompt(prompt);
