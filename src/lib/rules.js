@@ -125,7 +125,8 @@ export function computeAvailability(input) {
     autoSet.toyId = "toy_anal";
     disabled.toy.toy_vag = "Die Scheide ist schon belegt.";
   }
-  if (toyForced) autoSet.holderId = "fixed";
+  // "both" hält das Spielzeug an der Wand, darf aber "Er hält" wählen: dann gilt die Handregel.
+  if (toyForced && scene?.id !== "both") autoSet.holderId = "fixed";
   if (!withMan) disabled.holder.he = "Ohne Mann hält niemand anders.";
   // R48: in pair scenes the dildo needs a holder, she does not hold it.
   if (withMan && toyAllowed) disabled.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
@@ -204,6 +205,7 @@ export function computeAvailability(input) {
 
   return {
     disabled, autoSet, warnings, risk,
+    handAction,
     suggestedResolution: risk === "high" || fluid !== "none" ? "2K" : "1K",
     show: {
       pen: group !== "after" && withMan,

@@ -535,7 +535,7 @@ function ScenePage() {
               her={herRef}
               him={himRef}
               recent={recent}
-              showHim={Boolean(state.himVisible) || Boolean(himRef)}
+              showHim
               disabled={busy}
               onPick={(row) => setPicking(row)}
               onRecent={(row, asset) => swapRef(row, asset)}
