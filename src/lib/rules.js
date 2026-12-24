@@ -30,6 +30,9 @@ const FIELD_KEYS = {
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
 
+// Section 9: scenes whose frame never holds her face.
+const NO_FACE_SCENES = ["guide_in", "solo_clit", "solo_fingers"];
+
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
@@ -161,6 +164,10 @@ export function computeAvailability(input) {
   if (cameraId === "cam_detail" && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
   if (scene?.risk === "hoch") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
 
+  // Section 9: the face check hangs on the scene, not on the camera.
+  const vulvaDetail = cameraId === "cam_detail" && /vulva|genital/.test(String(scene?.anatomy_en ?? ""));
+  const faceCheck = Boolean(scene) && !NO_FACE_SCENES.includes(scene.id) && !vulvaDetail;
+
   // Scene list
   if (scene?.id === "pronebone") {
     for (const entry of scenes) {
@@ -182,7 +189,7 @@ export function computeAvailability(input) {
       fluidPass: fluid !== "none",
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
-    faceCheck: cameraId !== "cam_detail" && scene?.id !== "guide_in",
+    faceCheck,
   };
 }
 
@@ -296,8 +303,13 @@ const PRESENCE_FACTS = [
 
 export function sceneAssertions(scene, cameraId) {
   if (!scene) return [];
-  const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame"];
+  const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame", "fingers_counted"];
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
+  // Section 9: a toy scene must show the toy, a vulva close-up must stay crisp.
+  if (scene.toy_allowed) base.push("toy_visible");
+  if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {
+    base.push("vulva_not_smeared");
+  }
 
   const anatomy = String(scene.anatomy_en ?? "");
   const hidden = ["vulva", "labia", "anus"].filter((term) => new RegExp(`${term}[^,]*hidden`, "i").test(anatomy));

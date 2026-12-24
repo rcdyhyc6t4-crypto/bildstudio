@@ -35,7 +35,7 @@ const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "pen
 const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false,
+  outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false, compact: false,
 };
 
 const errorText = (error) => {
@@ -61,6 +61,7 @@ function ScenePage() {
   const [aspect, setAspect] = useState("9:16");
   const [cost, setCost] = useState(null);
   const [credits, setCredits] = useState(null);
+  const [limit, setLimit] = useState(1500);
   const [builtWarnings, setBuiltWarnings] = useState([]);
   const [dropped, setDropped] = useState([]);
   const [result, setResult] = useState(null);
@@ -163,13 +164,14 @@ function ScenePage() {
     });
   };
 
-  const build = async () => {
+  const build = async (compactOverride = state.compact) => {
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     setBusy(true);
     setError(null);
     try {
-      const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, ...selection, ...ids, features } });
+      const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, compact: compactOverride, ...selection, ...ids, features } });
+      if (built.limit) setLimit(built.limit);
       if (built.error) return setError(built);
       setPromptEn(built.prompt_en);
       setPromptDe(built.prompt_de);
@@ -185,12 +187,19 @@ function ScenePage() {
     }
   };
 
+  // Section 7: the 409 offers this button, and the assembly restarts in short mode.
+  const autoTrim = () => {
+    setState((current) => ({ ...current, compact: true }));
+    build(true);
+  };
+
   const send = async () => {
     if (lock.current) return;
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
+    if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
     if (runs >= 5 && !confirming) {
       setConfirming(true);
       return;
@@ -448,14 +457,17 @@ function ScenePage() {
   };
 
   const hashClash = Boolean(base[0]?.hash && identity[0]?.hash && base[0].hash === identity[0].hash);
-  const warnings = [
+  const hardChars = Math.floor(limit * 0.9);
+  const hardFail = (result?.findings ?? []).some((finding) => finding.result === "fail" && finding.severity === "hart");
+  // Section 10: jede Warnung genau einmal.
+  const warnings = [...new Set([
     ...(hashClash ? ["Basisbild und Identität sind dasselbe Bild. Die Identität braucht ein eigenes Foto."] : []),
     ...(identity[0] ? [] : ["Ohne Identitätsreferenz prüft der Gesichts-Check nichts."]),
     ...(state.resolution === "4K" && base[0] && base[0].width * base[0].height < 2000000
       ? ["Basisbild ist unter 2 Megapixel. Für 4K bitte erst hochskalieren."] : []),
     ...availability.warnings,
     ...builtWarnings,
-  ];
+  ])];
   const canFluid = Boolean(result && availability.show.fluidPass);
 
   return (
@@ -562,12 +574,19 @@ function ScenePage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={build}>Prompt bauen</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => build()}>Prompt bauen</Button>
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={roll}><Dices /> Würfeln</Button>
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={savePreset}><Save /> Als Preset speichern</Button>
             </div>
 
-            <ScenePromptFields promptEn={promptEn} promptDe={promptDe} onChangeEn={setPromptEn} />
+            <ScenePromptFields
+              promptEn={promptEn}
+              promptDe={promptDe}
+              onChangeEn={setPromptEn}
+              limit={limit}
+              compact={state.compact}
+              onCompact={(compact) => setState((current) => ({ ...current, compact }))}
+            />
 
             {(cost != null || credits != null || dropped.length > 0) && (
               <p className="text-[13px] text-muted-foreground">
@@ -591,6 +610,7 @@ function ScenePage() {
                 <p className="font-medium">{errorText(error)}</p>
                 {error.status ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
                 {error.creditsRefunded === false && <p className="mt-1 text-[13px]">Hinweis: Dieser Lauf wurde trotz Fehler berechnet.</p>}
+                {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kürzen</Button>}
                 {error.retryable && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>}
               </div>
             )}
@@ -610,15 +630,14 @@ function ScenePage() {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : "Senden"}
-            </Button>
-          </div>
+              {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
+            </Button>          </div>
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} onFix={fixPass} />
+          <SceneResult result={result} busy={busy} onFace={faceRedraw} onFluid={fluidPass} canFluid={canFluid} onUseAsBase={useAsBase} onFix={fixPass} locked={hardFail} />
           {repeatHint.length > 0 && (
             <p className="mt-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-[13px]">
               {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt für diese Szene nicht.

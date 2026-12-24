@@ -46,6 +46,48 @@ export const BLOCKS = {
     en: "Body position exactly as in the pose reference image.",
     de: "Körperhaltung exakt wie im Posereferenzbild.",
   },
+
+  // Kompaktfassungen (Änderung F): greifen im Kurzmodus und auf der Kürzungsleiter.
+  identityCompact: {
+    en: "SAME WOMAN as in the reference images: identical face, identical hair, identical body, same moles, same pubic hair. Do not beautify.",
+    de: "Dieselbe Frau wie auf den Referenzbildern: Gesicht, Haare, Körper, Muttermale und Schamhaar identisch. Nicht verschönern.",
+  },
+  maleAnonCompact: {
+    en: "The man is anonymous, only torso, arms and thighs visible, head out of frame, no male face.",
+    de: "Der Mann bleibt anonym: nur Torso, Arme und Oberschenkel sichtbar, Kopf außerhalb, kein Männergesicht.",
+  },
+  maleIdentityCompact: {
+    en: "Also the SAME MAN as in the male references: identical face, same beard, same body, ordinary, not muscular. Do not beautify.",
+    de: "Auch derselbe Mann wie auf den männlichen Referenzen: Gesicht, Bart und Körper identisch, normal, nicht muskulös. Nicht verschönern.",
+  },
+  penisCompact: {
+    en: "His penis is shaved, erect, anatomically correct, one to one and a half hand widths, foreskin retracted.",
+    de: "Sein Penis ist rasiert, erigiert, anatomisch korrekt, ein bis eineinhalb Handbreit, Vorhaut zurückgezogen.",
+  },
+  amateurCore: {
+    en: "Amateur phone snapshot, handheld, slightly crooked, deep depth of field, ISO noise, visible pores, uneven skin, muted colors.",
+    de: "Amateur-Handyfoto, aus der Hand, leicht schief, große Schärfentiefe, Rauschen, sichtbare Poren, ungleichmäßige Haut, gedämpfte Farben.",
+  },
+  amateurDetails: {
+    en: "red pressure marks, goosebumps, hair strands on the forehead, uneven teeth, chipped polish, clothes on the floor, charger cable, glass, remote, no HDR, no sharpening.",
+    de: "rote Druckstellen, Gänsehaut, Strähnen auf der Stirn, ungleiche Zähne, abgeplatzter Lack, Kleidung auf dem Boden, Ladekabel, Glas, Fernbedienung, kein HDR, keine Schärfung.",
+  },
+  negativeCore: {
+    en: "no text, no watermark, no extra limbs, no floating objects, exactly one woman.",
+    de: "kein Text, kein Wasserzeichen, keine zusätzlichen Gliedmaßen, keine schwebenden Objekte, genau eine Frau.",
+  },
+  negativeDetails: {
+    en: "no bokeh, no studio light, no HDR, no retouch, no skin smoothing, no oversaturation, no perfect symmetry, no centered composition, no professional framing, no AI look.",
+    de: "kein Bokeh, kein Studiolicht, kein HDR, keine Retusche, keine Hautglättung, keine Übersättigung, keine perfekte Symmetrie, keine zentrierte Komposition, kein Profi-Bildaufbau, kein KI-Look.",
+  },
+  squirtCompact: {
+    en: "thin fluid from her urethra, moderate, running down",
+    de: "dünne Flüssigkeit aus ihrer Harnröhre, mittlere Menge, läuft herunter",
+  },
+  semenCompact: {
+    en: "a small amount of semen, thin, translucent, partly absorbed",
+    de: "eine kleine Menge Sperma, dünn, durchscheinend, teilweise eingezogen",
+  },
 };
 
 export const CAMERAS = [
@@ -225,7 +267,8 @@ export const ASSERTIONS = {
 };
 
 // Counted on every picture, regardless of scene.
-export const ANATOMY_ITEMS = ["two_arms", "two_legs", "five_fingers_per_hand", "one_head_per_person"];
+// fingers_counted sits in the base list of every scene (section 9).
+export const ANATOMY_ITEMS = ["two_arms", "two_legs", "one_head_per_person"];
 
 // Full catalog from the brief. Seed source for the Scene entity.
 export const SCENES = [

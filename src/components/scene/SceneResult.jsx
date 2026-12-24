@@ -7,7 +7,7 @@ const BADGES = {
   different: { label: "Gesicht anders", className: "bg-red-600 text-white" },
 };
 
-export default function SceneResult({ result, busy, onFace, onFluid, canFluid, onUseAsBase, onFix }) {
+export default function SceneResult({ result, busy, onFace, onFluid, canFluid, onUseAsBase, onFix, locked }) {
   if (!result) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl border bg-secondary/40 px-6 py-20 text-center text-sm text-muted-foreground">
@@ -34,6 +34,7 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
               <li key={finding.assertion}>{finding.assertion}: {finding.note || "kein Grund genannt"}</li>
             ))}
           </ul>
+          {locked && <p className="mt-1">Harter Fehler: das Bild ist als Referenz gesperrt.</p>}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -62,7 +63,7 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
           <Button size="sm" variant={failed ? "default" : "outline"} disabled={busy} onClick={onFix}>Stelle nachbessern</Button>
         )}
         {onUseAsBase && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={onUseAsBase}>Als Referenz</Button>
+          <Button size="sm" variant="outline" disabled={busy || locked} onClick={onUseAsBase}>Als Referenz</Button>
         )}
         <Button size="sm" variant="outline" onClick={() => downloadImage(result.image)}>Herunterladen</Button>
         {result.credits != null && <span className="text-[13px] text-muted-foreground">≈ {result.credits} Credits</span>}

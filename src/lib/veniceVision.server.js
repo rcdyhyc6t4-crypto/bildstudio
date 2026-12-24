@@ -104,12 +104,12 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
 }
 
 // C5: checks the picture against the scene's assertions with the same vision model.
-const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus.";
+const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL.";
 
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
 // Section 13: wrong counts, missing limbs and misplaced genitals are hard failures.
-const HARD = /finger|arms|legs|head|penis|breast|vulva|anus|opening|penetration|semen_from|toy_in|woman|man_in_frame/;
+const HARD = /finger|arms|legs|head|penis|breast|vulva|anus|opening|penetration|semen_from|toy|woman|man_in_frame/;
 
 // Turns the model's lines into findings; a single FAIL makes the whole picture red.
 export function parseFindings(text, assertions = []) {

@@ -11,7 +11,7 @@ import {
   editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
 import { anatomyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
-import { buildScenePrompt } from "@/lib/sceneAssembler";
+import { buildScenePrompt, hardLimit } from "@/lib/sceneAssembler";
 import { computeAvailability, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -178,6 +178,7 @@ const SelectionInput = {
   himVisible: z.boolean().default(false),
   himAssetId: z.string().max(64).nullish(),
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
+  compact: z.boolean().default(false),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -195,7 +196,7 @@ const loadScenes = async (base44, sceneId) => {
   return { scene, scenes };
 };
 
-const creditsOf = (usd) => (usd == null ? null : Math.round(usd * 1000));
+const creditsOf = (usd) => (usd == null ? null : Math.round(usd * 100));
 
 export const prepareScene = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -228,6 +229,17 @@ export const prepareScene = createServerFn({ method: "POST" })
     });
     const used = Math.max(1, sceneSlots(data).filter(([, id]) => id).length - dropped.length);
     const cost = await estimateCost(data.model, used);
+    // Section 7: checked only after the trimming ladder.
+    if (built.over) {
+      return {
+        status: 409,
+        autoTrim: true,
+        chars: built.chars,
+        limit: built.limit,
+        dropped_roles: built.dropped_roles,
+        error: `Der Prompt ist auch nach dem Kürzen ${built.chars} Zeichen lang, erlaubt sind ${built.hard}. Zu lang: ${built.over.label}.`,
+      };
+    }
     return {
       ...built,
       warnings: [...built.warnings, ...availability.warnings],
@@ -258,9 +270,15 @@ export const runScene = createServerFn({ method: "POST" })
     if (problems.length) return { status: 409, error: problems[0], problems };
 
     const info = await readEditModelInfo(data.model);
-    const limit = info.promptCharacterLimit ?? 1500;
-    if (data.prompt.length > limit) {
-      return { status: 409, error: `Der Prompt ist zu lang für dieses Modell (max ${limit} Zeichen).` };
+    const hard = hardLimit(info.promptCharacterLimit);
+    if (data.prompt.length > hard) {
+      return {
+        status: 409,
+        autoTrim: true,
+        chars: data.prompt.length,
+        limit: info.promptCharacterLimit,
+        error: `Der Prompt ist ${data.prompt.length} Zeichen lang, erlaubt sind ${hard}.`,
+      };
     }
     const urls = {};
     for (const [role, id] of sceneSlots(data)) {
@@ -311,8 +329,8 @@ export const checkAnatomy = createServerFn({ method: "POST" })
 export const getBalance = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async () => {
-    const { body, error, status } = await veniceGet("/billing/balance");
-    if (error) return { available: false, reason: status === 401 ? "Guthaben braucht einen Admin-Schlüssel." : error };
+    const { body, error } = await veniceGet("/billing/balance");
+    if (error) return { available: false, reason: error };
     const balance = Number(body?.balance ?? body?.credits ?? body?.usd ?? NaN);
     return Number.isFinite(balance) ? { available: true, balance } : { available: false, reason: "Guthaben nicht lesbar." };
   });
