@@ -50,6 +50,12 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
         {result.verdictAnatomy === "fail" && (
           <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Anatomie fehlgeschlagen</span>
         )}
+        {result.verdictBackground === "ok" && (
+          <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Hintergrund ok</span>
+        )}
+        {result.verdictBackground === "fail" && (
+          <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Hintergrund weicht ab</span>
+        )}
       </div>
 
       {failed && (

@@ -14,12 +14,15 @@ export const BUDGETS = {
   maleAnon: 110, maleAnonCompact: 90,
   maleIdentity: 130, maleIdentityCompact: 105,
   penis: 150, penisCompact: 100,
-  action: 70, intro: 55, anatomy: 70, outfit: 70, env: 90, camera: 70, light: 50,
+  action: 70, intro: 55, anatomy: 70, outfit: 70, env: 90, envRef: 200, anchor: 60, camera: 70, light: 50,
   amateurCore: 130, amateurDetails: 200, negativeCore: 85, negativeDetails: 180,
 };
 
 // Stufe 16: das Kernset, das nie gestrichen wird.
-export const CORE_ROLES = ["identity", "action", "intro", "anatomy", "outfit", "camera", "amateurCore", "negativeCore", "env", "light"];
+export const CORE_ROLES = [
+  "identity", "faceProtect", "action", "intro", "direction", "anatomy", "anchor", "outfit",
+  "camera", "amateurCore", "negativeCore", "env", "light",
+];
 
 // Die sechzehn Stufen der Kürzungsleiter, eingefroren.
 export const LADDER_STAGES = [
@@ -70,6 +73,18 @@ const VAGINAL_OPEN = [
 export const aspectOf = (cameraId) => CAMERAS.find((camera) => camera.id === cameraId)?.aspect ?? "9:16";
 export const camerasFor = (scene) => (scene?.cameras ?? []).filter((id) => CAMERAS.some((camera) => camera.id === id));
 const find = (list, id) => list.find((entry) => entry.id === id) ?? null;
+// R81/R82: {n} wird durch die tatsächliche Bildposition ersetzt.
+const fillN = (text, n) => String(text ?? "").replaceAll("{n}", String(n));
+
+// R59: jede Penetration nennt neben der Öffnung auch die Eindringrichtung.
+function penetrationDirection(scene, penState) {
+  if (!penState || ["outside", "just_out", "at_entrance"].includes(penState)) return "";
+  const action = String(scene?.action_en ?? "");
+  if (/behind/.test(action)) return "entering from behind";
+  if (/above|on top|legs pushed back|legs up/.test(action)) return "entering from above";
+  if (/between her legs|at the bed edge/.test(action)) return "entering from below";
+  return "entering from the front";
+}
 
 // R6: the way the fluid runs depends on the posture.
 export function fluidDirection(scene, actionEn = "") {
@@ -110,6 +125,8 @@ export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
   const { outfit = "nude", outfitColor = "black", sourceClothed = false, himVisible = false } = input;
+  const { faceProtect = true, slotRoles = null } = input;
+  const identityIds = input.identityAssetIds ?? (input.identityAssetId ? [input.identityAssetId] : []);
 
   const hard = hardLimit(charLimit);
   if (!scene) {
@@ -136,11 +153,22 @@ export function buildScenePrompt(input) {
   const dropped = [];
   const parts = [];
 
+  // R81/R82: Bildpositionen werden dynamisch gezählt, in der Reihenfolge des Versands.
+  const slots = slotRoles ?? [
+    "base",
+    ...identityIds.map((_, index) => `identity${index + 1}`),
+    ...(envAssetId ? ["env"] : []), ...(toyAssetId ? ["toy"] : []), ...(poseAssetId ? ["pose"] : []),
+  ];
+  const position = (role) => {
+    const index = slots.indexOf(role);
+    return index < 0 ? 0 : index + 1;
+  };
+
   const push = (role, en, de, options = {}) => {
-    const { raw = false, budget } = options;
+    const { raw = false, budget, ref = false } = options;
     const textEn = raw ? String(en ?? "").trim() : sentence(en);
     if (!textEn) return null;
-    const entry = { role, en: budget ? cut(textEn, budget) : textEn, de: raw ? String(de ?? "").trim() : sentence(de) };
+    const entry = { role, en: budget ? cut(textEn, budget) : textEn, de: raw ? String(de ?? "").trim() : sentence(de), ref };
     parts.push(entry);
     return entry;
   };
@@ -161,6 +189,11 @@ export function buildScenePrompt(input) {
   push("identity",
     `${cut(identityText, Math.max(60, identityBudget - featureTail.length))}${featureTail}`,
     `${compact ? BLOCKS.identityCompact.de : BLOCKS.identity.de}${features.length ? ` Sichtbar und zu erhalten: ${features.join(", ")}.` : ""}`);
+
+  // R68: Gesichtsschutz hält den Kopf unangetastet, nur der Rest wird neu gebaut.
+  if (faceProtect && scene.her_face_in_frame !== false) {
+    push("faceProtect", BLOCKS.faceProtect.en, BLOCKS.faceProtect.de, { budget: 150 });
+  }
 
   // 2 MALE_ANON oder MALE_IDENTITY (R63)
   if (withMan) {
@@ -198,6 +231,13 @@ export function buildScenePrompt(input) {
   const pen = withMan && group !== "after" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de, { budget: BUDGETS.intro });
 
+  // R59: Eindringrichtung direkt hinter der Einführung.
+  const penetrates = withMan && (VAGINAL_PEN.includes(scene.id) || scene.id === "anal_sex");
+  if (penetrates) {
+    const direction = penetrationDirection(scene, penState);
+    if (direction) push("direction", direction, direction, { budget: 40 });
+  }
+
   // 7 anatomy — every penetration names its opening first (R76–R79), then the scene's anatomy.
   const opening = [];
   if (ORAL_BLOW.includes(scene.id)) {
@@ -229,8 +269,12 @@ export function buildScenePrompt(input) {
     anatomyBits.push("one torso per person");
   }
   if (BODIES.includes(scene.id)) anatomyBits.push("bodies clearly separate, limbs not merging");
-  if (cameraId === "cam_detail" && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
+  // R55: keine Hände als Hauptmotiv in der Detailaufnahme, Ausnahme guide_in.
+  if (["cam_detail", "cam_face_detail"].includes(cameraId) && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
   push("anatomy", anatomyBits.join(", "), scene.anatomy_de, { budget: BUDGETS.anatomy });
+
+  // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
+  if (scene.frame_anchor) push("anchor", scene.frame_anchor, scene.frame_anchor, { budget: BUDGETS.anchor });
 
   // 8 OUTFIT (R51–R61)
   if (clothing) {
@@ -250,17 +294,24 @@ export function buildScenePrompt(input) {
     push("outfit", outfitEntry.en, outfitEntry.de, { budget: BUDGETS.outfit });
   }
 
-  // 9 POSE_REF
-  if (poseAssetId) push("pose", BLOCKS.poseRef.en, BLOCKS.poseRef.de);
+  // 9 POSE_REF (R82: mit Bildposition)
+  const posePos = position("pose");
+  if (poseAssetId && posePos) push("pose", fillN(BLOCKS.poseRef.en, posePos), fillN(BLOCKS.poseRef.de, posePos), { ref: true });
 
   // 10 toy — die Dildo-Farbe kommt aus TOY_REF, nie geraten.
   if (scene.toy_allowed && toy) {
-    if (toyAssetId) push("toyRef", BLOCKS.toyRef.en, BLOCKS.toyRef.de);
-    if (toyStateEntry?.id === "toy_outside") {
+    const toyPos = position("toy");
+    if (toyAssetId && toyPos) push("toyRef", fillN(BLOCKS.toyRef.en, toyPos), fillN(BLOCKS.toyRef.de, toyPos), { ref: true });
+    if (toy.id === "toy_next") {
+      // R62: das Spielzeug liegt konkret im Bild, nicht irgendwo daneben.
+      push("toy", "a dildo beside her hip on the sheet, right of frame", "ein Dildo neben ihrer Hüfte auf dem Laken, rechts im Bild");
+    } else if (toyStateEntry?.id === "toy_outside") {
       push("toy", toyStateEntry.en, toyStateEntry.de);
     } else {
       push("toy", `a dildo ${toy.en}`, `ein Dildo ${toy.de}`);
       if (toyStateEntry && toyStateEntry.id !== "toy_inserted") push("toyState", toyStateEntry.en, toyStateEntry.de);
+      // R60: Ausrichtung des Dildos.
+      push("toyDirection", "tip entering first, base toward camera", "Spitze zuerst, Basis zur Kamera");
     }
     if (holder?.en) push("holder", holder.en, holder.de);
   }
@@ -284,10 +335,12 @@ export function buildScenePrompt(input) {
     }
   }
 
-  // 12 environment — die Dusche trägt ihre Pflichtphrase fest im Block.
-  if (envAssetId) {
-    push("env", BLOCKS.envRef.en, BLOCKS.envRef.de, { budget: BUDGETS.env });
+  // 12 environment — mit Umfeldbild ersetzt ENV_REF den Raum vollständig (R81, R83).
+  const envPos = position("env");
+  if (envAssetId && envPos) {
+    push("env", fillN(BLOCKS.envRef.en, envPos), fillN(BLOCKS.envRef.de, envPos), { budget: BUDGETS.envRef, ref: true });
   } else if (env) {
+    if (envAssetId) warnings.push("Das Umfeldbild wird nicht mitgesendet: das Textumfeld tritt an seine Stelle.");
     const envText = envId === "env_shower" ? "in a shower, water running, steam, wet tiles" : env.en;
     push("env", envText, `${env.de}${envId === "env_shower" ? ", Wasser läuft, Dampf, nasse Fliesen" : ""}`, { budget: BUDGETS.env });
   }
@@ -335,7 +388,8 @@ export function buildScenePrompt(input) {
   if (withMan && his) negativeBits.push("no stranger's face, no model look");
   else if (withMan) negativeBits.push("no male face");
   if (fluid !== "none") negativeBits.push("no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount");
-  negativeBits.push(withMan ? "one man" : "no man in frame");
+  negativeBits.push(withMan ? "one man, never more than two people" : "no man in frame");
+  negativeBits.push("no body part without a person, no oversized hands, no oversized heads");
   if (pov && group !== "after") negativeBits.push("no phone in frame");
   push("negativeExtra", negativeBits.join(", "), "", { raw: true });
 
@@ -374,7 +428,7 @@ export function buildScenePrompt(input) {
     { label: "Knie/Auflage", run: () => drop("support") },
     { label: "AMATEUR", run: () => replaceWith("amateurCore", BLOCKS.amateurCore.en) },
     { label: "NEGATIVE", run: () => replaceWith("negativeCore", BLOCKS.negativeCore.en) },
-    { label: "env", run: () => shorten("env", 45, "env") },
+    { label: "env", run: () => shorten("env", part("env")?.ref ? 120 : 45, "env") },
     { label: "light", run: () => shorten("light", 25, "light") },
     { label: "SQUIRT/SEMEN", run: () => {
       if (part("fluid") && fluid === "squirt") return replaceWith("fluid", BLOCKS.squirtCompact.en);

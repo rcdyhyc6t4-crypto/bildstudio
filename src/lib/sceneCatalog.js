@@ -34,17 +34,23 @@ export const BLOCKS = {
     en: "no bokeh, no studio light, no HDR, no retouch, no skin smoothing, no oversaturation, no perfect symmetry, no centered composition, no professional framing, no text, no watermark, no extra limbs, no floating objects, no mirrored text, exactly one woman.",
     de: "kein Bokeh, kein Studiolicht, kein HDR, keine Retusche, keine Hautglättung, keine Übersättigung, keine perfekte Symmetrie, keine zentrierte Komposition, kein Text, kein Wasserzeichen, keine zusätzlichen Gliedmaßen, keine schwebenden Objekte, kein gespiegelter Text, genau eine Frau.",
   },
+  // R81/R82: Bildpositionen werden dynamisch gezählt und eingesetzt.
   envRef: {
-    en: "Background completely replaced by the room in the environment reference image: same furniture, same walls, same objects, same light.",
-    de: "Hintergrund vollständig durch den Raum im Umfeldbild ersetzt: gleiche Möbel, gleiche Wände, gleiche Objekte, gleiches Licht.",
+    en: "Use the room in image {n} as the background. Replace the entire background of the base image with that room, ignore the background of the base image completely.",
+    de: "Nutze den Raum aus Bild {n} als Hintergrund. Ersetze den gesamten Hintergrund des Basisbildes durch diesen Raum, ignoriere den Hintergrund des Basisbildes vollständig.",
   },
   toyRef: {
-    en: "the same toy as in the toy reference image, same color, same size, same shape",
-    de: "dasselbe Spielzeug wie im Spielzeug-Referenzbild, gleiche Farbe, gleiche Größe, gleiche Form",
+    en: "the same toy as in image {n}, same color, same size, same shape",
+    de: "dasselbe Spielzeug wie auf Bild {n}, gleiche Farbe, gleiche Größe, gleiche Form",
   },
   poseRef: {
-    en: "Body position exactly as in the pose reference image.",
-    de: "Körperhaltung exakt wie im Posereferenzbild.",
+    en: "Body position exactly as in image {n}.",
+    de: "Körperhaltung exakt wie auf Bild {n}.",
+  },
+  // R68: Gesichtsschutz als Textblock, der Kopf bleibt unangetastet.
+  faceProtect: {
+    en: "Keep her face and head completely unchanged, only the body, clothing, pose and background change.",
+    de: "Ihr Gesicht und ihr Kopf bleiben vollständig unverändert, nur Körper, Kleidung, Pose und Hintergrund ändern sich.",
   },
 
   // Kompaktfassungen: greifen im Kurzmodus und auf der Kürzungsleiter.
@@ -98,7 +104,9 @@ export const CAMERAS = [
   { id: "cam_pov", label: "POV", en: "POV shot, the camera is his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
   { id: "cam_pov_low", label: "POV von unten", en: "POV shot from below, the camera looks up at her", de: "POV von unten", aspect: "9:16" },
   { id: "cam_third", label: "Dritte Person", en: "third-person view, phone propped on a shelf nearby, slightly crooked", de: "Dritte Person, Handy abgelegt", aspect: "9:16" },
+  { id: "cam_third_low", label: "Dritte Person tief", en: "third-person view from low down, phone propped low nearby, slightly crooked", de: "Dritte Person von unten, Handy tief abgelegt", aspect: "9:16" },
   { id: "cam_detail", label: "Detail (4:3)", en: "close-up detail shot, hand-held, 4:3", de: "Detailaufnahme, 4:3", aspect: "4:3" },
+  { id: "cam_face_detail", label: "Gesicht nah (4:3)", en: "close-up on her face, hand-held, 4:3", de: "Nahaufnahme ihres Gesichts, 4:3", aspect: "4:3" },
 ];
 
 export const LIGHTS = [
@@ -221,7 +229,10 @@ export const RISK = [
 ];
 
 // Scenes that fail most often.
-export const HIGH_RISK = ["carry_fuck", "wall_fuck", "both", "spooning", "face_down_ass_up", "anal_fingers", "double_stim", "squirt_riding"];
+export const HIGH_RISK = [
+  "carry_fuck", "wall_fuck", "both", "spooning", "face_down_ass_up", "anal_fingers", "double_stim",
+  "squirt_riding", "guide_in", "pull_out", "cum_mouth", "cum_face",
+];
 
 // Only these scenes may show feet.
 export const FEET_OK = ["edge_of_bed", "legs_shoulders", "pile_driver", "standing_behind"];
@@ -278,7 +289,7 @@ export const ASSERTIONS = {
 export const ANATOMY_ITEMS = ["two_arms", "two_legs", "one_head_per_person"];
 
 // Full catalog from the brief. Seed source for the Scene entity.
-export const SCENES = [
+const RAW_SCENES = [
   { id: "solo_toy_vag", group: "solo", label_de: "Sie mit Dildo vaginal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, holding the dildo", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, hält den Dildo", anatomy_en: "her vulva and pubic hair visible, legs spread", anatomy_de: "Vulva und Schamhaar sichtbar, Beine gespreizt", default_env: "env_bed", sort: 1 },
   { id: "solo_toy_anal", group: "solo", label_de: "Sie mit Dildo anal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: false, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR_SHOWER, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her side, knees pulled up, holding the dildo", action_de: "Sie liegt auf der Seite, Knie angezogen, hält den Dildo", anatomy_en: "her anus visible from the side", anatomy_de: "Anus von der Seite sichtbar", default_env: "env_bed", sort: 2 },
   { id: "solo_toy_squirt", group: "solo", label_de: "Sie mit Dildo squirten", with_man: false, fluid: "squirt", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_pov_low", "cam_third"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, dildo in hand", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, Dildo in der Hand", anatomy_en: "her vulva visible, wet skin", anatomy_de: "Vulva sichtbar, nasse Haut", default_env: "env_bed", sort: 3 },
@@ -330,3 +341,71 @@ export const SCENES = [
   { id: "after_sex", group: "after", label_de: "Danach", with_man: true, fluid: "semen", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: false, hand_action: false, risk: "risk_low", his_face_possible: true, env_allowed: MIT_UNTERLAGE, cameras: ["cam_pov", "cam_third", "cam_detail"], pen_state_fixed: "outside", toy_state_fixed: "", action_en: "both lie collapsed on their backs", action_de: "Beide liegen erschöpft auf dem Rücken", anatomy_en: "semen on belly, wet stain", anatomy_de: "Sperma auf dem Bauch, nasser Fleck", default_env: "env_bed", sort: 43 },
   { id: "after_squirt", group: "after", label_de: "Danach (Squirt)", with_man: true, fluid: "squirt", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: MIT_UNTERLAGE, cameras: ["cam_pov", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs still apart", action_de: "Sie liegt auf dem Rücken, Beine noch gespreizt", anatomy_en: "wet thighs, wet stain", anatomy_de: "nasse Oberschenkel, nasser Fleck", default_env: "env_bed", sort: 44 },
 ];
+
+// R66/R67: Gesicht im Bild und Frame-Anker je Szene (Reihenfolge wie im Katalog).
+const FACE_ANCHOR = {
+  solo_toy_vag: [true, "toy centered between her legs"],
+  solo_toy_anal: [false, "toy from the right edge"],
+  solo_toy_squirt: [true, "toy from below"],
+  solo_clit: [false, "toy centered on her clit"],
+  solo_fingers: [true, "hand centered"],
+  oral_giving: [true, "shaft from the top edge, mouth centered"],
+  oral_kneeling: [true, "shaft from the left edge"],
+  oral_receiving: [true, "mouth centered on her vulva"],
+  face_sitting: [true, "vulva centered, chin below"],
+  deepthroat: [true, "shaft from the top edge"],
+  deepthroat_edge: [true, "shaft from above"],
+  balls_licking: [true, "shaft upper right, tongue lower left"],
+  vag_sex: [true, "penis from below, vulva centered"],
+  missionary: [true, "penis from above"],
+  legs_shoulders: [true, "penis from above"],
+  pile_driver: [true, "penis from the top edge"],
+  edge_of_bed: [true, "penis from below"],
+  bent_over_furniture: [true, "penis from behind"],
+  cowgirl: [true, "penis from below"],
+  reverse_cowgirl: [true, "penis from below, back centered"],
+  grinding_pov: [true, "penis base lower center"],
+  standing_behind: [true, "penis from behind"],
+  wall_fuck: [true, "penis from below"],
+  carry_fuck: [true, "penis lower center"],
+  spooning: [true, "penis from behind"],
+  pronebone: [false, "penis from above behind"],
+  face_down_ass_up: [false, "penis from behind, ass centered"],
+  pull_out: [false, "glans above vulva, shaft away"],
+  guide_in: [false, "shaft lower right, glans centered"],
+  anal_sex: [true, "penis from behind, anus centered"],
+  anal_fingers: [true, "penis from behind, thumb lower center"],
+  both: [true, "toy from below, penis from behind"],
+  anal_creampie: [false, "anus lower center"],
+  creampie: [false, "vulva lower center"],
+  cum_belly: [false, "target zone lower third"],
+  cum_breasts: [false, "target zone center"],
+  cum_face: [true, "penis above, face centered"],
+  cum_mouth: [true, "penis above, mouth centered"],
+  cum_back: [false, "back centered"],
+  squirt_fuck: [true, "penis from behind, fluid lower center"],
+  squirt_riding: [true, "fluid lower center"],
+  double_stim: [true, "dildo lower center"],
+  after_sex: [true, "bodies upper half"],
+  after_squirt: [true, "thighs lower half"],
+};
+
+// Werte der Endfassung, die vom alten Katalog abweichen.
+const OVERRIDES = {
+  solo_toy_vag: { risk: "risk_mid", cameras: ["cam_third", "cam_detail", "cam_face_detail"] },
+  cum_face: { risk: "risk_high" },
+  cum_mouth: { risk: "risk_high" },
+  both: { cameras: ["cam_third_low", "cam_detail"] },
+  guide_in: { cameras: ["cam_face_detail"] },
+};
+
+// Die Datenbank kennt nur ihre eigene id: der Slug steht im Feld "slug" und wird zur Arbeits-id.
+export const withSlug = (rows = []) =>
+  (rows ?? []).map((row) => ({ ...row, dbId: row.id, id: row.slug || row.id }));
+
+export const SCENES = RAW_SCENES.map((scene) => ({
+  ...scene,
+  ...(OVERRIDES[scene.id] ?? {}),
+  her_face_in_frame: FACE_ANCHOR[scene.id]?.[0] ?? true,
+  frame_anchor: FACE_ANCHOR[scene.id]?.[1] ?? "",
+}));

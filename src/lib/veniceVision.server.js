@@ -107,7 +107,7 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
 }
 
 // C5: checks the picture against the scene's assertions with the same vision model.
-const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Prüfe außerdem Anatomie: zwei Arme, zwei Beine, fünf Finger je Hand, keine schwebenden Objekte, Vulva unter der Schambehaarung und über dem Anus. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL. Punkte mit not_visible sind umgekehrt zu prüfen: OK, wenn nichts davon zu sehen ist.";
+const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Zähle Arme, Beine, Finger, Penisse, Brüste und Köpfe. Prüfe Gelenkrichtung, Kontakt, Genitalordnung, Sichtbarkeit und Tiefenebene des Spielzeugs. Prüfe, ob der Hintergrund dem Umfeldbild entspricht. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL. Punkte mit not_visible sind umgekehrt zu prüfen: OK, wenn nichts davon zu sehen ist.";
 
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -131,13 +131,15 @@ export function parseFindings(text, assertions = []) {
   };
 }
 
-export async function anatomyCheck({ resultImage, assertions = [] }) {
+export async function anatomyCheck({ resultImage, assertions = [], envImage = null }) {
   if (!assertions.length) return { verdict_anatomy: "ok", findings: [] };
   const system = `Prüfe das Bild gegen diese Liste: ${assertions.join(", ")}${ANATOMY_TAIL}`;
   const answer = await chat({
     system,
-    text: "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",
-    images: [resultImage],
+    text: envImage
+      ? "Bild 1 ist das Ergebnis, Bild 2 ist das Umfeldbild. Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung."
+      : "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",
+    images: envImage ? [resultImage, envImage] : [resultImage],
   });
   if (answer.error) return answer;
   return parseFindings(answer.text, assertions);

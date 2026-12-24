@@ -13,13 +13,14 @@ import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import SceneResult from "@/components/scene/SceneResult";
+import SceneSlots from "@/components/scene/SceneSlots";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize } from "@/lib/editorUtils";
-import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES } from "@/lib/sceneCatalog";
+import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
@@ -37,6 +38,20 @@ const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
   outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false, compact: false,
+  faceProtect: true,
+};
+
+// R120: zwei Anatomie-FAILs machen die Szene dauerhaft risikoreich.
+const FAILS_KEY = "scene-fails";
+const readFails = () => {
+  try { return JSON.parse(localStorage.getItem(FAILS_KEY)) ?? {}; } catch { return {}; }
+};
+const countFail = (sceneId) => {
+  if (!sceneId) return 0;
+  const all = readFails();
+  all[sceneId] = (all[sceneId] ?? 0) + 1;
+  try { localStorage.setItem(FAILS_KEY, JSON.stringify(all)); } catch { /* Speicher gesperrt */ }
+  return all[sceneId];
 };
 
 const errorText = (error) => {
@@ -55,8 +70,9 @@ function ScenePage() {
   const [envAsset, setEnvAsset] = useState([]);
   const [toyAsset, setToyAsset] = useState([]);
   const [poseAsset, setPoseAsset] = useState([]);
-  const [herRef, setHerRef] = useState(null);
+  const [herRefs, setHerRefs] = useState([]);
   const [himRef, setHimRef] = useState(null);
+  const [fails, setFails] = useState({});
   const [recentIds, setRecentIds] = useState(() => loadRecentRefs());
   const [refsChanged, setRefsChanged] = useState(false);
   const [model, setModel] = useState("");
@@ -83,7 +99,7 @@ function ScenePage() {
   const queryClient = useQueryClient();
 
   const { data: sceneData } = useQuery({ queryKey: ["scenes"], queryFn: () => base44.entities.Scene.list({ sort: "sort", limit: 100 }) });
-  const scenes = sceneData?.items ?? [];
+  const scenes = useMemo(() => withSlug(sceneData?.items), [sceneData]);
   const scene = scenes.find((entry) => entry.id === state.sceneId) ?? null;
 
   const { data: identityData } = useQuery({ queryKey: ["identity-sets"], queryFn: () => base44.entities.IdentitySet.list({ limit: 20 }) });
@@ -109,14 +125,17 @@ function ScenePage() {
 
   useEffect(() => { saveSceneState(state); }, [state]);
 
+  useEffect(() => { setFails(readFails()); }, []);
+
   // Sets sind nur Komfort: beim Öffnen wird die letzte Wahl daraus geladen.
   useEffect(() => {
-    const id = defaultSet?.asset_ids?.[0];
-    if (!id || herRef) return;
+    const list = (defaultSet?.asset_ids ?? []).filter(Boolean).slice(0, 3);
+    if (!list.length || herRefs.length) return;
     let active = true;
-    base44.entities.ImageAsset.get(id).then((asset) => active && setHerRef(asset)).catch(() => {});
+    Promise.all(list.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
+      .then((assets) => { if (active) setHerRefs(assets.filter(Boolean)); });
     return () => { active = false; };
-  }, [defaultSet?.id, herRef]);
+  }, [defaultSet?.id, herRefs.length]);
 
   useEffect(() => {
     const id = himSet?.asset_ids?.[0];
@@ -132,9 +151,17 @@ function ScenePage() {
   }, [scenes, scene]);
 
   const availability = useMemo(
-    () => computeAvailability({ ...state, hasHimSet, scene, scenes }),
-    [state, hasHimSet, scene, scenes],
+    () => computeAvailability({ ...state, hasHimSet, refCount: herRefs.length, scene, scenes }),
+    [state, hasHimSet, herRefs.length, scene, scenes],
   );
+
+  // R69: der Gesichtsschutz hebt 1K auf 2K an und sagt es.
+  useEffect(() => {
+    const next = availability.autoSet.resolution;
+    if (!next || next === state.resolution) return;
+    setState((current) => ({ ...current, resolution: next }));
+    toast(`Auflösung auf ${next} angehoben: ihr Gesicht ist im Bild.`);
+  }, [availability.autoSet.resolution, state.resolution]);
 
   // Greyed selections fall back to the first valid option, and say why.
   useEffect(() => {
@@ -146,10 +173,10 @@ function ScenePage() {
     changes.forEach((change) => toast(change.reason));
   }, [scene, scenes, state]);
 
-  const features = (herRef?.feature_list ?? []).filter((entry) => entry?.visible && entry.label).map((entry) => ({ label: entry.label, visible: true }));
+  const features = (herRefs[0]?.feature_list ?? []).filter((entry) => entry?.visible && entry.label).slice(0, 3).map((entry) => ({ label: entry.label, visible: true }));
   const ids = {
     baseAssetId: base[0]?.id ?? "",
-    identityAssetId: herRef?.id ?? "",
+    identityAssetIds: herRefs.map((asset) => asset.id),
     envAssetId: envAsset[0]?.id ?? null,
     toyAssetId: toyAsset[0]?.id ?? null,
     poseAssetId: poseAsset[0]?.id ?? null,
@@ -160,6 +187,7 @@ function ScenePage() {
     toyState: state.toyState || null, amount: state.amount || null,
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
     himVisible: state.himVisible && hasHimSet, himAssetId: himRef?.id ?? null,
+    faceProtect: state.faceProtect !== false,
   };
 
   const pickScene = (id) => {
@@ -198,6 +226,9 @@ function ScenePage() {
     try {
       const built = await prepareScene({ data: { model, resolution: state.resolution, extras: state.extras, compact: compactOverride, sourceIsResult: base[0]?.kind === "result", ...selection, ...ids, features } });
       if (built.limit) setLimit(built.limit);
+      if (built.resolution && built.resolution !== state.resolution) {
+        setState((current) => ({ ...current, resolution: built.resolution }));
+      }
       if (built.error) return setError(built);
       setPromptEn(built.prompt_en);
       setPromptDe(built.prompt_de);
@@ -250,12 +281,13 @@ function ScenePage() {
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, herRef?.id, himRef?.id].filter(Boolean) },
+        extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
       });
       const run = await base44.entities.Run.create({
         scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
         asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
-        identity_asset_id: herRef?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
+        identity_asset_id: herRefs[0]?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
+        env_asset_id: envAsset[0]?.id ?? "",
         credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
       });
       setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
@@ -263,15 +295,17 @@ function ScenePage() {
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
       // Gesichts-, Körper- und Anatomieprüfung laufen zusammen (C5).
-      const wantFace = availability.faceCheck && Boolean(herRef?.id);
-      const wantBody = availability.bodyCheck && Boolean(herRef?.id);
+      const identityRef = herRefs[0]?.id;
+      const envRef = envAsset[0]?.id ?? null;
+      const wantFace = availability.faceCheck && Boolean(identityRef);
+      const wantBody = availability.bodyCheck && Boolean(identityRef);
       const wantHim = availability.faceCheck && state.himVisible && Boolean(himRef?.id);
-      const wantAnatomy = sceneAssertions(scene, state.cameraId).length > 0;
+      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef) }).length > 0;
       const [face, body, him, anatomy] = await Promise.all([
-        wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: herRef.id } }).catch(() => null) : null,
-        wantBody ? checkBody({ data: { resultAssetId: asset.id, identityAssetId: herRef.id } }).catch(() => null) : null,
+        wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
+        wantBody ? checkBody({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantHim ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: himRef.id } }).catch(() => null) : null,
-        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId } }).catch(() => null) : null,
+        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef } }).catch(() => null) : null,
       ]);
       const identity = face && !face.error ? face : body && !body.error ? body : null;
 
@@ -287,9 +321,16 @@ function ScenePage() {
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];
-        await base44.entities.Run.update(run.id, { verdict_anatomy: anatomy.verdict_anatomy, findings: anatomy.findings }).catch(() => {});
-        setResult((current) => (current ? { ...current, verdictAnatomy: anatomy.verdict_anatomy, findings: anatomy.findings } : current));
+        // R88: der Hintergrund steckt als eigener Fakt in derselben Prüfung.
+        const background = (anatomy.findings ?? []).find((finding) => finding.assertion === "background_matches_env_ref");
+        const verdictBackground = background ? (background.result === "ok" ? "ok" : "fail") : "none";
+        await base44.entities.Run.update(run.id, {
+          verdict_anatomy: anatomy.verdict_anatomy, findings: anatomy.findings, verdict_background: verdictBackground,
+        }).catch(() => {});
+        setResult((current) => (current ? { ...current, verdictAnatomy: anatomy.verdict_anatomy, findings: anatomy.findings, verdictBackground } : current));
         setRepeatHint(repeated);
+        // R120: zwei Fehlschläge machen die Szene dauerhaft risikoreich.
+        if (anatomy.verdict_anatomy === "fail") setFails((current) => ({ ...current, [scene.id]: countFail(scene.id) }));
       }
     } catch {
       setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
@@ -327,11 +368,12 @@ function ScenePage() {
   };
 
   const faceRedraw = async () => {
-    if (!result || busy || !herRef) return;
+    const identityRef = herRefs[0];
+    if (!result || busy || !identityRef) return;
     setBusy(true);
     setError(null);
     try {
-      const reference = await assetForEditor(herRef);
+      const reference = await assetForEditor(identityRef);
       const response = await editImage({
         data: {
           model: "firered-image-edit",
@@ -345,7 +387,7 @@ function ScenePage() {
       const asset = await uploadAsset({ dataUrl: response.image, width, height, kind: "result", extra: { prompt: "face redraw", model: "firered-image-edit", resolution: "1K", scene_id: scene?.id } });
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
-      const verdict = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: herRef.id } }).catch(() => null);
+      const verdict = await checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef.id } }).catch(() => null);
       if (verdict && !verdict.error) {
         await base44.entities.ImageAsset.update(asset.id, { verdict: verdict.verdict }).catch(() => {});
         setResult((current) => (current ? { ...current, verdict: verdict.verdict, score: verdict.score } : current));
@@ -380,7 +422,7 @@ function ScenePage() {
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId } }).catch(() => null);
+      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null } }).catch(() => null);
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];
@@ -470,10 +512,11 @@ function ScenePage() {
 
   // Referenzen werden pro Lauf direkt am Bild gewählt; Sets sind nur Komfort.
   const saveRefSet = async () => {
-    if (!herRef) return;
+    if (!herRefs.length) return;
+    const assetIds = herRefs.map((asset) => asset.id);
     try {
-      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: [herRef.id], is_default: true });
-      else await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: [herRef.id], is_default: true });
+      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: assetIds, is_default: true });
+      else await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
       toast.success("Auswahl als Set gespeichert.");
     } catch {
@@ -485,13 +528,32 @@ function ScenePage() {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
     if (!["upload", "result"].includes(asset.kind)) return toast.error("Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar.");
     if (base[0]?.hash && asset.hash && base[0].hash === asset.hash) toast("Das ist dasselbe Bild wie das Basisbild.");
-    if (Math.min(asset.width ?? 0, asset.height ?? 0) < 700) toast("Die Referenz ist klein, das Gesicht wird unscharf.");
+    if (asset.kind === "upload" && Math.min(asset.width ?? 0, asset.height ?? 0) < 700) toast("Die Referenz ist klein, das Gesicht wird unscharf.");
     if (asset.kind === "result") toast("Ergebnisbild als Referenz: Drift möglich, besser das Original nehmen.");
-    if (row === "her") setHerRef(asset);
-    else setHimRef(asset);
+    if (row === "her") {
+      setHerRefs((current) => (current.some((entry) => entry.id === asset.id) ? current : [...current, asset].slice(0, 3)));
+    } else setHimRef(asset);
     setRecentIds(rememberRef(asset.id));
     if (result) setRefsChanged(true);
   };
+
+  const removeRef = (id) => {
+    if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
+    if (id === "him") setHimRef(null);
+    else setHerRefs((current) => current.filter((entry) => entry.id !== id));
+    if (result) setRefsChanged(true);
+  };
+
+  // R86: die Bildliste steht vor dem Senden als Chips.
+  const slotChips = [
+    { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
+    ...herRefs.map((asset, index) => ({ label: `Sie ${index + 1}`, ok: true })),
+    ...(herRefs.length < availability.minRefs ? [{ label: "Sie", ok: false, reason: `${availability.minRefs} Pflicht` }] : []),
+    ...(himRef ? [{ label: "Du", ok: true }] : []),
+    ...(envAsset[0] ? [{ label: "Umfeld", ok: true }] : []),
+    ...(toyAsset[0] ? [{ label: "Spielzeug", ok: true }] : []),
+    ...(poseAsset[0] ? [{ label: "Pose", ok: true }] : []),
+  ];
 
   const takeAsset = async (record) => {
     const row = picking;
@@ -504,15 +566,22 @@ function ScenePage() {
     if (row === "pose") setPoseAsset([source]);
   };
 
-  const hashClash = Boolean(base[0]?.hash && herRef?.hash && base[0].hash === herRef.hash);
+  const hashClash = herRefs.some((asset) => Boolean(base[0]?.hash) && asset.hash === base[0].hash);
   const hardChars = Math.floor(limit * 0.9);
   const hardFail = (result?.findings ?? []).some((finding) => finding.result === "fail" && finding.severity === "hart");
+  const baseArea = (base[0]?.width ?? 0) * (base[0]?.height ?? 0);
+  const baseRatio = base[0]?.width && base[0]?.height ? base[0].width / base[0].height : 0;
+  const cameraRatio = (() => { const [w, h] = String(aspect ?? "").split(":").map(Number); return w && h ? w / h : 0; })();
   // Section 10: jede Warnung genau einmal.
   const warnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
-    ...(herRef ? [] : ["Ohne Referenz in Reihe Sie läuft keine Identitätsprüfung."]),
-    ...(state.resolution === "4K" && base[0] && base[0].width * base[0].height < 2000000
+    ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Fläche."] : []),
+    ...(state.resolution === "4K" && baseArea && baseArea < 2000000
       ? ["Basisbild ist unter 2 Megapixel. Für 4K bitte erst hochskalieren."] : []),
+    ...(baseRatio && cameraRatio && Math.abs(Math.log(baseRatio / cameraRatio)) > 0.2
+      ? ["Das Basisbild hat ein anderes Seitenverhältnis als die Perspektive: es wird beschnitten."] : []),
+    ...((fails[state.sceneId] ?? 0) >= 2 ? ["Diese Szene ist dauerhaft risikoreich: zwei Anatomieprüfungen sind gescheitert."] : []),
+    ...(spent >= 200 ? [`In dieser Sitzung sind schon ≈ ${spent} Credits verbraucht.`] : []),
     ...availability.warnings,
     ...builtWarnings,
   ])];
@@ -532,16 +601,33 @@ function ScenePage() {
           <div className="flex-1 space-y-4 pb-4">
             <AssetSlot label="Basisbild (Pflicht)" value={base} onChange={setBase} onPick={() => setPicking("base")} />
             <ReferenceRows
-              her={herRef}
+              her={herRefs}
               him={himRef}
               recent={recent}
               showHim
               disabled={busy}
+              minRefs={availability.minRefs}
               onPick={(row) => setPicking(row)}
               onRecent={(row, asset) => swapRef(row, asset)}
+              onRemove={removeRef}
               onSaveSet={saveRefSet}
             />
-            <IdentityFeatures asset={herRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+            <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+
+            {/* R68: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist. */}
+            {availability.show.faceProtect && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                <div>
+                  <p className="text-[13px]">Gesicht schützen</p>
+                  <p className="text-[12px] text-muted-foreground">Kopf bleibt unverändert, mindestens 2K</p>
+                </div>
+                <Switch
+                  aria-label="Gesicht schützen"
+                  checked={state.faceProtect !== false}
+                  onCheckedChange={(checked) => setState((current) => ({ ...current, faceProtect: checked }))}
+                />
+              </div>
+            )}
 
             <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={availability.disabled.scene} />
 
@@ -645,6 +731,8 @@ function ScenePage() {
               compact={state.compact}
               onCompact={(compact) => setState((current) => ({ ...current, compact }))}
             />
+
+            <SceneSlots slots={slotChips} />
 
             {(cost != null || credits != null || trimmed.length > 0 || dropped.length > 0) && (
               <p className="text-[13px] text-muted-foreground">

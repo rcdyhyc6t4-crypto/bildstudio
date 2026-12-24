@@ -1,55 +1,38 @@
-import { Images, Upload } from "lucide-react";
+import { Images, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 import { uploadFile } from "@/lib/assets";
 
-function Row({ title, required, asset, recent, onPick, onRecent, onUpload, disabled, hint }) {
+const MAX_REFS = 3;
+
+function Thumb({ asset, disabled, onRemove }) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] text-muted-foreground">{title}{required ? " (Pflicht)" : ""}</p>
-        <div className="flex gap-1.5">
-          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[13px] hover:border-primary">
-            <Upload className="h-3.5 w-3.5" /> Hochladen
-            <input type="file" accept="image/*" className="sr-only" disabled={disabled}
-              onChange={(event) => { onUpload(event.target.files); event.target.value = ""; }} />
-          </label>
-          <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onPick}><Images /> Aus Bibliothek</Button>
-        </div>
-      </div>
-      <div className="flex items-start gap-2">
-        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border bg-secondary/40">
-          {asset ? (
-            <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center px-1 text-center text-[11px] text-muted-foreground">kein Bild</div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {recent.filter((entry) => entry && entry.id !== asset?.id).slice(0, 8).map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              title="Tauschen"
-              disabled={disabled}
-              onClick={() => onRecent(entry)}
-              className="h-12 w-12 overflow-hidden rounded-md border hover:border-primary disabled:opacity-40"
-            >
-              <SignedImage image={{ file_uri: entry.thumbnail_url || entry.file_url }} className="h-full w-full object-cover" />
-            </button>
-          ))}
-        </div>
-      </div>
-      {hint && <p className="text-[12px] text-muted-foreground">{hint}</p>}
+    <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border">
+      <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="h-full w-full object-cover" />
+      {asset.kind === "result" && (
+        <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[10px] text-primary-foreground">Ergebnis</span>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          aria-label="Referenz entfernen"
+          disabled={disabled}
+          onClick={onRemove}
+          className="absolute right-1 top-1 rounded-full bg-background/90 p-0.5 text-foreground"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
     </div>
   );
 }
 
-// Zwei getrennte Reihen: "Sie" und "Du", dazu die zuletzt verwendeten Bilder.
-export default function ReferenceRows({ her, him, recent, onPick, onRecent, onUpload, onSaveSet, disabled, showHim }) {
+// Zwei getrennte Reihen: "Sie" (bis drei Bilder) und "Du", dazu die zuletzt verwendeten.
+export default function ReferenceRows({ her = [], him, recent = [], onPick, onRecent, onUpload, onRemove, onSaveSet, disabled, showHim, minRefs = 2 }) {
   const [busy, setBusy] = useState(false);
+  const full = her.length >= MAX_REFS;
 
   const upload = async (row, files) => {
     const file = [...(files ?? [])].find((entry) => entry.type.startsWith("image/"));
@@ -67,29 +50,95 @@ export default function ReferenceRows({ her, him, recent, onPick, onRecent, onUp
 
   return (
     <div className="space-y-3">
-      <Row
-        title="Sie"
-        required
-        asset={her}
-        recent={recent}
-        disabled={disabled || busy}
-        onPick={() => onPick("her")}
-        onRecent={(asset) => onRecent("her", asset)}
-        onUpload={(files) => upload("her", files)}
-        hint={her ? "Zweite Referenz empfohlen." : "Mindestens eine Referenz nötig."}
-      />
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] text-muted-foreground">Sie ({her.length}/{minRefs} Pflicht)</p>
+          <div className="flex gap-1.5">
+            <label className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] ${disabled || busy || full ? "opacity-50" : "cursor-pointer hover:border-primary"}`}>
+              <Upload className="h-3.5 w-3.5" /> Hochladen
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={disabled || busy || full}
+                onChange={(event) => { upload("her", event.target.files); event.target.value = ""; }}
+              />
+            </label>
+            <Button type="button" size="sm" variant="outline" disabled={disabled || busy || full} onClick={() => onPick("her")}>
+              <Images /> Aus Bibliothek
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-start gap-1.5">
+          {her.map((asset) => (
+            <Thumb key={asset.id} asset={asset} disabled={disabled} onRemove={() => onRemove(asset.id)} />
+          ))}
+          {!full && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onPick("her")}
+              className="h-20 w-20 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
+            >
+              + Bild
+            </button>
+          )}
+        </div>
+        <p className="text-[12px] text-muted-foreground">
+          Zuletzt verwendet. {minRefs > 1 ? "Zwei Bilder sind Pflicht, solange ihr Gesicht im Bild ist." : "Ein Bild genügt in dieser Szene."}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {recent.filter((entry) => entry && !her.some((ref) => ref.id === entry.id)).slice(0, 8).map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              title="Als Referenz übernehmen"
+              disabled={disabled || full}
+              onClick={() => onRecent("her", entry)}
+              className="h-12 w-12 overflow-hidden rounded-md border hover:border-primary disabled:opacity-40"
+            >
+              <SignedImage image={{ file_uri: entry.thumbnail_url || entry.file_url }} className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      </div>
+
       {showHim && (
-        <Row
-          title="Du"
-          asset={him}
-          recent={recent}
-          disabled={disabled || busy}
-          onPick={() => onPick("him")}
-          onRecent={(asset) => onRecent("him", asset)}
-          onUpload={(files) => upload("him", files)}
-        />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] text-muted-foreground">Du</p>
+            <div className="flex gap-1.5">
+              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[13px] hover:border-primary">
+                <Upload className="h-3.5 w-3.5" /> Hochladen
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  disabled={disabled || busy}
+                  onChange={(event) => { upload("him", event.target.files); event.target.value = ""; }}
+                />
+              </label>
+              <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => onPick("him")}>
+                <Images /> Aus Bibliothek
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-start gap-1.5">
+            {him ? <Thumb asset={him} disabled={disabled} onRemove={() => onRemove("him")} /> : (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPick("him")}
+                className="h-20 w-20 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
+              >
+                + Bild
+              </button>
+            )}
+          </div>
+        </div>
       )}
-      <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !her} onClick={onSaveSet}>
+
+      <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !her.length} onClick={onSaveSet}>
         Aktuelle Auswahl als Set speichern
       </Button>
     </div>

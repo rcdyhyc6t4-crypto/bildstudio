@@ -41,18 +41,21 @@ const FIELD_KEYS = {
 };
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
-
-// Scenes whose frame never holds her face.
-const NO_FACE_SCENES = ["guide_in", "solo_clit", "solo_fingers"];
-// Scenes checked on the body instead of the face.
-const BODY_CHECK_SCENES = ["solo_toy_vag"];
-// The only scene where a detail shot may run with him in frame.
+// R39: Detailaufnahmen mit ihm im Bild sind gesperrt, Ausnahme guide_in.
 const HIM_DETAIL_OK = ["guide_in"];
+const DETAIL_CAMERAS = ["cam_detail", "cam_face_detail"];
+
+// R67/R72/R73: Mindestzahl der Referenzen.
+export function minReferences(scene, { himVisible = false } = {}) {
+  const floor = scene?.her_face_in_frame === false ? 1 : 2;
+  return himVisible || riskOf(scene) === "high" ? Math.max(floor, 2) : floor;
+}
 
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
   const { outfit = "nude", himVisible = false, hasHimSet = false, sourceIsResult = false } = input;
+  const { refCount = 0, faceProtect = true } = input;
   const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {} };
   const autoSet = {};
   const warnings = [];
@@ -88,6 +91,7 @@ export function computeAvailability(input) {
     disabled.light.light_lamp = "Auf dem Balkon steht keine Lampe.";
     disabled.light.light_day = "In der Dämmerung gibt es kein Tageslicht.";
   }
+  if (envId === "env_shower") disabled.light.light_flash = "In der Dusche blitzt niemand.";
   if (envId === "env_car") disabled.light.light_tv = "Im Auto gibt es keinen Fernseher.";
   if (envId === "env_bath") disabled.light.light_tv = "Im Badezimmer gibt es keinen Fernseher.";
 
@@ -165,7 +169,10 @@ export function computeAvailability(input) {
   if (himOn) {
     disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
     disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
-    if (!HIM_DETAIL_OK.includes(scene?.id)) disabled.camera.cam_detail = "Detailaufnahme zeigt dich nicht vollständig.";
+    if (!HIM_DETAIL_OK.includes(scene?.id)) {
+      disabled.camera.cam_detail = "Detailaufnahme zeigt dich nicht vollständig.";
+      disabled.camera.cam_face_detail = "Detailaufnahme zeigt dich nicht vollständig.";
+    }
     if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
     if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Torso meist außerhalb, keine Wiedererkennung.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
@@ -183,9 +190,21 @@ export function computeAvailability(input) {
   if (fluid !== "none" && lightId === "light_flash") warnings.push("Blitz bei Flüssigkeit: die Kanten können ausbrennen.");
   if (cameraId === "cam_pov" && scene?.id === "oral_receiving") warnings.push("POV zeigt ihr Gesicht nicht, Detailaufnahme empfohlen.");
   if (lightId === "light_flash" && DAYLIGHT_ENVS.includes(envId)) warnings.push("Blitz am Tag wirkt gestellt.");
-  if (cameraId === "cam_detail" && scene?.id === "cum_face") warnings.push("Augen können angeschnitten werden.");
-  if (cameraId === "cam_detail" && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
+  if (DETAIL_CAMERAS.includes(cameraId) && scene?.id === "cum_face") warnings.push("Augen können angeschnitten werden.");
+  if (DETAIL_CAMERAS.includes(cameraId) && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
   if (risk === "high") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
+
+  // R68/R69: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist.
+  const faceProtectOn = faceProtect && scene?.her_face_in_frame !== false;
+  if (faceProtectOn) {
+    if (resolution === "1K") autoSet.resolution = "2K";
+    if (risk === "high" && resolution !== "4K") warnings.push("Risikoszene mit Gesicht: 4K empfohlen.");
+  }
+  // R67/R72/R73: Mindestzahl der Referenzen.
+  const needed = minReferences(scene, { himVisible: himVisible && withMan });
+  if (refCount < needed) {
+    warnings.push(`${needed} Referenzen nötig${himVisible ? " (du bist im Bild)" : risk === "high" ? " (Risikoszene)" : ""}.`);
+  }
   if (outfit === "keep" && sourceIsResult) warnings.push("Drift: das Ergebnis als Vorlage verändert die Frau. Besser das Original als Referenz setzen.");
 
   // Scene list
@@ -198,10 +217,9 @@ export function computeAvailability(input) {
     if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) disabled.scene[entry.id] = "Squirt braucht eine sichtbare Vulva.";
   }
 
-  // Prüfungen: Gesicht an der Szene, Körper bei Vulva-Detail ohne Gesicht.
-  const vulvaDetail = cameraId === "cam_detail" && /vulva|genital/.test(String(scene?.anatomy_en ?? ""));
-  const faceCheck = Boolean(scene) && !NO_FACE_SCENES.includes(scene.id) && !vulvaDetail;
-  const bodyCheck = Boolean(scene) && BODY_CHECK_SCENES.includes(scene.id) && cameraId === "cam_detail";
+  // Prüfungen: Gesicht, wenn es im Bild ist, sonst der Körper gegen die Referenz.
+  const faceCheck = Boolean(scene) && scene.her_face_in_frame !== false;
+  const bodyCheck = Boolean(scene) && scene.her_face_in_frame === false;
 
   return {
     disabled, autoSet, warnings, risk,
@@ -217,6 +235,8 @@ export function computeAvailability(input) {
     },
     faceCheck,
     bodyCheck,
+    faceProtect: faceProtectOn,
+    minRefs: needed,
   };
 }
 
@@ -313,6 +333,15 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (selection.outfit && disabled.outfit[selection.outfit]) problems.push(disabled.outfit[selection.outfit]);
   if (selection.himVisible && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
 
+  // R67/R72/R73: ohne genug Referenzen startet kein Lauf.
+  const refs = (selection.identityAssetIds ?? []).filter(Boolean).length;
+  const needed = minReferences(scene, { himVisible: Boolean(selection.himVisible) });
+  if (refs < needed) {
+    problems.push(scene.her_face_in_frame === false
+      ? "Mindestens eine Referenz nötig."
+      : `Mindestens ${needed} Referenzen nötig.`);
+  }
+
   if (prompt) {
     const scan = scanPrompt(prompt);
     if (scan.forbidden.length) problems.push(`Verbotene Wörter: ${scan.forbidden.join(", ")}.`);
@@ -328,10 +357,12 @@ const PRESENCE_FACTS = [
   "open_vulva", "semen_from_vulva", "vulva_on_mouth",
 ];
 
-export function sceneAssertions(scene, cameraId) {
+export function sceneAssertions(scene, cameraId, { envRef = false } = {}) {
   if (!scene) return [];
   const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame", "fingers_counted"];
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
+  // R88: mit Umfeldbild wird der Hintergrund mitgeprüft.
+  if (envRef) base.push("background_matches_env_ref");
   // Section 9: a toy scene must show the toy, a vulva close-up must stay crisp.
   if (scene.toy_allowed) base.push("toy_visible");
   if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {

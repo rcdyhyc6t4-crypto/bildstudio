@@ -12,6 +12,7 @@ import {
 } from "@/lib/veniceEdit.server";
 import { anatomyCheck, bodyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
 import { buildScenePrompt, hardLimit } from "@/lib/sceneAssembler";
+import { withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -155,7 +156,7 @@ export const writeEditPrompt = createServerFn({ method: "POST" })
 
 const SlotInput = {
   baseAssetId: z.string().max(64),
-  identityAssetId: z.string().max(64).nullish(),
+  identityAssetIds: z.array(z.string().max(64)).max(3).default([]),
   envAssetId: z.string().max(64).nullish(),
   toyAssetId: z.string().max(64).nullish(),
   poseAssetId: z.string().max(64).nullish(),
@@ -180,21 +181,22 @@ const SelectionInput = {
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
   compact: z.boolean().default(false),
   sourceIsResult: z.boolean().default(false),
+  faceProtect: z.boolean().default(true),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
 const sceneSlots = (ids) => [
-  ["identity", ids.identityAssetId],
   ["base", ids.baseAssetId],
+  ...(ids.identityAssetIds ?? []).filter(Boolean).map((id, index) => [`identity${index + 1}`, id]),
   ["env", ids.envAssetId],
   ["toy", ids.toyAssetId],
   ["pose", ids.poseAssetId],
 ];
 
+// Szenen werden über ihren Slug angesprochen, nicht über die Datenbank-id.
 const loadScenes = async (base44, sceneId) => {
-  const scene = await base44.entities.Scene.get(sceneId).catch(() => null);
-  const scenes = (await base44.entities.Scene.list({ limit: 100 })).items ?? [];
-  return { scene, scenes };
+  const scenes = withSlug((await base44.entities.Scene.list({ limit: 100 })).items ?? []);
+  return { scene: scenes.find((entry) => entry.id === sceneId) ?? null, scenes };
 };
 
 const creditsOf = (usd) => (usd == null ? null : Math.round(usd * 100));
@@ -216,20 +218,33 @@ export const prepareScene = createServerFn({ method: "POST" })
     const problems = validateSceneRequest({ scene, scenes, selection: data });
     if (problems.length) return { status: 409, error: problems[0], problems };
 
-    const availability = computeAvailability({ ...data, hasHimSet: Boolean(data.himAssetId), scene, scenes });
+    const availability = computeAvailability({
+      ...data, hasHimSet: Boolean(data.himAssetId), refCount: data.identityAssetIds.length, scene, scenes,
+    });
     const info = await readEditModelInfo(data.model);
-    const { dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
+    const { kept, dropped } = orderSlots(sceneSlots(data), info.maxInputImages);
+    // R69: der Gesichtsschutz hebt die Auflösung serverseitig an.
+    const resolution = availability.autoSet.resolution ?? data.resolution;
     const built = buildScenePrompt({
       ...data,
+      resolution,
       scene,
+      slotRoles: kept.map(([role]) => role),
       envAssetId: data.envAssetId,
       toyAssetId: data.toyAssetId,
       poseAssetId: data.poseAssetId,
       identityFeatures: data.features,
       charLimit: info.promptCharacterLimit ?? 1500,
     });
-    const used = Math.max(1, sceneSlots(data).filter(([, id]) => id).length - dropped.length);
-    const cost = await estimateCost(data.model, used, data.resolution);
+    const used = Math.max(1, kept.length);
+    const cost = await estimateCost(data.model, used, resolution);
+    // R84: mit weniger als vier Bildern wird das Umfeldbild zum Basisbild.
+    const envAsBase = Boolean(data.envAssetId) && info.maxInputImages < 4;
+    const slotWarnings = [
+      ...(envAsBase ? [`Das Modell nimmt nur ${info.maxInputImages} Bilder: das Umfeldbild wird als Basisbild verwendet.`] : []),
+      ...(data.envAssetId && !kept.some(([role]) => role === "env") && !envAsBase
+        ? ["Das Umfeldbild wird nicht mitgesendet: das Textumfeld tritt an seine Stelle."] : []),
+    ];
     const risky = riskOf(scene) === "high";
     // Section 7: checked only after the trimming ladder.
     if (built.over) {
@@ -244,7 +259,8 @@ export const prepareScene = createServerFn({ method: "POST" })
     }
     return {
       ...built,
-      warnings: [...built.warnings, ...availability.warnings],
+      resolution,
+      warnings: [...built.warnings, ...availability.warnings, ...slotWarnings],
       dropped_roles: [...new Set([...built.dropped_roles, ...dropped])],
       cost_estimate: cost,
       credits_estimate: creditsOf(cost),
@@ -288,10 +304,17 @@ export const runScene = createServerFn({ method: "POST" })
     for (const [role, id] of sceneSlots(data)) {
       if (id) urls[role] = await loadAssetImage(base44, id);
     }
-    const { kept, dropped } = orderSlots(sceneSlots(data).map(([role]) => [role, urls[role]]), info.maxInputImages);
-    const images = ["base", "identity", "env", "toy", "pose"]
-      .map((role) => kept.find(([name]) => name === role)?.[1])
-      .filter(Boolean);
+    // R84: mit weniger als vier Bildern tritt das Umfeldbild an die Stelle des Basisbilds.
+    if (data.envAssetId && info.maxInputImages < 4 && urls.env) {
+      urls.base = urls.env;
+      delete urls.env;
+    }
+    const order = ["base", ...Object.keys(urls).filter((role) => role.startsWith("identity")).sort(), "env", "toy", "pose"];
+    const { kept, dropped } = orderSlots(
+      order.filter((role) => urls[role]).map((role) => [role, urls[role]]),
+      info.maxInputImages,
+    );
+    const images = kept.map(([, url]) => url);
     if (!images.length) return { status: 400, error: "Kein Basisbild vorhanden." };
 
     const result = await runEdit({
@@ -332,14 +355,19 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     resultAssetId: z.string().max(64),
     sceneId: z.string().max(64),
     cameraId: z.string().max(30).nullish(),
+    envAssetId: z.string().max(64).nullish(),
   }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
-    const scene = await base44.entities.Scene.get(data.sceneId).catch(() => null);
-    const assertions = sceneAssertions(scene, data.cameraId);
+    const { scene } = await loadScenes(base44, data.sceneId);
+    // R88: mit Umfeldbild prüft dieselbe Runde den Hintergrund mit.
+    const assertions = sceneAssertions(scene, data.cameraId, { envRef: Boolean(data.envAssetId) });
     if (!assertions.length) return { verdict_anatomy: "ok", findings: [], assertions };
-    const resultImage = await loadAssetImage(base44, data.resultAssetId);
-    const check = await anatomyCheck({ resultImage, assertions });
+    const [resultImage, envImage] = await Promise.all([
+      loadAssetImage(base44, data.resultAssetId),
+      data.envAssetId ? loadAssetImage(base44, data.envAssetId).catch(() => null) : null,
+    ]);
+    const check = await anatomyCheck({ resultImage, assertions, envImage });
     return { ...check, assertions };
   });
 

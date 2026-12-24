@@ -2,6 +2,10 @@
   "name": "Scene",
   "type": "object",
   "properties": {
+    "slug": {
+      "type": "string",
+      "description": "Feste Kennung aus dem Katalog, wird als Arbeits-id verwendet"
+    },
     "group": {
       "type": "string",
       "enum": [
@@ -91,6 +95,15 @@
       "type": "boolean",
       "default": false,
       "description": "Dein Gesicht ist in dieser Position sichtbar"
+    },
+    "her_face_in_frame": {
+      "type": "boolean",
+      "default": true,
+      "description": "Ihr Gesicht ist im Bild: zwei Referenzen, Gesichtsschutz und 2K"
+    },
+    "frame_anchor": {
+      "type": "string",
+      "description": "Pflichtphrase zur Bildmitte, steht in jedem Prompt"
     },
     "env_allowed": {
       "type": "array",

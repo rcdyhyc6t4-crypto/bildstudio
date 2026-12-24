@@ -28,6 +28,10 @@
       "type": "string",
       "description": "Referenzbild Du, gegen das gepr\u00fcft wurde"
     },
+    "env_asset_id": {
+      "type": "string",
+      "description": "Umfeldbild, gegen das der Hintergrund gepr\u00fcft wurde"
+    },
     "verdict": {
       "type": "string",
       "enum": [
@@ -59,6 +63,19 @@
       ]
     },
     "verdict_anatomy": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fail",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ]
+    },
+    "verdict_background": {
       "type": "string",
       "enum": [
         "ok",
