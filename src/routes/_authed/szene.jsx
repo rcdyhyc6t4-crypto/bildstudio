@@ -12,12 +12,12 @@ import IdentityFeatures from "@/components/scene/IdentityFeatures";
 import IdentityNameField from "@/components/scene/IdentityNameField";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
+import PromptImages from "@/components/scene/PromptImages";
 import PromptStudio from "@/components/scene/PromptStudio";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
 import SceneSelection from "@/components/scene/SceneSelection";
-import SceneSlots from "@/components/scene/SceneSlots";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -94,6 +94,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [picking, setPicking] = useState(null);
   // Selbst generieren oder aus einem gespeicherten Prompt erstellen.
   const [flow, setFlow] = useState("self");
+  // Bilder, die nicht mitgehen sollen: alles andere reist mit.
+  const [excluded, setExcluded] = useState([]);
   const [repeatHint, setRepeatHint] = useState([]);
   const lock = useRef(false);
   const previousFindings = useRef([]);
@@ -242,10 +244,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const features = (herRefs[0]?.feature_list ?? []).filter((entry) => entry?.visible && entry.label).slice(0, 3).map((entry) => ({ label: entry.label, visible: true }));
   const ids = {
     baseAssetId: base[0]?.id ?? "",
-    identityAssetIds: herRefs.map((asset) => asset.id),
-    envAssetId: envAsset[0]?.id ?? null,
-    toyAssetId: toyAsset[0]?.id ?? null,
-    poseAssetId: poseAsset[0]?.id ?? null,
+    // Was abgewählt ist, reist nicht mit und kostet nichts.
+    identityAssetIds: herRefs.filter((asset) => !excluded.includes(asset.id)).map((asset) => asset.id),
+    envAssetId: excluded.includes("env") ? null : envAsset[0]?.id ?? null,
+    toyAssetId: excluded.includes("toy") ? null : toyAsset[0]?.id ?? null,
+    poseAssetId: excluded.includes("pose") ? null : poseAsset[0]?.id ?? null,
   };
   const selection = {
     sceneId: state.sceneId, source: state.source, cameraId: state.cameraId, envId: state.envId, lightId: state.lightId,
@@ -255,8 +258,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
     // Block 3: du im Bild. Ohne Wahl gilt: Paarszene nur Körper, Soloszene nicht im Bild.
     hisHeadMode: state.hisHeadMode || (scene?.with_man ? "anonymous" : "off"),
     hisPose: state.hisPose || null, himPose: state.himPose || null, feet: state.feet || "none",
-    himAssetId: himRef?.id ?? null,
-    himFaceAssetId: himFaceRef?.id ?? null,
+    himAssetId: himRef && !excluded.includes(himRef.id) ? himRef.id : null,
+    himFaceAssetId: himFaceRef && !excluded.includes(himFaceRef.id) ? himFaceRef.id : null,
     faceProtect: state.faceProtect !== false,
   };
 
@@ -946,19 +949,21 @@ export function SceneStudio({ mode = "mode_scene" }) {
       ...(!scene || !availability.show.amount || state.amount ? [] : ["Menge"]),
     ];
 
-  // R86: die Bildliste steht vor dem Senden als Chips.
-  const slotChips = background ? [
-    { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
-    { label: "Umfeld", ok: Boolean(envAsset[0]), reason: "Pflicht" },
-  ] : [
-    { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
-    ...herRefs.map((asset, index) => ({ label: `Sie ${index + 1}`, ok: true })),
-    ...(herRefs.length < plan.need ? [{ label: "Sie", ok: false, reason: `${plan.need} Pflicht` }] : []),
-    ...(himRef ? [{ label: "Du", ok: true }] : []),
-    ...(envAsset[0] ? [{ label: "Umfeld", ok: true }] : []),
-    ...(toyAsset[0] && state.toyId ? [{ label: "Spielzeug", ok: true }] : []),
-    ...(poseAsset[0] ? [{ label: "Pose", ok: true }] : []),
-  ];
+  // Dieselbe Bildliste wie bei den Prompts: was abgewählt ist, reist nicht mit.
+  const thumb = (asset) => (asset.thumbnail_url || asset.file_url ? { file_uri: asset.thumbnail_url || asset.file_url } : undefined);
+  const sceneImages = [
+    base[0] ? { key: base[0].id ?? "base", label: "Basisbild", required: true, locked: true, src: base[0].preview ?? base[0].dataUrl } : null,
+    ...herRefs.map((asset, index) => ({ key: asset.id, label: `Sie ${index + 1}`, required: index === 0, image: thumb(asset) })),
+    himRef ? { key: himRef.id, label: "Du", required: true, image: thumb(himRef) } : null,
+    himFaceRef ? { key: himFaceRef.id, label: "Du Gesicht", required: false, image: thumb(himFaceRef) } : null,
+    envAsset[0] ? { key: "env", label: "Umfeld", required: true, locked: background, src: envAsset[0].preview ?? envAsset[0].dataUrl } : null,
+    toyAsset[0] && state.toyId ? { key: "toy", label: "Spielzeug", required: true, src: toyAsset[0].preview ?? toyAsset[0].dataUrl } : null,
+    poseAsset[0] ? { key: "pose", label: "Pose", required: true, src: poseAsset[0].preview ?? poseAsset[0].dataUrl } : null,
+  ].filter(Boolean);
+  const imageHint = !background && herRefs.length < plan.need
+    ? `${plan.need} Referenz${plan.need === 1 ? "" : "en"} sind für diese Szene Pflicht.`
+    : "";
+  const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
   const takeAsset = async (record) => {
     const row = picking;
@@ -1166,6 +1171,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
 
+            {/* Dieselbe Logik wie bei den Prompts: erst die Bilder, dann Modell und Senden. */}
+            <PromptImages items={sceneImages} excluded={excluded} onToggle={toggleImage} hint={imageHint} />
+
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
@@ -1197,8 +1205,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
               onCompact={(compact) => setState((current) => ({ ...current, compact }))}
               locked={!background && !scene}
             />
-
-            <SceneSlots slots={slotChips} />
 
             {(cost != null || credits != null || trimmed.length > 0 || dropped.length > 0) && (
               <p className="text-[13px] text-muted-foreground">

@@ -3,13 +3,14 @@ import SignedImage from "@/components/studio/SignedImage";
 
 // Jedes Bild, das mitgehen könnte. Was abgewählt ist, wird weder verwendet noch gesendet.
 // Pflicht heißt: ohne dieses Bild kann das Ergebnis nicht stimmen.
-export default function PromptImages({ items = [], excluded = [], onToggle }) {
+export default function PromptImages({ items = [], excluded = [], onToggle, hint }) {
   if (!items.length) return null;
   const active = items.filter((item) => !excluded.includes(item.key));
   const missing = items.filter((item) => item.required && excluded.includes(item.key));
   return (
     <div>
       <p className="mb-1.5 text-[13px] text-muted-foreground">Bilder für diesen Lauf · {active.length} von {items.length}</p>
+      {hint ? <p className="mb-1.5 text-[12px] text-muted-foreground">{hint}</p> : null}
       <div className="flex flex-wrap gap-1.5">
         {items.map((item) => {
           const on = !excluded.includes(item.key);
@@ -18,8 +19,9 @@ export default function PromptImages({ items = [], excluded = [], onToggle }) {
               key={item.key}
               type="button"
               title={`${item.label}${item.required ? " · Pflicht" : " · optional"}`}
-              onClick={() => onToggle(item.key)}
-              className={`relative h-16 w-16 overflow-hidden rounded-lg border-2 transition ${on ? "border-primary" : "border-transparent opacity-40"} ${item.required && !on ? "border-amber-500" : ""}`}
+              disabled={item.locked}
+              onClick={() => !item.locked && onToggle(item.key)}
+              className={`relative h-16 w-16 overflow-hidden rounded-lg border-2 transition ${on ? "border-primary" : "border-transparent opacity-40"} ${item.required && !on ? "border-amber-500" : ""} ${item.locked ? "cursor-default" : ""}`}
             >
               {item.image ? (
                 <SignedImage image={item.image} className="h-full w-full object-cover" />
