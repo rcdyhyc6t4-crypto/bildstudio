@@ -20,7 +20,7 @@ import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { actionOf, positionOf } from "@/lib/promptActions";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
-import { checkPromptResult, editImage, estimateRun, getToyView } from "@/lib/server-fns";
+import { checkPromptResult, checkPrompts, editImage, estimateRun, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
@@ -47,6 +47,8 @@ export default function PromptStudio() {
   // Was der Lauf kostet und wie es nach dem Senden aussieht.
   const [cost, setCost] = useState(null);
   const [checking, setChecking] = useState(false);
+  // Was die Prüfung vor dem Absenden geändert hat.
+  const [notes, setNotes] = useState([]);
   // Jedes Bild einzeln wählbar: was abgewählt ist, reist nicht mit und kostet nichts.
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
@@ -163,6 +165,7 @@ export default function PromptStudio() {
     if (!personIds.length) return toast.error("Bitte wählen, wer im Bild sein soll.");
     setBusy(true);
     setError(null);
+    setNotes([]);
     try {
       // Nur die ausgewählten Bilder reisen mit: jedes weitere kostet zusätzlich.
       const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
@@ -206,16 +209,27 @@ export default function PromptStudio() {
       // Der gespeicherte Prompt wird noch einmal auf die Vorgaben gebracht.
       const split = takeNegative(prompt);
       const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: split.negative });
-      setPrompt(ready.prompt);
+      // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
+      // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
+      let final = ready.prompt;
+      const checked = await checkPrompts({ data: { model, aspect: "auto", prompts: [ready.prompt] } }).catch(() => null);
+      const hit = checked?.items?.[0];
+      if (hit?.prompt) {
+        final = hit.prompt;
+        setNotes(hit.problems ?? []);
+      } else {
+        setNotes(["Die Prüfung hat nicht geantwortet. Der Prompt ging ungeprüft raus."]);
+      }
+      setPrompt(final);
 
       const response = await editImage({
-        data: { model, prompt: ready.prompt, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: final, base: base.dataUrl, references, aspect: "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: ready.prompt, model, resolution, name: snippet?.title ?? "" },
+        extra: { prompt: final, model, resolution, name: snippet?.title ?? "" },
       });
       setResult({ image: response.image, assetId: asset.id, credits: cost?.credits });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
@@ -319,6 +333,14 @@ export default function PromptStudio() {
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
             </div>
 
+            {notes.length > 0 && (
+              <div className="rounded-xl border bg-secondary/40 p-3 text-[12px]">
+                <p className="mb-1 font-medium">Vor dem Senden geprüft und korrigiert:</p>
+                <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+                  {notes.map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              </div>
+            )}
             {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
           </div>
 
