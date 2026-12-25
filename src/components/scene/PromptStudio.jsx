@@ -1,25 +1,33 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Loader2 } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import AssetSlot from "@/components/scene/AssetSlot";
+import ToyPicker from "@/components/scene/ToyPicker";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
-import { localFix } from "@/lib/promptRules";
+import { normalizePrompt, takeNegative } from "@/lib/promptRules";
+import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
 import { editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-// Gespeicherten Prompt wählen, die Personen zuordnen und daraus ein Bild erstellen.
-// Mehr gibt es hier nicht: kein Basisbild, keine Szene, keine Auswahlketten.
+// Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
+// Der Aufbau der Seite bleibt gleich: links die Wahl, rechts das Ergebnis.
 export default function PromptStudio() {
   const [search, setSearch] = useState("");
   const [snippet, setSnippet] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [personIds, setPersonIds] = useState([]);
+  const [envAsset, setEnvAsset] = useState([]);
+  const [toyAsset, setToyAsset] = useState([]);
+  const [toyId, setToyId] = useState("");
+  const [picking, setPicking] = useState(null);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [busy, setBusy] = useState(false);
@@ -36,6 +44,8 @@ export default function PromptStudio() {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
   const sets = setData?.items ?? [];
+  const toyOptions = [{ id: "", label: "Kein Spielzeug" }, ...TOYS];
+  const toy = TOYS.find((entry) => entry.id === toyId) ?? null;
 
   const term = search.trim().toLowerCase();
   const snippets = (snippetData?.items ?? []).filter((row) => !term || `${row.title} ${row.text}`.toLowerCase().includes(term));
@@ -57,6 +67,13 @@ export default function PromptStudio() {
     return list.filter(Boolean);
   };
 
+  const takeAsset = async (asset) => {
+    const prepared = await assetForEditor(asset);
+    if (picking === "env") setEnvAsset([prepared]);
+    else setToyAsset([prepared]);
+    setPicking(null);
+  };
+
   const run = async () => {
     if (!prompt.trim()) return toast.error("Bitte erst einen Prompt wählen.");
     if (!personIds.length) return toast.error("Bitte wählen, wer im Bild sein soll.");
@@ -74,9 +91,24 @@ export default function PromptStudio() {
       for (const asset of all.filter((entry) => entry.id !== baseAsset.id).slice(0, 3)) {
         references.push((await assetForEditor(asset)).dataUrl);
       }
+
+      // Umfeld und Spielzeug kommen als Bild mit und werden im Prompt benannt.
+      const additions = [];
+      if (envAsset[0]) {
+        references.push(envAsset[0].dataUrl);
+        additions.push(BLOCKS.envRef.en.replace("{n}", String(references.length + 1)));
+      }
+      const toySource = toyAsset[0]?.dataUrl ?? toy?.img ?? null;
+      if (toySource) {
+        references.push(toySource);
+        additions.push(BLOCKS.toyRef.en.replace("{n}", String(references.length + 1)));
+      }
+
       // Der gespeicherte Prompt wird noch einmal auf die Vorgaben gebracht.
-      const ready = localFix(prompt, { limit: 6000 });
+      const split = takeNegative(prompt);
+      const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: split.negative });
       setPrompt(ready.prompt);
+
       const response = await editImage({
         data: { model, prompt: ready.prompt, base: base.dataUrl, references, aspect: "auto", resolution },
       });
@@ -97,31 +129,13 @@ export default function PromptStudio() {
   };
 
   return (
-    <div className="min-h-0 flex-1 md:overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-8 md:px-5">
-        <div>
-          <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt aus der Bibliothek</p>
-          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Prompt suchen" className="h-11 md:h-9" />
-          <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-1">
-            {!snippets.length && <p className="p-3 text-center text-[13px] text-muted-foreground">Keine Prompts gefunden.</p>}
-            {snippets.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                onClick={() => take(row)}
-                className={`block w-full rounded-md px-2 py-1.5 text-left text-[13px] transition hover:bg-secondary ${snippet?.id === row.id ? "bg-secondary" : ""}`}
-              >
-                <span className="font-medium">{row.title}</span>
-                <span className="line-clamp-1 text-muted-foreground"> {row.text}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {snippet && (
-          <>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
+        <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
+          <div className="flex-1 space-y-4 pb-4">
+            {/* Wer aus deinen Referenzen ist im Bild? */}
             <div>
-              <p className="mb-1.5 text-[13px] text-muted-foreground">Wer ist im Bild?</p>
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               <div className="flex flex-wrap gap-1.5">
                 {sets.map((set) => (
                   <Button
@@ -139,26 +153,70 @@ export default function PromptStudio() {
             </div>
 
             <div>
-              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt</p>
-              <Textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={6} className="font-mono text-[12px]" />
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt aus der Bibliothek</p>
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Prompt suchen" className="h-11 md:h-9" />
+              <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-1">
+                {!snippets.length && <p className="p-3 text-center text-[13px] text-muted-foreground">Keine Prompts gefunden.</p>}
+                {snippets.map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => take(row)}
+                    className={`block w-full rounded-md px-2 py-1.5 text-left text-[13px] transition hover:bg-secondary ${snippet?.id === row.id ? "bg-secondary" : ""}`}
+                  >
+                    <span className="font-medium">{row.title}</span>
+                    <span className="line-clamp-1 text-muted-foreground"> {row.text}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} />
+            {snippet && (
+              <Textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={6} className="font-mono text-[12px]" />
+            )}
+
+            {/* Nur was der Prompt nicht schon enthält: Umfeld und Spielzeug. */}
+            <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
+            <ToyPicker value={toyId} onChange={setToyId} options={toyOptions} hidden={{}} />
+            {toy && <AssetSlot label="Spielzeugbild (optional, sonst das Katalogbild)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
+
+            <div className="grid grid-cols-2 gap-2 md:gap-3">
+              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
             </div>
 
-            {error && <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-[12px]">{error}</p>}
+            {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
+          </div>
 
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !personIds.length} onClick={run}>
-              {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}
-              {busy ? "Läuft …" : personIds.length ? "Bild erstellen" : "Bitte Person wählen"}
+          <div className="sticky bottom-0 border-t bg-background py-3">
+            {!personIds.length && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Person.</p>}
+            {!snippet && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !personIds.length || !prompt.trim()} onClick={run}>
+              {busy ? <Loader2 className="animate-spin" /> : <Send />}
+              {busy ? "Läuft …" : !personIds.length || !prompt.trim() ? "Bitte auswählen" : "Senden"}
             </Button>
+          </div>
+        </section>
 
-            {result && <img src={result.image} alt="Ergebnis" className="max-h-[60dvh] w-auto rounded-lg border" />}
-          </>
-        )}
+        <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
+          {result ? (
+            <img src={result.image} alt="Ergebnis" className="max-h-[70dvh] w-auto rounded-xl border" />
+          ) : (
+            <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
+              Prompt wählen, Personen zuordnen und senden: das Bild erscheint hier.
+            </p>
+          )}
+        </section>
       </div>
+
+      {picking && (
+        <AssetPickDialog
+          title={picking === "env" ? "Umfeldbild wählen" : "Spielzeugbild wählen"}
+          kind={picking === "env" ? "environment" : "toy"}
+          onClose={() => setPicking(null)}
+          onPick={takeAsset}
+        />
+      )}
     </div>
   );
 }
