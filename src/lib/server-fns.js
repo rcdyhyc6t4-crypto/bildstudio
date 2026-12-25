@@ -259,7 +259,8 @@ export const prepareScene = createServerFn({ method: "POST" })
     if (!scene) return { status: 400, error: "Szene nicht gefunden." };
 
     const problems = validateSceneRequest({ scene, scenes, selection: data });
-    if (problems.length) return { status: 409, error: problems[0], problems };
+    // Block 12: alle Punkte auf einmal, nicht nur der erste.
+    if (problems.length) return { status: 409, error: problems.join(" "), problems };
 
     // Q7/Q13: die Abdeckung der Referenzen entscheidet, welche Details im Prompt bleiben.
     const identityAssets = await Promise.all(
@@ -341,18 +342,21 @@ export const runScene = createServerFn({ method: "POST" })
     const { scene, scenes } = await loadScenes(base44, data.sceneId);
 
     // Section 7: the same rules as the page, answered with 409.
+    // Block 12: Reihenfolge Modell → Szene → hidden-Maps → Referenzen → Promptlänge,
+    // gesammelt in einer Antwort.
     const problems = validateSceneRequest({ scene, scenes, selection: data, prompt: data.prompt });
-    if (problems.length) return { status: 409, error: problems[0], problems };
-
     const info = await readEditModelInfo(data.model);
     const hard = hardLimit(info.promptCharacterLimit);
-    if (data.prompt.length > hard) {
+    const tooLong = data.prompt.length > hard;
+    if (tooLong) {
+      problems.push(`Der Prompt ist ${data.prompt.length} Zeichen lang, erlaubt sind ${hard} (${VENICE_EDIT_MODELS[data.model] ?? data.model}). Bitte Extras leeren.`);
+    }
+    if (problems.length) {
       return {
         status: 409,
-        autoTrim: true,
-        chars: data.prompt.length,
-        limit: info.promptCharacterLimit,
-        error: `Der Prompt ist ${data.prompt.length} Zeichen lang, erlaubt sind ${hard} (${VENICE_EDIT_MODELS[data.model] ?? data.model}).`,
+        error: problems.join(" "),
+        problems,
+        ...(tooLong ? { autoTrim: true, chars: data.prompt.length, limit: info.promptCharacterLimit } : {}),
       };
     }
     const urls = {};
@@ -659,7 +663,7 @@ export const getBalance = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async () => {
     const { body, error } = await veniceGet("/billing/balance");
-    if (error) return { available: false, reason: error };
+    if (error) return { available: false, reason: "Guthaben nicht lesbar." };
     const balance = Number(body?.balance ?? body?.credits ?? body?.usd ?? NaN);
     // Block 7: Credits sind die Anzeigeeinheit, 100 Credits sind ein Dollar.
     return Number.isFinite(balance)

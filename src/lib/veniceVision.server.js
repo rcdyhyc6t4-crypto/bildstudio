@@ -112,7 +112,8 @@ const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und d
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
 // Section 13: wrong counts, missing limbs and misplaced genitals are hard failures.
-const HARD = /finger|arms|legs|head|penis|breast|vulva|anus|opening|penetration|semen_from|toy|woman|man_in_frame/;
+// Block 9: die Rasur ist ein harter Fakt, kein Wunsch.
+const HARD = /finger|arms|legs|head|penis|breast|vulva|anus|opening|penetration|semen_from|toy|woman|man_in_frame|shaved/;
 
 // Turns the model's lines into findings; a single FAIL makes the whole picture red.
 export function parseFindings(text, assertions = []) {

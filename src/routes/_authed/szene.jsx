@@ -256,7 +256,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
     toyState: state.toyState || null, amount: state.amount || null, squirt: state.squirt || "off",
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
-    hisHeadMode: hasHimSet ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
+    hisHeadMode: hasHimSet && state.hisHeadMode ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
     faceProtect: state.faceProtect !== false,
   };
 
@@ -722,7 +722,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
         outfit_id: state.outfit, outfit_color: state.outfitColor,
-        mode: state.mode, his_head_mode: hasHimSet ? state.hisHeadMode : "as_in_template",
+        mode: state.mode, his_head_mode: hasHimSet && state.hisHeadMode ? state.hisHeadMode : "as_in_template",
         source: state.source, squirt: state.squirt || "off",
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
@@ -1130,7 +1130,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               limit={limit}
               compact={state.compact}
               onCompact={(compact) => setState((current) => ({ ...current, compact }))}
-              locked={!scene}
+              locked={!background && !scene}
             />
 
             <SceneSlots slots={slotChips} />

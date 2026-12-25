@@ -392,8 +392,8 @@ export function buildScenePrompt(input) {
   // 5 action
   push("action", scene.action_en, scene.action_de, { budget: BUDGETS.action });
 
-  // 6 Einführungsphrase
-  const pen = withMan && group !== "after" ? penPhrase(scene, penState) : null;
+  // 6 Einführungsphrase (Block 7: bei einem Blowjob gibt es keine Einführung)
+  const pen = withMan && group !== "after" && group !== "oral" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de, { budget: BUDGETS.intro });
 
   // R59: Eindringrichtung direkt hinter der Einführung.

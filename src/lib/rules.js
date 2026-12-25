@@ -55,7 +55,11 @@ export function cameraPool(scene, source) {
   const own = sourceCams.filter((id) => !DETAIL_CAMERAS.includes(id));
   const pool = sceneCams.filter((id) => own.includes(id));
   if (!pool.length && own.length) pool.push(own[0]);
-  for (const id of sceneCams) if (DETAIL_CAMERAS.includes(id) && !pool.includes(id)) pool.push(id);
+  // Detail und Gesicht nah gehören zu jeder Quelle: eine Detailaufnahme hängt
+  // nicht davon ab, wer das Handy hält.
+  if (sceneCams.some((id) => DETAIL_CAMERAS.includes(id))) {
+    for (const id of DETAIL_CAMERAS) if (!pool.includes(id)) pool.push(id);
+  }
   return pool;
 }
 
@@ -395,7 +399,12 @@ export function resolveSelection({ scene, scenes = [], selection }) {
 
   // Fields that only exist for some scenes fall back to their default when they come back.
   const finalRules = computeAvailability({ ...current, scene, scenes });
+  // Block 5: die Kamera wird immer auf einen gültigen Wert gezogen.
+  if (!current.cameraId || finalRules.hidden.camera[current.cameraId]) {
+    current.cameraId = cameraPool(scene, current.source).find((id) => !finalRules.hidden.camera[id]) ?? "";
+  }
   if (!current.outfit) current.outfit = "nude";
+  if (!current.hisHeadMode && finalRules.show.headMode) current.hisHeadMode = "anonymous";
   if (!current.amount && finalRules.show.amount) current.amount = "low";
   if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
   if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
@@ -441,11 +450,13 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (!selection.cameraId && !sourceCameras.length) problems.push("Diese Quelle hat in der Szene keine Kamera.");
   if (selection.envId && hidden.env[selection.envId]) problems.push(hidden.env[selection.envId]);
   if (selection.lightId && hidden.light[selection.lightId]) problems.push(hidden.light[selection.lightId]);
-  if (selection.toyId && hidden.toy[selection.toyId]) problems.push(hidden.toy[selection.toyId]);
-  if (selection.holderId && hidden.holder[selection.holderId]) problems.push(hidden.holder[selection.holderId]);
-  if (selection.penState && hidden.pen[selection.penState] && !isForced("penState", selection.penState)) problems.push(hidden.pen[selection.penState]);
-  if (selection.toyState && hidden.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(hidden.toyState[selection.toyState]);
-  if (selection.amount && hidden.amount[selection.amount]) problems.push(hidden.amount[selection.amount]);
+  // Gruppen, die die Szene gar nicht zeigt, prüfen nichts: der Restwert ist kein Fehler.
+  const show = availability.show;
+  if (show.toy && selection.toyId && hidden.toy[selection.toyId]) problems.push(hidden.toy[selection.toyId]);
+  if (show.holder && selection.holderId && hidden.holder[selection.holderId]) problems.push(hidden.holder[selection.holderId]);
+  if (show.pen && selection.penState && hidden.pen[selection.penState] && !isForced("penState", selection.penState)) problems.push(hidden.pen[selection.penState]);
+  if (show.toy && selection.toyState && hidden.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(hidden.toyState[selection.toyState]);
+  if (show.amount && selection.amount && hidden.amount[selection.amount]) problems.push(hidden.amount[selection.amount]);
   if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
   if (selection.hisHeadMode && selection.hisHeadMode !== "as_in_template" && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
   if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
