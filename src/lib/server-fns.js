@@ -258,7 +258,8 @@ export const prepareScene = createServerFn({ method: "POST" })
     const { scene, scenes } = await loadScenes(context.getBase44(), data.sceneId);
     if (!scene) return { status: 400, error: "Szene nicht gefunden." };
 
-    const problems = validateSceneRequest({ scene, scenes, selection: data });
+    // Der Bau zeigt nur den Prompt: fehlende Referenzen halten ihn nicht auf.
+    const problems = validateSceneRequest({ scene, scenes, selection: data, requireRefs: false });
     // Block 12: alle Punkte auf einmal, nicht nur der erste.
     if (problems.length) return { status: 409, error: problems.join(" "), problems };
 

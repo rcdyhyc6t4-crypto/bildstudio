@@ -467,7 +467,7 @@ export function scanPrompt(text) {
 }
 
 // Section 9: the same checks on the server, answered with 409.
-export function validateSceneRequest({ scene, scenes = [], selection, prompt = "" }) {
+export function validateSceneRequest({ scene, scenes = [], selection, prompt = "", requireRefs = true }) {
   if (!scene) return ["Szene nicht gefunden."];
   // Der Server bekommt die Du-Referenz als Bild-id, nicht als Flag.
   const hasHimSet = Boolean(selection.himAssetId);
@@ -496,10 +496,11 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
   if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
 
-  // R67/R72/R73: ohne genug Referenzen startet kein Lauf.
+  // R67/R72/R73: ohne genug Referenzen startet kein Lauf. Ein Prompt lässt sich
+  // trotzdem bauen: die Referenzen entscheiden erst beim Senden.
   const refs = (selection.identityAssetIds ?? []).filter(Boolean).length;
   const needed = minReferences(scene);
-  if (refs < needed) {
+  if (requireRefs && refs < needed) {
     problems.push(scene.her_face_in_frame === false
       ? "Mindestens eine Referenz nötig."
       : `Mindestens ${needed} Referenzen nötig.`);
