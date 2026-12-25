@@ -141,11 +141,21 @@ export function supportPhrase(envId) {
   return "";
 }
 
+// Anal: die Öffnung wird ausdrücklich benannt, sonst rutscht der Prompt vaginal.
+const ANAL_PEN = {
+  at_entrance: { en: "his glans at her anus, just touching, not inside", de: "die Eichel an ihrem Anus, nur Berührung, nicht eingeführt" },
+  half: { en: "only the glans inside her anus, the rest of the shaft outside", de: "nur die Eichel ist in ihrem Anus, der Schaft ist draußen" },
+  inside: { en: "penis deep inside her anus", de: "der Penis ist tief in ihrem Anus" },
+  just_out: { en: "he has just pulled out of her anus, penis wet and erect just outside", de: "er hat gerade aus ihrem Anus herausgezogen, der Penis ist nass und erigiert direkt davor" },
+  outside: { en: "his penis pressed against her anus without entering", de: "sein Penis liegt an ihrem Anus an, ohne einzudringen" },
+};
+
 function penPhrase(scene, penState) {
   if (!penState) return null;
   if (scene.id === "spooning" && penState === "outside") {
     return { en: "rubbing between her thighs", de: "reibt zwischen ihren Oberschenkeln" };
   }
+  if (scene?.group === "anal") return ANAL_PEN[penState] ?? find(PEN_STATES, penState);
   return find(PEN_STATES, penState);
 }
 
@@ -460,7 +470,7 @@ export function buildScenePrompt(input) {
   const feetShown = Boolean(feetEntry && feetEntry.id !== "none") && !["cam_detail", "cam_face_detail"].includes(cameraId);
 
   // 6 Einführungsphrase (Block 7: bei einem Blowjob gibt es keine Einführung)
-  const pen = withMan && group !== "after" && group !== "oral" ? penPhrase(scene, penState) : null;
+  const pen = withMan && group !== "after" && group !== "oral" && scene.id !== "anal_fingers" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de, { budget: BUDGETS.intro });
 
   // R59: Eindringrichtung direkt hinter der Einführung.
@@ -479,9 +489,15 @@ export function buildScenePrompt(input) {
       : "lips stretched around the shaft, shaft partly visible, no vulva around the shaft");
   }
   if (scene.id === "anal_sex" && penState !== "just_out") opening.push("anus stretched around the shaft, labia clearly separate below"); // R78
+  // Anal ohne anal_sex: dieselbe Öffnung, derselbe klare Satz.
+  if (group === "anal" && penState === "inside" && scene.id !== "anal_sex") opening.push("anus stretched around the shaft, labia clearly separate below");
   if (group === "anal" && penState === "half") opening.push("anus stretched around the tip");
   if (penState === "inside" && VAGINAL_OPEN.includes(scene.id)) opening.push("labia around the shaft, anus visible below"); // R79
   if (penState === "inside" && VAGINAL_PEN.includes(scene.id)) opening.push("penis in her vagina");
+  // Finger: welche Öffnung und wie tief, sonst rät das Modell.
+  if (scene.id === "solo_fingers") opening.push("her index and middle finger inside her vagina, only the first two joints, other fingers outside");
+  if (scene.id === "oral_self") opening.push("her fingertips between her labia, only the tips inside her vagina");
+  if (scene.id === "anal_fingers") opening.push("his index finger inside her anus, only the first joint, other fingers outside");
 
   const showsOpenings = /vulva|genitals|openings|labia|anus/.test(scene.anatomy_en);
   const anatomyBits = [...opening, scene.anatomy_en];

@@ -24,6 +24,28 @@
       "type": "string",
       "description": "Name in der Bibliothek, z. B. Referenz Lea \u00b7 Ganzk\u00f6rper 1"
     },
+    "anatomy": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fail",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ],
+      "default": "none",
+      "description": "Ergebnis der Anatomiepr\u00fcfung des Bildes"
+    },
+    "anatomy_notes": {
+      "type": "array",
+      "description": "Was die Anatomiepr\u00fcfung beanstandet hat",
+      "items": {
+        "type": "string"
+      }
+    },
     "kind": {
       "type": "string",
       "enum": [

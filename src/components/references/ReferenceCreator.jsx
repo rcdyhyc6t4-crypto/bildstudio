@@ -13,6 +13,8 @@ import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from 
 
 const COUNT_OPTIONS = [["0", "keine"], ["1", "1 Bild"], ["2", "2 Bilder"], ["3", "3 Bilder"], ["4", "4 Bilder"]];
 const KINDS = [["her", "Sie"], ["him", "Du"]];
+// Ein Bild, das die Anatomieprüfung nicht besteht, wird einmal neu erzeugt.
+const MAX_TRIES = 2;
 
 const errorText = (error) => {
   if (error?.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
@@ -48,33 +50,55 @@ export default function ReferenceCreator() {
 
     setBusy(true);
     setError(null);
-    setResult({ assets: [], credits: 0 });
+    setResult({ assets: [], credits: 0, rejected: 0 });
     const assets = [];
     let credits = 0;
+    let rejected = 0;
     try {
       for (const [shot, index] of shots) {
-        setStep(`${assets.length + 1} von ${shots.length}: ${shot === "body" ? "Ganzkörper" : "Gesicht"} ${index + 1}`);
-        const response = await renderReference({
-          data: {
-            model, resolution, name: name.trim(), instruction: instruction.trim(), shot, index,
-            bodyAssetIds: bodies.map((asset) => asset.id),
-            faceAssetIds: faces.map((asset) => asset.id),
-          },
-        });
-        if (response.error) return setError(response);
-        assets.push(response.asset);
-        credits += response.credits_estimate ?? 0;
-        setResult({ assets: [...assets], credits });
+        const label = shot === "body" ? "Ganzkörper" : "Gesicht";
+        let accepted = null;
+        for (let attempt = 1; attempt <= MAX_TRIES && !accepted; attempt += 1) {
+          setStep(`${assets.length + 1} von ${shots.length}: ${label} ${index + 1}${attempt > 1 ? " · neuer Versuch" : ""}`);
+          const response = await renderReference({
+            data: {
+              model, resolution, name: name.trim(), instruction: instruction.trim(), shot, index,
+              bodyAssetIds: bodies.map((asset) => asset.id),
+              faceAssetIds: faces.map((asset) => asset.id),
+            },
+          });
+          if (response.error) return setError(response);
+          credits += response.credits_estimate ?? 0;
+          // Falsche Anatomie wird nicht als Referenz verwendet.
+          if (response.asset.anatomy === "fail") {
+            rejected += 1;
+            setResult({ assets: [...assets], credits, rejected });
+            continue;
+          }
+          accepted = response.asset;
+        }
+        if (accepted) {
+          assets.push(accepted);
+          setResult({ assets: [...assets], credits, rejected });
+        }
       }
+
+      if (!assets.length) {
+        setError({ status: 0, error: "Kein Bild hat die Anatomieprüfung bestanden. Bitte Modell wechseln oder erneut versuchen." });
+        return;
+      }
+
       setStep("Wird gespeichert …");
       const saved = await saveReferenceSet({
         data: { name: name.trim(), kind, assetIds: assets.map((asset) => asset.id), isDefault: true },
       });
       if (saved.error) return setError(saved);
-      setResult({ assets, credits, setName: name.trim() });
+      setResult({ assets, credits, rejected, setName: name.trim() });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
-      toast.success(`„${name.trim()}" ist als Referenz gespeichert.`);
+      toast.success(rejected
+        ? `„${name.trim()}" ist gespeichert, ${rejected} Bilder mit falscher Anatomie wurden verworfen.`
+        : `„${name.trim()}" ist als Referenz gespeichert.`);
     } catch {
       setError({ status: 0, error: "Das Erstellen hat nicht geklappt. Bitte nochmal versuchen." });
     } finally {
@@ -118,7 +142,10 @@ export default function ReferenceCreator() {
           maxLength={1500}
           rows={4}
         />
-        <p className="mt-1 text-[12px] text-muted-foreground">Gesicht, Haare, Körper und Proportionen bleiben aus den Bildern, alles andere folgt dieser Beschreibung.</p>
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          Gesicht, Haare, Körper und Proportionen bleiben aus den Bildern, alles andere folgt dieser Beschreibung.
+          Jedes Bild wird auf Anatomie geprüft: fehlerhafte Bilder werden nicht als Referenz übernommen.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
@@ -144,12 +171,18 @@ export default function ReferenceCreator() {
         <div className="space-y-2">
           <p className="text-[13px] text-muted-foreground">
             {result.assets.length} Bilder{result.setName ? ` für „${result.setName}"` : ""}{result.credits ? ` · ≈ ${result.credits} Credits` : ""}
+            {result.rejected ? ` · ${result.rejected} wegen Anatomie verworfen` : ""}
           </p>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {result.assets.map((asset) => (
               <figure key={asset.id} className="overflow-hidden rounded-lg border">
                 <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-[3/4] w-full object-cover" />
-                <figcaption className="p-1.5 text-[11px] text-muted-foreground">{asset.name}</figcaption>
+                <figcaption className="space-y-1 p-1.5">
+                  <p className="text-[11px] text-muted-foreground">{asset.name}</p>
+                  <p className={`text-[11px] ${asset.anatomy === "ok" ? "text-green-600" : "text-muted-foreground"}`}>
+                    {asset.anatomy === "ok" ? "Anatomie ok" : asset.anatomy === "none" ? "nicht geprüft" : "Anatomie fehlerhaft"}
+                  </p>
+                </figcaption>
               </figure>
             ))}
           </div>

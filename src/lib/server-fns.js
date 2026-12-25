@@ -612,6 +612,15 @@ const REFERENCE_SHOTS = {
 
 const REFERENCE_KEEP = "Keep the person identical to the reference images: same face, same hair, same body shape and proportions, same skin tone, same marks and tattoos. Change nothing else.";
 const REFERENCE_LOOK = "Even soft light, plain light grey background, sharp focus, natural skin texture, photorealistic, no text, no watermark.";
+// Anatomie steht vor allem anderen: keine erfundenen oder verdrehten Körperteile.
+const REFERENCE_ANATOMY = "Anatomy correct and complete: exactly one head, exactly two arms, exactly two legs, two hands with five fingers each, two feet with five toes each, no extra or missing limbs, no extra fingers, no duplicated body parts, shoulders, elbows and knees bending naturally, natural proportions.";
+const REFERENCE_FACE = "One face only, two eyes, one nose, one mouth, two ears, symmetrical features, natural teeth, no distorted or duplicated features.";
+
+// Was die Prüfung je Bildart zählt.
+const REFERENCE_CHECKS = {
+  body: ["exactly_one_person", "two_arms", "two_legs", "two_hands", "five_fingers_per_hand", "two_feet", "one_head_per_person", "natural_joint_direction", "no_extra_limbs", "no_duplicate_body_parts"],
+  face: ["exactly_one_person", "one_head_per_person", "two_eyes", "one_nose", "one_mouth", "two_ears", "no_distorted_features"],
+};
 
 export const renderReference = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -642,8 +651,14 @@ export const renderReference = createServerFn({ method: "POST" })
       .filter((id) => id !== baseId)
       .slice(0, Math.max(0, info.maxInputImages - 1));
 
-    const prompt = [data.instruction, REFERENCE_KEEP, REFERENCE_SHOTS[data.shot][data.index % 4], REFERENCE_LOOK]
-      .filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
+    // Anatomie und Bildart zuerst: was hinten abgeschnitten wird, ist die Beschreibung.
+    const prompt = [
+      REFERENCE_SHOTS[data.shot][data.index % 4],
+      data.shot === "body" ? REFERENCE_ANATOMY : REFERENCE_FACE,
+      REFERENCE_KEEP,
+      data.instruction.slice(0, 600),
+      REFERENCE_LOOK,
+    ].filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
     const images = [await loadAssetImage(base44, baseId)];
     for (const id of refIds) images.push(await loadAssetImage(base44, id));
 
@@ -655,6 +670,13 @@ export const renderReference = createServerFn({ method: "POST" })
     const extension = result.mediaType === "image/jpeg" ? "jpg" : "png";
     const file = new File([result.bytes], `referenz-${Date.now()}.${extension}`, { type: result.mediaType });
     const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+    // Anatomieprüfung: ein Bild mit erfundenen oder verdrehten Körperteilen ist keine Referenz.
+    const check = await anatomyCheck({ resultImage: result.image, assertions: REFERENCE_CHECKS[data.shot] }).catch(() => null);
+    const answered = (check?.findings ?? []).filter((finding) => finding.result === "ok" || finding.result === "fail");
+    const failed = answered.filter((finding) => finding.result === "fail");
+    // Ohne Antwort ist nichts geprüft: das zählt nicht als bestanden.
+    const anatomy = !check || check.error || !answered.length ? "none" : failed.length ? "fail" : "ok";
+
     const label = data.shot === "body" ? "Ganzkörper" : "Gesicht";
     const asset = await base44.entities.ImageAsset.create({
       file_url: file_uri,
@@ -663,13 +685,15 @@ export const renderReference = createServerFn({ method: "POST" })
       kind: "result",
       coverage: data.shot === "body" ? ["full"] : ["face"],
       name: `${data.name || "Referenz"} · ${label} ${data.index + 1}`,
+      anatomy,
+      anatomy_notes: failed.map((finding) => `${finding.assertion}${finding.note ? `: ${finding.note}` : ""}`),
       prompt,
       model: data.model,
       resolution: data.resolution,
       created_at: new Date().toISOString(),
     });
     const cost = await estimateEditCost(data.model, images.length, data.resolution);
-    return { asset, credits_estimate: creditsOf(cost) };
+    return { asset, anatomy, credits_estimate: creditsOf(cost) };
   });
 
 // Der fertige Satz bekommt einen Namen und gilt sofort als Standard dieser Person.

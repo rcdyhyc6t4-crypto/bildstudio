@@ -326,7 +326,8 @@ export function computeAvailability(input) {
   if (withMan && toyAllowed) hidden.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
 
   // ---- Einführung (Block 7) ----
-  const penShown = withMan && group !== "after" && group !== "oral";
+  // Ein Fingersatz zeigt keinen Penis: dort gibt es keine Einführung.
+  const penShown = withMan && group !== "after" && group !== "oral" && scene?.id !== "anal_fingers";
   if (!penShown) {
     for (const entry of PEN_STATES) hidden.pen[entry.id] = withMan ? "In dieser Szene gibt es keine Einführung." : "Ohne Mann keine Einführung.";
   } else if (scene?.pen_state_fixed) {
