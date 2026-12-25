@@ -21,7 +21,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { ANATOMY_ITEMS, LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -226,6 +226,49 @@ export const getToyView = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const result = await ensureToyView(context.getBase44(), data.name, data.view);
     return result?.error ? { status: 0, error: result.error } : result;
+  });
+
+// Prompt-Flow: was der Lauf vor dem Senden ungefähr kostet.
+// Jedes Bild zählt mit, nicht nur der Prompt.
+export const estimateRun = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    resolution: z.enum(["1K", "2K", "4K"]),
+    images: z.number().int().min(1).max(12),
+  }))
+  .handler(async ({ data }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const cost = await estimateEditCost(data.model, data.images, data.resolution);
+    return { credits: creditsOf(cost), usd: cost };
+  });
+
+// Prompt-Flow: das Ergebnis wird wie im Szenenaufbau gleich mitgeprüft.
+export const checkPromptResult = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    resultAssetId: z.string().max(64),
+    identityAssetId: z.string().max(64).nullish(),
+  }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const resultImage = await loadAssetImage(base44, data.resultAssetId);
+    const anatomy = await anatomyCheck({
+      resultImage,
+      assertions: [...ANATOMY_ITEMS, "no_extra_limbs", "no_duplicate_body_parts"],
+    }).catch(() => null);
+    const answered = (anatomy?.findings ?? []).filter((finding) => finding.result === "ok" || finding.result === "fail");
+    const verdictAnatomy = !answered.length ? "none" : answered.some((finding) => finding.result === "fail") ? "fail" : "ok";
+    // Ohne Referenz bleibt die Gesichtsprüfung aus, statt zu raten.
+    const identityImage = data.identityAssetId ? await loadAssetImage(base44, data.identityAssetId).catch(() => null) : null;
+    const face = identityImage ? await faceCheck({ resultImage, identityImage }).catch(() => null) : null;
+    return {
+      verdict_anatomy: verdictAnatomy,
+      findings: (anatomy?.findings ?? []).filter((finding) => finding.result === "fail"),
+      verdict: face && !face.error ? face.verdict : "none",
+      verdictKind: "Gesicht",
+      score: face?.score,
+    };
   });
 
 export const improvePrompt = createServerFn({ method: "POST" })

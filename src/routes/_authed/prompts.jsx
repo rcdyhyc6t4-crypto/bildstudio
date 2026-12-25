@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, ShieldCheck, Upload } from "lucide-react";
+import { Copy, Loader2, Plus, ShieldCheck, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import DuplicateFinder from "@/components/prompts/DuplicateFinder";
 import SnippetCard from "@/components/prompts/SnippetCard";
 import SnippetEditorDialog from "@/components/prompts/SnippetEditorDialog";
 import SnippetImportDialog from "@/components/prompts/SnippetImportDialog";
@@ -26,6 +27,7 @@ function PromptsPage() {
   const [model, setModel] = useState("all");
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [findingDuplicates, setFindingDuplicates] = useState(false);
   // Fortschritt der Sammelprüfung: null, solange sie nicht läuft.
   const [progress, setProgress] = useState(null);
   const navigate = useNavigate();
@@ -131,6 +133,7 @@ function PromptsPage() {
           <Button size="sm" variant="outline" disabled={Boolean(progress) || !all.length} onClick={checkAll}>
             {progress ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Alle prüfen
           </Button>
+          <Button size="sm" variant="outline" disabled={!all.length} onClick={() => setFindingDuplicates(true)}><Copy /> Doppelte finden</Button>
           <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Upload /> Mehrere importieren</Button>
           <Button size="sm" onClick={() => setCreating(true)}><Plus /> Neuer Prompt</Button>
         </div>
@@ -178,6 +181,7 @@ function PromptsPage() {
 
       {creating && <SnippetEditorDialog onClose={() => setCreating(false)} />}
       {importing && <SnippetImportDialog onClose={() => setImporting(false)} />}
+      {findingDuplicates && <DuplicateFinder items={all} onClose={() => setFindingDuplicates(false)} />}
     </div>
   );
 }

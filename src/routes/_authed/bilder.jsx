@@ -84,6 +84,14 @@ function LibraryPage() {
   const { data, isPending } = useQuery({
     queryKey: ["assets", kind, sort, person],
     queryFn: async () => {
+      // Ohne Person: alles, was in keinem Referenz-Set steht.
+      if (person === "__none__") {
+        const page = kind === "all"
+          ? await base44.entities.ImageAsset.list({ sort, limit: 100 })
+          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: 100 });
+        const taken = new Set((setsData?.items ?? []).flatMap((set) => set.asset_ids ?? []));
+        return { items: (page.items ?? []).filter((asset) => !taken.has(asset.id)) };
+      }
       if (!chosen) {
         return kind === "all"
           ? base44.entities.ImageAsset.list({ sort, limit: 100 })
@@ -198,6 +206,7 @@ function LibraryPage() {
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-[13px] text-muted-foreground">Personen</span>
           <Button size="sm" variant={person ? "outline" : "secondary"} onClick={() => setPerson("")}>Alle</Button>
+          <Button size="sm" variant={person === "__none__" ? "secondary" : "outline"} onClick={() => setPerson(person === "__none__" ? "" : "__none__")}>Ohne Person</Button>
           {persons.map((entry) => (
             <Button
               key={entry.name}
@@ -215,7 +224,9 @@ function LibraryPage() {
         <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Bilder werden geladen …</p>
       ) : !assets.length ? (
         <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
-          {person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
+          {person === "__none__"
+            ? "Alle Bilder sind bereits einer Person zugeordnet."
+            : person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">

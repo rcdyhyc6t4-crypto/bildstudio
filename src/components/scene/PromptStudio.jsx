@@ -7,6 +7,7 @@ import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
 import PromptAction from "@/components/scene/PromptAction";
 import PromptImages from "@/components/scene/PromptImages";
+import PromptResult from "@/components/scene/PromptResult";
 import ToyPicker from "@/components/scene/ToyPicker";
 import ResultPersons from "@/components/assets/ResultPersons";
 import OptionSelect from "@/components/studio/OptionSelect";
@@ -19,7 +20,7 @@ import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { actionOf, positionOf } from "@/lib/promptActions";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
-import { editImage, getToyView } from "@/lib/server-fns";
+import { checkPromptResult, editImage, estimateRun, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
@@ -43,6 +44,9 @@ export default function PromptStudio() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  // Was der Lauf kostet und wie es nach dem Senden aussieht.
+  const [cost, setCost] = useState(null);
+  const [checking, setChecking] = useState(false);
   // Jedes Bild einzeln wählbar: was abgewählt ist, reist nicht mit und kostet nichts.
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
@@ -134,6 +138,26 @@ export default function PromptStudio() {
   const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
+  // So viele Bilder reisen mit: Basis, bis zu drei Referenzen, Umfeld, Spielzeug.
+  const plannedImages = usableCount
+    ? 1 + Math.min(3, usableCount - 1)
+      + (envAsset[0] && !excluded.includes("env") ? 1 : 0)
+      + (!excluded.includes("toy") && (toyAsset[0] || toy) ? 1 : 0)
+    : 0;
+
+  // Die Schätzung steht vor dem Senden da, nicht erst auf der Rechnung.
+  useEffect(() => {
+    if (!plannedImages) {
+      setCost(null);
+      return undefined;
+    }
+    let active = true;
+    estimateRun({ data: { model, resolution, images: plannedImages } })
+      .then((result) => { if (active) setCost(result?.error ? null : { ...result, images: plannedImages }); })
+      .catch(() => { if (active) setCost(null); });
+    return () => { active = false; };
+  }, [model, resolution, plannedImages]);
+
   const run = async () => {
     if (!prompt.trim()) return toast.error("Bitte erst einen Prompt wählen.");
     if (!personIds.length) return toast.error("Bitte wählen, wer im Bild sein soll.");
@@ -192,9 +216,15 @@ export default function PromptStudio() {
         dataUrl: response.image, width, height, kind: "result",
         extra: { prompt: ready.prompt, model, resolution, name: snippet?.title ?? "" },
       });
-      setResult({ image: response.image, assetId: asset.id });
+      setResult({ image: response.image, assetId: asset.id, credits: cost?.credits });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       toast.success("Bild erstellt und in der Bibliothek.");
+      // Anatomie und Gesicht sofort prüfen: Fehler sollen hier auffallen, nicht erst später.
+      setChecking(true);
+      checkPromptResult({ data: { resultAssetId: asset.id, identityAssetId: baseAsset2.id } })
+        .then((check) => { if (check && !check.error) setResult((current) => (current ? { ...current, ...check } : current)); })
+        .catch(() => {})
+        .finally(() => setChecking(false));
     } catch (thrown) {
       setError(String(thrown?.message ?? thrown));
     } finally {
@@ -295,6 +325,12 @@ export default function PromptStudio() {
             {!personIds.length && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Person.</p>}
             {!snippet && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
+            {cost && (
+              <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">
+                <span>{cost.images} Bilder · {model}</span>
+                <span>≈ {cost.credits} Credits</span>
+              </p>
+            )}
             <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !usableCount || !prompt.trim()} onClick={run}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : !usableCount || !prompt.trim() ? "Bitte auswählen" : "Senden"}
@@ -303,17 +339,7 @@ export default function PromptStudio() {
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          {result ? (
-            <div className="space-y-3">
-              <img src={result.image} alt="Ergebnis" className="max-h-[70dvh] w-auto rounded-xl border" />
-              {/* Wer ist auf dem Bild? Das Ergebnis lässt sich den Personen zuordnen. */}
-              <ResultPersons assetId={result.assetId} />
-            </div>
-          ) : (
-            <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
-              Prompt wählen, Personen zuordnen und senden: das Bild erscheint hier.
-            </p>
-          )}
+          <PromptResult result={result} checking={checking} />
         </section>
       </div>
 
