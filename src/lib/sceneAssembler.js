@@ -1,7 +1,7 @@
 // Assembles the prompt from the fixed blocks. Pure: the page shows it, the server sends it.
 import {
   AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET_OK, HOLDERS, LIGHTS, OUTFIT_COLORS,
-  OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
+  OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
 // Abschnitt 2: gezählt wird in Zeichen, nie in Wörtern.
@@ -169,11 +169,74 @@ export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1
   };
 }
 
+// V13: Modus "Vorlage nachstellen". Die Vorlage liefert alles Sichtbare, getauscht werden nur Personen und Raum.
+export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "shaved", extras = "", charLimit = 1500 } = {}) {
+  const hard = hardLimit(charLimit);
+  const envPos = hasMan ? 4 : 3;
+  const pubic = find(PUBIC_HAIR, pubicHair);
+  const extra = String(extras ?? "").trim();
+
+  const en = [
+    "Copy everything visible from image 1: pose, camera angle, framing, penetration point and depth, hand positions, toy and its position.",
+    hasMan
+      ? "Replace the persons: use her face and body from image 2 and his face and body from image 3."
+      : "Replace the person: use her face and body from image 2.",
+    "Do not copy faces or bodies of the persons in image 1.",
+    `Replace the room with the room in image ${envPos}.`,
+    toyPos ? fillN(BLOCKS.toyRef.en, toyPos) : "",
+    BLOCKS.identity.en,
+    hasMan ? BLOCKS.maleIdentity.en : "",
+    hasMan ? BLOCKS.penisCompact.en : "",
+    pubic ? sentence(pubic.en) : "",
+    extra,
+    BLOCKS.amateurCore.en,
+    BLOCKS.negativeCore.en,
+    "no watermark, no UI elements, no letterbox bars, no third person",
+  ].filter(Boolean);
+
+  const de = [
+    "Alles Sichtbare aus Bild 1 übernehmen: Pose, Kamerawinkel, Ausschnitt, Eindringpunkt und Tiefe, Handpositionen, Spielzeug und seine Lage.",
+    hasMan
+      ? "Die Personen ersetzen: ihr Gesicht und ihr Körper aus Bild 2, sein Gesicht und sein Körper aus Bild 3."
+      : "Die Person ersetzen: ihr Gesicht und ihr Körper aus Bild 2.",
+    "Gesichter und Körper der Personen aus Bild 1 nicht übernehmen.",
+    `Den Raum durch den Raum aus Bild ${envPos} ersetzen.`,
+    toyPos ? fillN(BLOCKS.toyRef.de, toyPos) : "",
+    BLOCKS.identity.de,
+    hasMan ? BLOCKS.maleIdentity.de : "",
+    hasMan ? BLOCKS.penisCompact.de : "",
+    pubic ? sentence(pubic.de) : "",
+    extra,
+    BLOCKS.amateurCore.de,
+    BLOCKS.negativeCore.de,
+    "kein Wasserzeichen, keine Bedienelemente, keine schwarzen Balken, keine dritte Person",
+  ].filter(Boolean);
+
+  const promptEn = en.join(" ");
+  const chars = promptEn.length;
+  const over = chars > hard ? { label: "Vorlagen-Prompt", chars } : null;
+  return {
+    prompt_en: promptEn,
+    prompt_de: de.join(" "),
+    chars,
+    limit: charLimit,
+    hard,
+    target: TARGET_CHARS,
+    // V8: das Seitenverhältnis hängt an der Vorlage.
+    aspect_ratio: "auto",
+    warnings: over ? [`Der Prompt ist ${chars} Zeichen lang, erlaubt sind ${hard}. Bitte Extras leeren.`] : [],
+    dropped_roles: [],
+    over,
+  };
+}
+
 export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
   const { outfit = "nude", outfitColor = "black", sourceClothed = false, himVisible = false } = input;
-  const { faceProtect = true, slotRoles = null } = input;
+  const { faceProtect = true, slotRoles = null, pubicHair = "shaved" } = input;
+  // Q4/Q13: ohne Referenz für den Unterkörper entfällt "same pubic hair" und Detailwissen.
+  const { lowerRef = false, detailRef = false } = input;
   const identityIds = input.identityAssetIds ?? (input.identityAssetId ? [input.identityAssetId] : []);
 
   const hard = hardLimit(charLimit);
@@ -230,8 +293,15 @@ export function buildScenePrompt(input) {
   const length = () => parts.map((entry) => entry.en).join(" ").length;
 
   // 1 IDENTITY — never dropped, at most set to COMPACT.
-  const features = identityFeatures.filter((entry) => entry?.visible && entry.label?.trim()).map((entry) => entry.label.trim());
-  const identityText = compact ? BLOCKS.identityCompact.en : BLOCKS.identity.en;
+  // Q13: Details ohne Detail-Referenz werden gestrichen, Zielwerte bleiben.
+  const DETAIL_WORDS = /piercing|tattoo|mole|birthmark|labia|vulva|nipple|areola|body hair|stretch|scar/i;
+  const allFeatures = identityFeatures.filter((entry) => entry?.visible && entry.label?.trim()).map((entry) => entry.label.trim());
+  const features = allFeatures.filter((label) => detailRef || !DETAIL_WORDS.test(label));
+  const stripped = allFeatures.filter((label) => !features.includes(label));
+  if (stripped.length) warnings.push(`Ohne Detail-Referenz gestrichen: ${stripped.join(", ")}.`);
+  // Q4: ohne Referenz für den Unterkörper entfällt "same pubic hair".
+  const identityText = (compact ? BLOCKS.identityCompact.en : BLOCKS.identity.en)
+    .replace(lowerRef ? /$^/ : /,\s*same pubic hair/i, "");
   const identityBudget = compact ? BUDGETS.identityCompact : BUDGETS.identity;
   const featureTail = features.length ? ` Keep visible: ${features.join(", ")}.` : "";
   push("identity",
@@ -320,6 +390,10 @@ export function buildScenePrompt(input) {
   // R55: keine Hände als Hauptmotiv in der Detailaufnahme, Ausnahme guide_in.
   if (["cam_detail", "cam_face_detail"].includes(cameraId) && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
   push("anatomy", anatomyBits.join(", "), scene.anatomy_de, { budget: BUDGETS.anatomy });
+
+  // Q2: Schamhaar steht direkt nach der Anatomie, vor dem Anker.
+  const pubic = find(PUBIC_HAIR, pubicHair);
+  if (pubic) push("pubicHair", pubic.en, pubic.de, { budget: 70 });
 
   // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
   if (scene.frame_anchor) push("anchor", scene.frame_anchor, scene.frame_anchor, { budget: BUDGETS.anchor });
@@ -432,6 +506,8 @@ export function buildScenePrompt(input) {
   }
 
   push("negativeCore", BLOCKS.negativeCore.en, BLOCKS.negativeCore.de, { raw: true, budget: BUDGETS.negativeCore });
+  // Q3: Schamhaar-Negativ als eigener Block, nicht im Kern.
+  if (pubic?.negative) push("negativeDetail", pubic.negative, "", { raw: true });
   const negativeBits = [];
   if (withMan && his) negativeBits.push("no stranger's face, no model look");
   else if (withMan) negativeBits.push("no male face");

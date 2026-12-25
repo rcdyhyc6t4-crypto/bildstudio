@@ -26,15 +26,24 @@
         "upload",
         "result",
         "environment",
-        "toy"
+        "toy",
+        "template"
       ],
       "enumColors": [
         "blue",
         "purple",
         "green",
-        "yellow"
+        "yellow",
+        "pink"
       ],
       "default": "upload"
+    },
+    "coverage": {
+      "type": "array",
+      "description": "Was das Bild abdeckt: face, torso, lower, detail, full",
+      "items": {
+        "type": "string"
+      }
     },
     "created_at": {
       "type": "string",

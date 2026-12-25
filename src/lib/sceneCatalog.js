@@ -186,6 +186,25 @@ export const OUTFITS = [
   { id: "keep", label: "Wie im Bild", en: "", de: "bleibt wie im Quellbild", keep: true },
 ];
 
+// Q1: Schamhaar als Zielwert, unabhängig von der Referenz.
+export const PUBIC_HAIR = [
+  { id: "shaved", label: "Rasiert", en: "completely shaved, smooth vulva, no pubic hair at all", de: "komplett rasiert, glatte Vulva, kein Schamhaar", negative: "no pubic hair, no stubble" },
+  { id: "stubble", label: "Stoppeln", en: "short stubble, a few millimetres", de: "kurze Stoppeln, wenige Millimeter", negative: "no long hair, no smooth shaved skin" },
+  { id: "strip", label: "Streifen", en: "narrow trimmed strip, otherwise shaved", de: "schmaler getrimmter Streifen, sonst rasiert", negative: "no full bush" },
+  { id: "short", label: "Kurz", en: "short trimmed, close to the skin", de: "kurz getrimmt, nah an der Haut", negative: "no long hair" },
+  { id: "natural", label: "Natur", en: "natural, trimmed short but not shaped", de: "natürlich, kurz getrimmt, nicht geformt", negative: "no shaved skin, no styled shape" },
+  { id: "full", label: "Voll", en: "natural full, untrimmed", de: "natürlich voll, ungetrimmt", negative: "no shaved skin, no trimmed shape" },
+];
+
+// Q7: welche Körperbereiche ein Bild abdeckt.
+export const COVERAGE = [
+  { id: "face", label: "Gesicht" },
+  { id: "torso", label: "Oberkörper" },
+  { id: "lower", label: "Unterkörper" },
+  { id: "detail", label: "Detail" },
+  { id: "full", label: "Ganzkörper" },
+];
+
 export const OUTFIT_ACCESS = ["nude", "bottomless", "panties_aside", "dress_lifted", "bodysuit"];
 
 // Scenes that need access; everything else lets the outfit be chosen freely (R52, R53).

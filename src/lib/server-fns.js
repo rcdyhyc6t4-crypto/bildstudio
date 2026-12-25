@@ -10,8 +10,12 @@ import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
   editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
-import { anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, writePrompt } from "@/lib/veniceVision.server";
-import { buildBackgroundPrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor } from "@/lib/sceneAssembler";
+import {
+  analyzeImage, anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, recreateCheck, templateInfo, writePrompt,
+} from "@/lib/veniceVision.server";
+import {
+  buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
+} from "@/lib/sceneAssembler";
 import { LIGHTS, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
@@ -183,6 +187,7 @@ const SelectionInput = {
   sourceIsResult: z.boolean().default(false),
   faceProtect: z.boolean().default(true),
   faceMask: z.boolean().default(false),
+  pubicHair: z.string().max(20).default("shaved"),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -219,6 +224,11 @@ export const prepareScene = createServerFn({ method: "POST" })
     const problems = validateSceneRequest({ scene, scenes, selection: data });
     if (problems.length) return { status: 409, error: problems[0], problems };
 
+    // Q7/Q13: die Abdeckung der Referenzen entscheidet, welche Details im Prompt bleiben.
+    const identityAssets = await Promise.all(
+      data.identityAssetIds.map((id) => context.getBase44().entities.ImageAsset.get(id).catch(() => null)),
+    );
+    const tags = new Set(identityAssets.filter(Boolean).flatMap((asset) => asset.coverage ?? []));
     const availability = computeAvailability({
       ...data, hasHimSet: Boolean(data.himAssetId), refCount: data.identityAssetIds.length, scene, scenes,
     });
@@ -239,6 +249,9 @@ export const prepareScene = createServerFn({ method: "POST" })
       toyAssetId: data.toyAssetId,
       poseAssetId: data.poseAssetId,
       identityFeatures: data.features,
+      pubicHair: data.pubicHair,
+      lowerRef: tags.has("lower") || tags.has("detail") || tags.has("full"),
+      detailRef: tags.has("detail"),
       charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = Math.max(1, kept.length);
@@ -480,6 +493,119 @@ export const cutOutPerson = createServerFn({ method: "POST" })
     }
     const bytes = Buffer.from(await result.response.arrayBuffer());
     return { image: `data:${type.split(";")[0] || "image/png"};base64,${bytes.toString("base64")}` };
+  });
+
+// Q8/Q10: Abdeckung und Verwertbarkeit eines Bildes schätzen.
+export const analyzeImageAsset = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ assetId: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    const image = await loadAssetImage(context.getBase44(), data.assetId);
+    return analyzeImage({ image });
+  });
+
+// V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
+const RecreateInput = {
+  templateAssetId: z.string().max(64),
+  herAssetId: z.string().max(64),
+  himAssetId: z.string().max(64).nullish(),
+  envAssetId: z.string().max(64),
+  toyAssetId: z.string().max(64).nullish(),
+  pubicHair: z.string().max(20).default("shaved"),
+  extras: z.string().max(4000).default(""),
+};
+
+export const prepareRecreate = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ model: z.string().max(60), resolution: z.enum(["1K", "2K", "4K"]), ...RecreateInput }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+    // V10: Vorlage, sie, er und Raum brauchen vier Bilder.
+    if (info.maxInputImages < 4) {
+      return { status: 409, error: `Dieses Modell nimmt nur ${info.maxInputImages} Bilder. Vorlage, sie, er und Raum brauchen vier.` };
+    }
+    const template = await base44.entities.ImageAsset.get(data.templateAssetId).catch(() => null);
+    if (!template) return { status: 400, error: "Vorlagenbild nicht gefunden." };
+
+    // V2/V7: die Vorlage entscheidet, ob ein Mann dabei ist.
+    const templateImage = await loadAssetImage(base44, data.templateAssetId);
+    const seen = await templateInfo({ image: templateImage });
+    if (seen.error) return seen;
+    if (seen.man && !data.himAssetId) return { status: 409, error: "Die Vorlage zeigt einen Mann: seine Referenz fehlt." };
+
+    const warnings = [];
+    if (seen.screenshot) warnings.push("Die Vorlage sieht wie ein Screenshot aus: zuschneiden, sonst bleiben Leisten im Bild.");
+    if (seen.persons > 2) warnings.push("Die Vorlage zeigt mehr als zwei Personen: übernommen werden nur zwei.");
+    // V12: zu kleine Vorlagen vorher hochskalieren.
+    if (Math.min(template.width ?? 0, template.height ?? 0) < 1024) warnings.push("Die Vorlage ist kleiner als 1024 px. Sie wird vorher hochskaliert.");
+    if (data.model === "qwen-edit-uncensored") warnings.push("Qwen hält die Vorlage oft nicht: Gesichter driften.");
+
+    const toyPos = data.toyAssetId ? (seen.man ? 5 : 4) : 0;
+    const built = buildRecreatePrompt({
+      hasMan: seen.man, toyPos, pubicHair: data.pubicHair, extras: data.extras,
+      charLimit: info.promptCharacterLimit ?? 1500,
+    });
+    const used = seen.man ? 4 : 3;
+    const cost = await estimateCost(data.model, used + (toyPos ? 1 : 0), data.resolution);
+    return {
+      ...built,
+      has_man: seen.man,
+      warnings: [...warnings, ...built.warnings],
+      cost_estimate: cost,
+      credits_estimate: creditsOf(cost),
+      max_input_images: info.maxInputImages,
+    };
+  });
+
+export const runRecreate = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    prompt: z.string().min(1).max(33000),
+    resolution: z.enum(["1K", "2K", "4K"]),
+    hasMan: z.boolean().default(true),
+    ...RecreateInput,
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+    // V2: Vorlage, sie, er, Raum — das Toy-Bild als letztes.
+    const ids = [
+      data.templateAssetId, data.herAssetId, ...(data.hasMan ? [data.himAssetId] : []),
+      data.envAssetId, ...(data.toyAssetId ? [data.toyAssetId] : []),
+    ].filter(Boolean);
+    if (ids.length > info.maxInputImages) {
+      return { status: 413, error: `Dieses Modell nimmt höchstens ${info.maxInputImages} Bilder.` };
+    }
+    const images = [];
+    for (const id of ids) images.push(await loadAssetImage(base44, id));
+    const result = await runEdit({
+      model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
+    });
+    const cost = await estimateCost(data.model, images.length, data.resolution);
+    return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };
+  });
+
+export const checkRecreate = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    resultAssetId: z.string().max(64),
+    templateAssetId: z.string().max(64),
+    herAssetId: z.string().max(64).nullish(),
+    himAssetId: z.string().max(64).nullish(),
+  }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const [resultImage, templateImage, herImage, himImage] = await Promise.all([
+      loadAssetImage(base44, data.resultAssetId),
+      loadAssetImage(base44, data.templateAssetId),
+      data.herAssetId ? loadAssetImage(base44, data.herAssetId).catch(() => null) : null,
+      data.himAssetId ? loadAssetImage(base44, data.himAssetId).catch(() => null) : null,
+    ]);
+    return recreateCheck({ resultImage, templateImage, herImage, himImage });
   });
 
 export const getBalance = createServerFn({ method: "GET" })

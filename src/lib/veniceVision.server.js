@@ -146,6 +146,60 @@ export async function anatomyCheck({ resultImage, assertions = [], envImage = nu
 }
 
 // Körperprüfung für Vulva-Detailaufnahmen, in denen kein Gesicht zu sehen ist.
+// Q8/Q10: Abdeckung und Verwertbarkeit eines Bildes.
+export async function analyzeImage({ image }) {
+  const system = `Prüfe das Bild als Referenz für eine Bildgenerierung. Antworte in genau diesen Zeilen:
+COVERAGE: <was zu sehen ist, mit Komma: face, torso, lower, detail, full>
+FRONTAL: ja|nein
+SHARP: ja|nein
+REASON: <drei Wörter>`;
+  const answer = await chat({ system, text: "Beschreibe die Abdeckung.", images: [image] });
+  if (answer.error) return answer;
+  const raw = normalize(field(answer.text, "COVERAGE"));
+  const allowed = ["face", "torso", "lower", "detail", "full"];
+  const coverage = allowed.filter((tag) => raw.includes(tag));
+  const yes = (name) => /ja|yes|true/i.test(field(answer.text, name));
+  return {
+    coverage: coverage.length ? coverage : ["full"],
+    frontal: yes("FRONTAL"),
+    sharp: yes("SHARP"),
+    reason: field(answer.text, "REASON").slice(0, 60),
+  };
+}
+
+// V: Prüft die Vorlage auf Personen und Screenshot-Spuren.
+export async function templateInfo({ image }) {
+  const system = `Prüfe die Vorlage. Antworte in genau diesen Zeilen:
+PERSONS: <Zahl>
+MAN: ja|nein
+SCREENSHOT: ja|nein
+REASON: <drei Wörter>`;
+  const answer = await chat({ system, text: "Prüfe die Vorlage.", images: [image] });
+  if (answer.error) return answer;
+  const persons = Number(field(answer.text, "PERSONS").match(/\d+/)?.[0] ?? 0);
+  const yes = (name) => /ja|yes|true/i.test(field(answer.text, name));
+  return {
+    persons: Number.isFinite(persons) ? persons : 0,
+    man: yes("MAN"),
+    screenshot: yes("SCREENSHOT"),
+    reason: field(answer.text, "REASON").slice(0, 60),
+  };
+}
+
+// V17: Pose und Personen gegen die Vorlage prüfen.
+export async function recreateCheck({ resultImage, templateImage, herImage = null, himImage = null }) {
+  const assertions = ["pose_match", "persons_match"];
+  const images = [resultImage, templateImage, ...(herImage ? [herImage] : []), ...(himImage ? [himImage] : [])];
+  const system = `Bild 1 ist das Ergebnis, Bild 2 ist die Vorlage${herImage ? ", Bild 3 ist ihre Referenz" : ""}${himImage ? ", das letzte Bild ist seine Referenz" : ""}. pose_match: stimmen Pose, Kamerawinkel, Ausschnitt und Position des Spielzeugs mit der Vorlage überein? persons_match: zeigen die Personen im Ergebnis die Gesichter und Körper der Referenzen und nicht die der Vorlage? Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung.`;
+  const answer = await chat({
+    system,
+    text: "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",
+    images,
+  });
+  if (answer.error) return answer;
+  return parseFindings(answer.text, assertions);
+}
+
 // N12/N13: im Hintergrundmodus zählen nur zwei Punkte, verglichen mit dem Basisbild.
 export async function backgroundOnlyCheck({ resultImage, baseImage, envImage = null }) {
   const assertions = ["subject_unchanged", "background_changed"];

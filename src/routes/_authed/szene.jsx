@@ -21,20 +21,26 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
-import { computeAvailability, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
+import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
+import { markPending } from "@/lib/pendingPrompt";
+import { computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
 import {
-  checkAnatomy, checkBackgroundMode, checkBody, checkFace, cutOutPerson, editImage, getBalance,
+  analyzeImageAsset, checkAnatomy, checkBackgroundMode, checkBody, checkFace, cutOutPerson, editImage, getBalance,
   prepareBackground, prepareScene, runBackground, runScene, writeEditPrompt,
 } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
-  head: () => ({ meta: [{ title: "Szenen-Generator – Bildstudio" }] }),
+  head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
   component: ScenePage,
 });
+
+// W1: jeder Abschnitt der Navigation setzt seinen Modus über die Route.
+function ScenePage() {
+  return <SceneStudio mode="mode_scene" />;
+}
 
 const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K (bei Flüssigkeit)"], ["4K", "4K"]];
 const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
@@ -42,7 +48,14 @@ const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
   outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false, compact: false,
-  faceProtect: true, mode: "mode_scene",
+  faceProtect: true, mode: "mode_scene", pubicHair: "shaved",
+};
+
+// W3: der Modus steht als Titel und Badge im Kopfbereich.
+const MODE_TITLES = {
+  mode_scene: "Bildgenerierung",
+  mode_background: "Hintergrund ändern",
+  mode_recreate: "Vorlage nachstellen",
 };
 
 // N2: im Hintergrundmodus sind diese Panels gesperrt.
@@ -93,8 +106,8 @@ const errorText = (error) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function ScenePage() {
-  const [state, setState] = useState(() => ({ ...DEFAULTS, ...loadSceneState() }));
+export function SceneStudio({ mode = "mode_scene" }) {
+  const [state, setState] = useState(() => ({ ...DEFAULTS, ...loadSceneState(), mode }));
   const [base, setBase] = useState([]);
   const [envAsset, setEnvAsset] = useState([]);
   const [toyAsset, setToyAsset] = useState([]);
@@ -103,6 +116,7 @@ function ScenePage() {
   const [himRef, setHimRef] = useState(null);
   const [fails, setFails] = useState({});
   const [bgFails, setBgFails] = useState(0);
+  const [baseInfo, setBaseInfo] = useState(null);
   const [recentIds, setRecentIds] = useState(() => loadRecentRefs());
   const [refsChanged, setRefsChanged] = useState(false);
   const [model, setModel] = useState("");
@@ -156,6 +170,11 @@ function ScenePage() {
   const recent = recentData ?? [];
 
   useEffect(() => { saveSceneState(state); }, [state]);
+
+  // W2: der Modus kommt ausschließlich aus der Route.
+  useEffect(() => {
+    setState((current) => (current.mode === mode ? current : { ...current, mode }));
+  }, [mode]);
 
   // Beim Moduswechsel gehören Prompt und Ergebnis zum alten Modus.
   useEffect(() => {
@@ -234,7 +253,7 @@ function ScenePage() {
     toyState: state.toyState || null, amount: state.amount || null,
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
     himVisible: state.himVisible && hasHimSet, himAssetId: himRef?.id ?? null,
-    faceProtect: state.faceProtect !== false,
+    faceProtect: state.faceProtect !== false, pubicHair: state.pubicHair || "shaved",
   };
 
   const pickScene = (id) => {
@@ -384,6 +403,40 @@ function ScenePage() {
     setPromptEn(built.prompt_en);
     setPromptDe(built.prompt_de);
     await runBackgroundOnce(built.prompt_en);
+  };
+
+  // Q10: Verwertbarkeit des Basisbildes schätzen.
+  const checkBase = async () => {
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
+    setBusy(true);
+    try {
+      const seen = await analyzeImageAsset({ data: { assetId: base[0].id } });
+      if (seen.error) return toast.error(seen.error);
+      setBaseInfo({ frontal: seen.frontal, usable: seen.sharp, reason: seen.reason });
+    } catch {
+      toast.error("Die Prüfung hat nicht geantwortet.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Q8: Abdeckung der Referenzen schätzen und am Bild speichern.
+  const checkCoverage = async () => {
+    if (!herRefs.length) return toast.error("Bitte erst eine Referenz wählen.");
+    setBusy(true);
+    try {
+      const updated = [];
+      for (const asset of herRefs) {
+        const seen = await analyzeImageAsset({ data: { assetId: asset.id } });
+        if (seen.error) continue;
+        updated.push({ ...asset, coverage: seen.coverage });
+        await base44.entities.ImageAsset.update(asset.id, { coverage: seen.coverage }).catch(() => {});
+      }
+      if (updated.length) setHerRefs(updated);
+      toast(updated.length ? "Abdeckung geschätzt." : "Die Schätzung hat nicht geantwortet.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const build = async (compactOverride = state.compact) => {
@@ -723,6 +776,12 @@ function ScenePage() {
     if (result) setRefsChanged(true);
   };
 
+  // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der Referenzen.
+  const plan = referencePlan({
+    scene, mode: state.mode, himVisible: Boolean(state.himVisible) && hasHimSet,
+    baseUsable: baseInfo?.usable !== false, baseFrontal: baseInfo?.frontal !== false, refs: herRefs,
+  });
+
   // R86: die Bildliste steht vor dem Senden als Chips.
   const slotChips = background ? [
     { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
@@ -730,7 +789,7 @@ function ScenePage() {
   ] : [
     { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
     ...herRefs.map((asset, index) => ({ label: `Sie ${index + 1}`, ok: true })),
-    ...(herRefs.length < availability.minRefs ? [{ label: "Sie", ok: false, reason: `${availability.minRefs} Pflicht` }] : []),
+    ...(herRefs.length < plan.need ? [{ label: "Sie", ok: false, reason: `${plan.need} Pflicht` }] : []),
     ...(himRef ? [{ label: "Du", ok: true }] : []),
     ...(envAsset[0] ? [{ label: "Umfeld", ok: true }] : []),
     ...(toyAsset[0] ? [{ label: "Spielzeug", ok: true }] : []),
@@ -764,6 +823,8 @@ function ScenePage() {
   // Section 10: jede Warnung genau einmal.
   const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
+    ...(plan.warn ? [plan.warn] : []),
+    ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufällig."] : []),
     ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Fläche."] : []),
     ...(state.resolution === "4K" && baseArea && baseArea < 2000000
       ? ["Basisbild ist unter 2 Megapixel. Für 4K bitte erst hochskalieren."] : []),
@@ -781,7 +842,8 @@ function ScenePage() {
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
       <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:px-5">
-        <h1 className="text-xl md:text-2xl">Szenen-Generator</h1>
+        <h1 className="text-xl md:text-2xl">{MODE_TITLES[mode] ?? "Bildgenerierung"}</h1>
+        <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{mode}</span>
         {balance?.available && balance.balance < 200 && (
           <span className="rounded-full bg-destructive/10 px-3 py-1 text-[13px] text-destructive">Nur noch {balance.balance} Credits</span>
         )}
@@ -808,7 +870,46 @@ function ScenePage() {
               />
             </div>
 
+            {/* N1: zwei Modi, Standard ist die Szene. */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+              <div>
+                <p className="text-[13px]">Nur Hintergrund</p>
+                <p className="text-[12px] text-muted-foreground">Person bleibt, nur der Raum wird getauscht</p>
+              </div>
+              <Switch
+                aria-label="Nur Hintergrund"
+                checked={background}
+                onCheckedChange={(on) => setState((current) => ({
+                  ...current,
+                  mode: on ? "mode_background" : "mode_scene",
+                  // N7: im Hintergrundmodus steht Firered fest, es ändert nur die angewiesene Fläche.
+                  ...(on ? { model: "firered-image-edit" } : {}),
+                }))}
+              />
+            </div>
+
             <AssetSlot label="Basisbild (Pflicht)" value={base} onChange={setBase} onPick={() => setPicking("base")} />
+
+            {!background && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={checkBase}>Basisbild prüfen</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy || !herRefs.length} onClick={checkCoverage}>Abdeckung schätzen</Button>
+                {baseInfo && (
+                  <span className="text-[12px] text-muted-foreground">
+                    {baseInfo.frontal ? "frontal" : "seitlich"}, {baseInfo.usable ? "scharf" : "unscharf"}
+                  </span>
+                )}
+                {/* Q9: drei Ampeln aus der Abdeckung der Referenzen. */}
+                {[["face", "Gesicht"], ["torso", "Oberkörper"], ["lower", "Unterkörper"]].map(([key, label]) => (
+                  <span
+                    key={key}
+                    className={`rounded-full px-2 py-0.5 text-[11px] ${plan.lights[key] ? "bg-green-600 text-white" : "bg-amber-500/20 text-amber-700"}`}
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* N4/N6: im Hintergrundmodus reisen keine Referenzen mit, der Schutz deckt die Maske ab. */}
             {!background && (<>
@@ -818,7 +919,7 @@ function ScenePage() {
                 recent={recent}
                 showHim
                 disabled={busy}
-                minRefs={availability.minRefs}
+                minRefs={plan.need}
                 onPick={(row) => setPicking(row)}
                 onRecent={(row, asset) => swapRef(row, asset)}
                 onRemove={removeRef}
@@ -893,6 +994,16 @@ function ScenePage() {
                 />
                 Quellbild zeigt Kleidung
               </label>
+            )}
+
+            {/* Q1/Q6: Schamhaar als Zielwert, unabhängig von der Referenz. */}
+            {!background && (
+              <GatedChips
+                label="Schamhaar"
+                value={state.pubicHair}
+                onChange={(pubicHair) => setState((current) => ({ ...current, pubicHair }))}
+                options={PUBIC_HAIR}
+              />
             )}
 
             <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={background ? blockAll(CAMERAS) : availability.disabled.camera} />
@@ -1003,7 +1114,7 @@ function ScenePage() {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0])} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>          </div>

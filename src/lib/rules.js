@@ -45,10 +45,33 @@ const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
 const HIM_DETAIL_OK = ["guide_in"];
 const DETAIL_CAMERAS = ["cam_detail", "cam_face_detail"];
 
-// R67/R72/R73: Mindestzahl der Referenzen.
-export function minReferences(scene, { himVisible = false } = {}) {
-  const floor = scene?.her_face_in_frame === false ? 1 : 2;
-  return himVisible || riskOf(scene) === "high" ? Math.max(floor, 2) : floor;
+// Q11/Q12: wie viele Referenzen gebraucht werden und ob ein Gesicht Pflicht ist.
+export function minReferences(scene, { himVisible = false, baseUsable = true, baseFrontal = true } = {}) {
+  // Szenen ohne Gesicht: eine untere Referenz, Gesichtsregel aus.
+  if (scene?.her_face_in_frame === false) return 1;
+  if (!baseUsable || !baseFrontal) return 2;
+  return himVisible || riskOf(scene) === "high" ? 2 : 1;
+}
+
+// Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der gewählten Referenzen.
+export function referencePlan({ scene, mode, himVisible = false, baseUsable = true, baseFrontal = true, refs = [] }) {
+  if (mode === "mode_background") return { need: 0, faceRequired: false, blocked: false, warn: "" };
+  const faceRule = scene?.her_face_in_frame !== false;
+  const tags = new Set((refs ?? []).flatMap((ref) => ref?.coverage ?? []));
+  const need = minReferences(scene, { himVisible, baseUsable, baseFrontal });
+  const hasFace = tags.has("face") || tags.has("full");
+  return {
+    need,
+    hasFace,
+    lights: {
+      face: hasFace,
+      torso: tags.has("torso") || tags.has("full") || tags.has("detail"),
+      lower: tags.has("lower") || tags.has("detail") || tags.has("full"),
+    },
+    faceRequired: faceRule && !baseUsable,
+    blocked: faceRule && !baseUsable && !hasFace,
+    warn: faceRule && !baseFrontal ? "Basisbild ist seitlich oder abgewandt: zwei Referenzen, eine frontal, eine Dreiviertel." : "",
+  };
 }
 
 // Greyed-out options, their reason and the values the scene forces.
@@ -363,6 +386,8 @@ export function sceneAssertions(scene, cameraId, { envRef = false } = {}) {
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
   // R88: mit Umfeldbild wird der Hintergrund mitgeprüft.
   if (envRef) base.push("background_matches_env_ref");
+  // Q5: das Schamhaar ist ein harter Fakt, wo es zu sehen ist.
+  if (scene.her_face_in_frame === false || scene.needs_visible_vulva) base.push("pubic_hair_matches");
   // Section 9: a toy scene must show the toy, a vulva close-up must stay crisp.
   if (scene.toy_allowed) base.push("toy_visible");
   if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {
