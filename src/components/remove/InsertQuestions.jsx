@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { HOLD, PLACES, PRODUCTS, SIZES, placeOf, viewsOf } from "@/lib/insertOptions";
+import ToyViewPicker from "@/components/remove/ToyViewPicker";
+import { HOLD, PLACES, PRODUCTS, SIZES, placeOf } from "@/lib/insertOptions";
 
 const Chip = ({ active, children, onClick }) => (
   <button
@@ -18,7 +19,6 @@ const Chip = ({ active, children, onClick }) => (
 // Welches Objekt, wo es liegt und wie groß es ist.
 export default function InsertQuestions({ value, onChange, toys = [] }) {
   const custom = toys.find((toy) => `toy:${toy.id}` === value.product) ?? null;
-  const views = custom ? viewsOf(custom) : [];
   // Eine Öffnung wird anders beschrieben als ein Objekt, das daneben liegt.
   const where = placeOf(value.place);
 
@@ -68,17 +68,8 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
       </div>
 
       {/* Ein eigenes Toy hat mehrere Bilder: die Ansicht bestimmt die Vorlage. */}
-      {views.length > 1 && (
-        <div>
-          <p className="mb-1.5 text-[13px] text-muted-foreground">Welche Ansicht als Vorlage?</p>
-          <div className="flex flex-wrap gap-1.5">
-            {views.map((view) => (
-              <Chip key={view.id} active={(value.view || views[0].id) === view.id} onClick={() => onChange({ ...value, view: view.id })}>
-                {view.label}
-              </Chip>
-            ))}
-          </div>
-        </div>
+      {custom && (
+        <ToyViewPicker toy={custom} value={value.view} onChange={(view) => onChange({ ...value, view })} />
       )}
 
       <div>
