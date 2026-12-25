@@ -5,6 +5,40 @@ export const PRODUCTS = TOY_PRODUCTS;
 
 export const productOf = (id) => PRODUCTS.find((entry) => entry.id === id) ?? PRODUCTS[0];
 
+// Ansichten eines eigenen Toys: das ganze Objekt und die Seiten.
+export const VIEWS = [
+  { id: "full", label: "Ganzes" },
+  { id: "front", label: "Vorne" },
+  { id: "side", label: "Seite" },
+  { id: "back", label: "Hinten" },
+  { id: "top", label: "Oben" },
+];
+
+export const viewOf = (id) => VIEWS.find((entry) => entry.id === id) ?? VIEWS[0];
+
+// Welche Ansichten das Toy wirklich hat.
+export const viewsOf = (toy) => VIEWS.filter((view) => Boolean(toy?.[`${view.id}_asset_id`]));
+
+// Das Bild, das als Vorlage mitreist: die gewählte Ansicht, sonst irgendeine vorhandene.
+export const viewAssetId = (toy, view) => toy?.[`${view}_asset_id`]
+  || toy?.side_asset_id || toy?.full_asset_id || toy?.front_asset_id || toy?.top_asset_id || toy?.back_asset_id || "";
+
+const KIND_EN = { dildo: "dildo", plug: "butt plug", wand: "wand vibrator", bullet: "bullet vibrator", ring: "cock ring", other: "sex toy" };
+
+// Maße als Satz für den Prompt: damit die Größe im Bild stimmt.
+export const sizeTextOf = (toy) => {
+  const parts = [];
+  if (toy?.length_cm) parts.push(`about ${toy.length_cm} cm long`);
+  if (toy?.diameter_cm) parts.push(`about ${toy.diameter_cm} cm thick`);
+  return parts.length ? ` It is ${parts.join(" and ")}.` : "";
+};
+
+// Was das Objekt ist, auf Englisch, mit Farbe und Material.
+export const descriptionOf = (toy) => {
+  const look = [toy?.color, toy?.material].filter(Boolean).join(" ");
+  return `${look ? `${look} ` : ""}${KIND_EN[toy?.kind] ?? "sex toy"}`.trim();
+};
+
 // Wo das Objekt im Bild liegt: die Markierung zeigt die genaue Stelle.
 export const PLACES = [
   { id: "hand", label: "In ihrer Hand", en: "held in her hand" },
@@ -23,13 +57,13 @@ export const SIZES = [
 
 export const sizeOf = (id) => SIZES.find((entry) => entry.id === id) ?? SIZES[0];
 
-export function buildInsertPrompt({ product, place, size, detail }) {
-  const entry = productOf(product);
+// toy: { description, sizeText } – aus dem Katalog oder aus einem eigenen Toy.
+export function buildInsertPrompt({ toy, place, size, detail }) {
   const where = placeOf(place);
   const scale = sizeOf(size);
   const extra = detail?.trim() ? ` Exact position: ${detail.trim()}.` : "";
-  return `Insert the object from image 2 into the marked area: ${entry.label.toLowerCase()}, ${where.en}.${extra} `
-    + `It must be exactly the object from image 2: same shape, same colour, same material, same details. `
+  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${toy.sizeText ?? ""} `
+    + "It must be exactly the object from image 2: same shape, same colour, same material, same details. "
     + `Match the perspective, the scale and the light of the photo, and give it a realistic contact shadow. ${scale.en} `
     + "Change only the marked area. Keep everything else exactly as it is: same person, same face, same pose, same background, same colours, no text, no watermark.";
 }

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eraser, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
 import MaskEditor from "@/components/editor/MaskEditor";
 import InsertQuestions from "@/components/remove/InsertQuestions";
 import RemoveQuestions from "@/components/remove/RemoveQuestions";
@@ -11,13 +12,13 @@ import SourcePicker from "@/components/studio/SourcePicker";
 import { Button } from "@/components/ui/button";
 import { uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
-import { buildInsertPrompt, productOf } from "@/lib/insertOptions";
+import { buildInsertPrompt, descriptionOf, productOf, sizeTextOf, viewAssetId } from "@/lib/insertOptions";
 import { buildRemovePrompt, subjectOf } from "@/lib/removeOptions";
 import { editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 const ANSWERS = { subject: "object", fill: "background", scope: "exact", detail: "" };
-const INSERT = { product: "dildo", place: "hand", size: "match", detail: "" };
+const INSERT = { product: "dildo", place: "hand", size: "match", detail: "", view: "" };
 
 // Etwas entfernen oder etwas hinzufügen: Stelle markieren, Fragen beantworten, Bild neu erzeugen.
 export default function RemoveStudio() {
@@ -36,21 +37,45 @@ export default function RemoveStudio() {
   const queryClient = useQueryClient();
   const source = sources[0] ?? null;
 
+  // Eigene Toys stehen neben den Katalogprodukten zur Wahl.
+  const { data: toyData } = useQuery({
+    queryKey: ["toys"],
+    queryFn: () => base44.entities.Toy.list({ sort: "name", limit: 100 }),
+  });
+  const toys = toyData?.items ?? [];
+
+  // Katalogprodukt oder eigenes Toy: Beschreibung und Vorlagenbild.
+  const resolveToy = async () => {
+    if (!insert.product.startsWith("toy:")) {
+      const entry = productOf(insert.product);
+      return { label: entry.label, description: entry.label.toLowerCase(), sizeText: "", img: entry.img };
+    }
+    const toy = toys.find((row) => `toy:${row.id}` === insert.product);
+    if (!toy) return null;
+    const assetId = viewAssetId(toy, insert.view);
+    const asset = assetId ? await base44.entities.ImageAsset.get(assetId).catch(() => null) : null;
+    const { signed_url } = asset
+      ? await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 900 })
+      : {};
+    return { label: toy.name, description: descriptionOf(toy), sizeText: sizeTextOf(toy), img: signed_url ?? null };
+  };
+
   const start = async () => {
     if (!source) return toast.error("Bitte erst ein Bild wählen.");
     if (!mask) return toast.error(inserting ? "Bitte markieren, wohin das Objekt soll." : "Bitte die Stelle markieren, die weg soll.");
     setBusy(true);
     setError(null);
     try {
-      // Beim Einsetzen reist das Produktbild als Vorlage mit: es bestimmt die Optik.
-      const product = productOf(insert.product);
+      // Beim Einsetzen reist das Bild des Toys als Vorlage mit: es bestimmt die Optik.
+      const product = inserting ? await resolveToy() : null;
+      if (inserting && !product) throw new Error("Das Toy wurde nicht gefunden.");
       const prompt = inserting
-        ? buildInsertPrompt(insert)
+        ? buildInsertPrompt({ toy: product, place: insert.place, size: insert.size, detail: insert.detail })
         : buildRemovePrompt({ subjectId: answers.subject, fillId: answers.fill, scopeId: answers.scope, detail: answers.detail });
       const response = await editImage({
         data: {
           model, prompt, base: source.dataUrl, mask,
-          references: inserting ? [product.img] : [],
+          references: inserting && product.img ? [product.img] : [],
           aspect: "auto", resolution,
         },
       });
@@ -104,7 +129,7 @@ export default function RemoveStudio() {
                 />
               </div>
               {inserting
-                ? <InsertQuestions value={insert} onChange={setInsert} />
+                ? <InsertQuestions value={insert} onChange={setInsert} toys={toys} />
                 : <RemoveQuestions answers={answers} onChange={setAnswers} />}
               <div className="grid grid-cols-2 gap-2 md:gap-3">
                 <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} />

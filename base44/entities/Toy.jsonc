@@ -1,0 +1,81 @@
+{
+  "name": "Toy",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name des Toys, z. B. Dildo dunkelrot"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "dildo",
+        "plug",
+        "wand",
+        "bullet",
+        "ring",
+        "other"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink",
+        "yellow",
+        "green",
+        "gray"
+      ],
+      "default": "dildo"
+    },
+    "color": {
+      "type": "string"
+    },
+    "material": {
+      "type": "string"
+    },
+    "length_cm": {
+      "type": "number",
+      "description": "L\u00e4nge in Zentimetern, f\u00fcr die richtige Gr\u00f6\u00dfe im Bild"
+    },
+    "diameter_cm": {
+      "type": "number",
+      "description": "Durchmesser in Zentimetern"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Was das Toy besonders macht, f\u00fcr den Prompt"
+    },
+    "full_asset_id": {
+      "type": "string",
+      "description": "Bild des ganzen Toys"
+    },
+    "front_asset_id": {
+      "type": "string"
+    },
+    "side_asset_id": {
+      "type": "string"
+    },
+    "back_asset_id": {
+      "type": "string"
+    },
+    "top_asset_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
