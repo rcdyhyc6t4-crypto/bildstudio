@@ -1124,7 +1124,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} hidden={availability.hidden.light} />
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
-              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={[["", "Bitte wählen"], ...VENICE_EDIT_MODEL_OPTIONS]} />
+              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
 
