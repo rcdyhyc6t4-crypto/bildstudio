@@ -14,9 +14,9 @@ import { downloadImage, imageSize } from "@/lib/editorUtils";
 import { markPending } from "@/lib/pendingPrompt";
 import { HEAD_MODES } from "@/lib/sceneCatalog";
 import { checkRecreate, prepareRecreate, runRecreate } from "@/lib/server-fns";
-import { RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-const DEFAULTS = { model: "flux-2-max-edit", resolution: "2K", headMode: "as_in_template", extras: "" };
+const DEFAULTS = { model: DEFAULT_EDIT_MODEL, resolution: "2K", headMode: "as_in_template", extras: "" };
 
 // V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
 export default function RecreateStudio() {

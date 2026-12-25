@@ -72,17 +72,19 @@ export const VENICE_MODELS = {
 export const VENICE_MODEL_OPTIONS = Object.entries(VENICE_MODELS).map(([id, { label }]) => [id, label]);
 
 // Allowlist of edit models. Only these keys reach Venice.
-export const DEFAULT_EDIT_MODEL = "flux-2-max-edit";
+// Reihenfolge nach Qualität des Endbildes: das beste Modell steht oben und ist voreingestellt.
+export const BEST_EDIT_MODEL = "seedream-v5-pro-edit";
+export const DEFAULT_EDIT_MODEL = BEST_EDIT_MODEL;
 
 export const VENICE_EDIT_MODELS = {
-  "flux-2-max-edit": "Flux 2 Max (Standard)",
-  "qwen-edit-uncensored": "Qwen Uncensored",
-  "nano-banana-pro-edit": "Nano Banana Pro",
-  "firered-image-edit": "FireRed",
-  "seedream-v5-5-edit": "Seedream 5.5",
-  "seedream-v5-pro-edit": "Seedream 5 Pro",
+  "seedream-v5-pro-edit": "Seedream 5 Pro · beste Qualität",
+  "seedream-v5-5-edit": "Seedream 5.5 · bis 4K",
+  "flux-2-max-edit": "Flux 2 Max",
+  "nano-banana-pro-edit": "Nano Banana Pro · lehnt Inhalte eher ab",
   "seedream-v4-edit": "Seedream 4",
   "grok-imagine-edit": "Grok Imagine",
+  "qwen-edit-uncensored": "Qwen Uncensored",
+  "firered-image-edit": "FireRed · nur markierte Fläche",
 };
 
 export const VENICE_EDIT_MODEL_OPTIONS = Object.entries(VENICE_EDIT_MODELS);

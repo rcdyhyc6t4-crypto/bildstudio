@@ -72,7 +72,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [baseInfo, setBaseInfo] = useState(null);
   const [recentIds, setRecentIds] = useState(() => loadRecentRefs());
   const [refsChanged, setRefsChanged] = useState(false);
-  const [model, setModel] = useState("");
+  // Das beste Modell ist vorausgewählt und steht oben in der Liste.
+  const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [promptEn, setPromptEn] = useState("");
   const [promptDe, setPromptDe] = useState("");
   const [aspect, setAspect] = useState("9:16");
