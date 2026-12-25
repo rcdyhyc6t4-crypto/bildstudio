@@ -159,10 +159,10 @@ export function computeAvailability(input) {
   for (const entry of SOURCES) {
     if (sources.includes(entry.id)) continue;
     hidden.source[entry.id] = !withMan && entry.id === "him"
-      ? "Soloszene, niemand filmt von außen."
+      ? "Soloszene: du bist nicht dabei."
       : noSelf && entry.id === "her"
         ? "Sie hat in dieser Stellung keine Hand frei."
-        : "Aus dieser Stellung nicht aufnehmbar.";
+        : "Diese Szene lässt diese Quelle nicht zu.";
   }
 
   // ---- Block 3: Kopfmodus ----

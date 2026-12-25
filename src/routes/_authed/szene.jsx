@@ -1039,6 +1039,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 onChange={pickSource}
                 options={SOURCES}
                 hidden={availability.hidden.source}
+                hint="Wer das Handy hält. Das bestimmt, welche Ausschnitte darunter übrig bleiben."
               />
               <GatedChips
                 label="Ausschnitt"
@@ -1056,6 +1057,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                     onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
                     options={HIS_HEAD_MODES}
                     hidden={availability.hidden.headMode}
+                    hint="Nur Körper: dein Gesicht bleibt außen vor. Gesicht sichtbar: dein Gesicht ist im Bild, dann fällt POV weg."
                   />
                   {state.hisHeadMode === "visible" && scene?.his_face_possible === false && (
                     <p className="-mt-2 text-[12px] text-amber-700">Dein Gesicht ist in dieser Position kaum sichtbar.</p>

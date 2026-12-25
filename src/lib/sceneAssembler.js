@@ -535,7 +535,7 @@ export function buildScenePrompt(input) {
   // 13 camera
   if (camera) {
     // Block 1: die Detailaufnahme nennt, wer das Handy hält.
-    const holder = source === "him" ? "hand-held by him" : source === "her" ? "hand-held by her" : "phone propped nearby";
+    const holder = source === "him" ? "hand-held by him" : source === "her" ? "hand-held by her" : "hand-held by someone else";
     const cameraEn = envId === "env_car" && cameraId === "cam_third"
       ? "shot from outside through the open window"
       : ["cam_detail", "cam_face_detail"].includes(cameraId) ? `${camera.en}, ${holder}` : camera.en;

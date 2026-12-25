@@ -111,12 +111,13 @@ export const BLOCKS = {
 };
 
 export const CAMERAS = [
-  { id: "cam_pov", label: "POV", en: "POV shot, the camera is his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
+  { id: "cam_pov", label: "POV (seine Sicht)", en: "POV shot, the camera is his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
   { id: "cam_pov_low", label: "POV von unten", en: "POV shot from below, the camera looks up at her", de: "POV von unten", aspect: "9:16" },
-  { id: "cam_self", label: "Sie filmt sich", en: "she holds the phone herself, slightly crooked, her arm visible at the edge", de: "sie haelt das Handy selbst, leicht schief", aspect: "9:16" },
-  { id: "cam_self_low", label: "Sie filmt tief", en: "she holds the phone low, looking down at herself", de: "sie haelt das Handy tief und schaut auf sich", aspect: "9:16" },
-  { id: "cam_third", label: "Dritte Person", en: "third-person view, phone propped on a shelf nearby, slightly crooked", de: "Dritte Person, Handy abgelegt", aspect: "9:16" },
-  { id: "cam_third_low", label: "Dritte Person tief", en: "third-person view from low down, phone propped low nearby, slightly crooked", de: "Dritte Person von unten, Handy tief abgelegt", aspect: "9:16" },
+  { id: "cam_self", label: "Selbst gefilmt", en: "she holds the phone herself, slightly crooked, her arm visible at the edge", de: "sie hält das Handy selbst, leicht schief", aspect: "9:16" },
+  { id: "cam_self_low", label: "Selbst gefilmt, tief", en: "she holds the phone low, looking down at herself", de: "sie hält das Handy tief und schaut auf sich", aspect: "9:16" },
+  // Nicht "Dritte Person": das ist die Quelle. Hier zählt nur der Abstand.
+  { id: "cam_third", label: "Aus Abstand", en: "third-person view, phone held by someone else a step away, slightly crooked, whole scene in frame", de: "aus etwas Abstand, jemand anderes hält das Handy, leicht schief", aspect: "9:16" },
+  { id: "cam_third_low", label: "Aus Abstand, tief", en: "third-person view from low down, phone held low by someone else, slightly crooked", de: "aus etwas Abstand von unten, Handy tief gehalten", aspect: "9:16" },
   { id: "cam_detail", label: "Detail (4:3)", en: "close-up detail shot, hand-held, 4:3", de: "Detailaufnahme, 4:3", aspect: "4:3" },
   { id: "cam_face_detail", label: "Gesicht nah (4:3)", en: "close-up on her face, hand-held, 4:3", de: "Nahaufnahme ihres Gesichts, 4:3", aspect: "4:3" },
 ];
@@ -135,7 +136,7 @@ export const SOURCE_CAMERAS = {
 export const SOURCES = [
   { id: "him", label: "Ich nehme auf", cameras: SOURCE_CAMERAS.him },
   { id: "her", label: "Sie nimmt auf", cameras: SOURCE_CAMERAS.her },
-  { id: "third", label: "Ein Dritter", cameras: SOURCE_CAMERAS.third },
+  { id: "third", label: "Ein Dritter nimmt auf", cameras: SOURCE_CAMERAS.third },
 ];
 
 // Block 3: Szenen ohne dritt-Perspektive lassen sich mit Gesicht nicht drehen.
