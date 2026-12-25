@@ -205,15 +205,30 @@ export const MIT_UNTERLAGE = ["env_bed", "env_sofa", "env_hotel"];
 const OHNE_CAR = ALL_ENVS.filter((id) => id !== "env_car");
 const OHNE_CAR_SHOWER = OHNE_CAR.filter((id) => id !== "env_shower");
 
+// Ein Produktbild je Spielzeug: es reist als Referenz mit, damit die Form stimmt.
+const TOY_IMG = {
+  dildo: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/3999eccb75a998d930bff6dec45db59f_generated_image.png",
+  wand: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/813b797d4f99e36603f2c98cf0e7857a_generated_image.png",
+  plug: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/041000d577e3bf498d1660808e01ed21_generated_image.png",
+  bullet: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/c661d12092429a80dbcfcbda0eda8888_generated_image.png",
+  ring: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/60d0904d80907cfd3ccd044e280473cc_generated_image.png",
+};
+
+// state: feste Lage, insert: Richtung und Tiefe nötig, holder: jemand hält es,
+// needsMan: nur mit Mann sinnvoll.
 export const TOYS = [
-  { id: "toy_vag", label: "Dildo vaginal", en: "in her vagina", de: "in ihrer Scheide" },
-  { id: "toy_anal", label: "Dildo anal", en: "in her anus", de: "in ihrem Anus" },
-  { id: "toy_clit", label: "Dildo am Kitzler", en: "against her clit", de: "an ihrem Kitzler" },
-  { id: "toy_mouth", label: "Dildo im Mund", en: "in her mouth", de: "in ihrem Mund" },
-  { id: "toy_hand", label: "Dildo in der Hand", en: "held in her hand", de: "in ihrer Hand" },
-  { id: "toy_next", label: "Dildo neben ihr", en: "lying beside her", de: "neben ihr" },
-  { id: "toy_wall", label: "Dildo am Kopfteil", en: "suction-cupped to the headboard", de: "am Kopfteil festgesaugt" },
-  { id: "toy_him", label: "Er führt ihn ein", en: "he pushes it in", de: "er führt es ein" },
+  { id: "toy_vag", label: "Dildo vaginal", en: "a dildo in her vagina", de: "ein Dildo in ihrer Scheide", img: TOY_IMG.dildo, insert: true },
+  { id: "toy_anal", label: "Dildo anal", en: "a dildo in her anus", de: "ein Dildo in ihrem Anus", img: TOY_IMG.dildo, insert: true },
+  { id: "toy_clit", label: "Dildo am Kitzler", en: "a dildo pressed against her clit", de: "ein Dildo an ihrem Kitzler", img: TOY_IMG.dildo, state: "toy_outside" },
+  { id: "toy_mouth", label: "Dildo im Mund", en: "a dildo in her mouth", de: "ein Dildo in ihrem Mund", img: TOY_IMG.dildo, insert: true },
+  { id: "toy_hand", label: "Dildo in der Hand", en: "a dildo held in her hand", de: "ein Dildo in ihrer Hand", img: TOY_IMG.dildo, noState: true, selfHeld: true },
+  { id: "toy_next", label: "Dildo neben ihr", en: "a dildo lying beside her hip on the sheet", de: "ein Dildo neben ihrer Hüfte auf dem Laken", img: TOY_IMG.dildo, state: "toy_outside" },
+  { id: "toy_wall", label: "Dildo am Kopfteil", en: "a suction dildo stuck to the headboard", de: "ein Dildo am Kopfteil festgesaugt", img: TOY_IMG.dildo, state: "toy_inserted" },
+  { id: "toy_him", label: "Er führt ihn ein", en: "he pushes a dildo into her", de: "er führt ihr einen Dildo ein", img: TOY_IMG.dildo, insert: true },
+  { id: "toy_wand", label: "Wand-Vibrator am Kitzler", en: "a wand vibrator pressed against her clit", de: "ein Wand-Vibrator an ihrem Kitzler", img: TOY_IMG.wand, state: "toy_outside", selfHeld: true },
+  { id: "toy_plug", label: "Analplug", en: "a metal anal plug with a wide round base inside her anus", de: "ein Analplug mit breitem Fuß in ihrem Anus", img: TOY_IMG.plug, state: "toy_inserted" },
+  { id: "toy_bullet", label: "Bullet am Kitzler", en: "a small bullet vibrator pressed against her clit", de: "ein kleiner Bullet-Vibrator an ihrem Kitzler", img: TOY_IMG.bullet, state: "toy_outside", selfHeld: true },
+  { id: "toy_ring", label: "Cockring", en: "a thick cock ring around the base of his penis", de: "ein Cockring um den Ansatz seines Penis", img: TOY_IMG.ring, needsMan: true, holder: false, noState: true },
 ];
 
 export const HOLDERS = [

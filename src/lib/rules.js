@@ -297,6 +297,16 @@ export function computeAvailability(input) {
           : "Diese Szene legt das Spielzeug fest.";
     }
   }
+  // Gewähltes Spielzeug: feste Lage, Mann nötig, kein Halter.
+  const chosenToy = TOYS.find((toy) => toy.id === toyId);
+  if (chosenToy?.needsMan && !withMan) hidden.toy[chosenToy.id] = "Dafür braucht es einen Mann.";
+  if (chosenToy?.state) {
+    autoSet.toyState = chosenToy.state;
+    for (const entry of TOY_STATES) {
+      if (entry.id !== chosenToy.state) hidden.toyState[entry.id] = "Dieses Spielzeug hat eine feste Lage.";
+    }
+  }
+
   // Anal: der vaginale Dildo ist erlaubt, der anale gesperrt.
   if (group === "anal" && toyAllowed && !toyForced) {
     hidden.toy.toy_anal = "Anal ist hier schon belegt.";
@@ -323,7 +333,8 @@ export function computeAvailability(input) {
   }
   if (!withMan) hidden.holder.he = "Ohne Mann hält niemand anders.";
   // Paarszenen: sie hält den Dildo nicht.
-  if (withMan && toyAllowed) hidden.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
+  // Ein Dildo im Paarbild braucht einen Halter; Wand, Bullet und Hand hält sie selbst.
+  if (withMan && toyAllowed && !chosenToy?.selfHeld) hidden.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
 
   // ---- Einführung (Block 7) ----
   // Ein Fingersatz zeigt keinen Penis: dort gibt es keine Einführung.
@@ -334,7 +345,8 @@ export function computeAvailability(input) {
     autoSet.penState = scene.pen_state_fixed;
     for (const entry of PEN_STATES) hidden.pen[entry.id] = FIXED_PEN_REASON[scene.pen_state_fixed] ?? "Diese Szene ist festgelegt.";
   }
-  if (scene?.toy_state_fixed) {
+  // Ein Spielzeug mit eigener Lage (Wand, Bullet) schlägt die Lage der Szene.
+  if (scene?.toy_state_fixed && !chosenToy?.state) {
     autoSet.toyState = scene.toy_state_fixed;
     for (const entry of TOY_STATES) hidden.toyState[entry.id] = "Diese Szene ist festgelegt.";
   }
@@ -435,8 +447,8 @@ export function computeAvailability(input) {
       faceProtect: Boolean(scene) && scene.her_face_in_frame !== false,
       toy: toyAllowed,
       // Block 8: Halter und Spielzeugzustand nur, wenn wirklich ein Spielzeug gewählt ist.
-      holder: toyAllowed && Boolean(toyId),
-      toyState: toyAllowed && Boolean(toyId),
+      holder: toyAllowed && Boolean(toyId) && chosenToy?.holder !== false,
+      toyState: toyAllowed && Boolean(toyId) && !chosenToy?.noState,
       amount: fluid !== "none",
       fluidPass: fluid !== "none",
       headMode: Boolean(scene),

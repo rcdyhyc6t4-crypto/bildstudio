@@ -560,14 +560,11 @@ export function buildScenePrompt(input) {
   const posePos = position("pose");
   if (poseAssetId && posePos) push("pose", fillN(BLOCKS.poseRef.en, posePos), fillN(BLOCKS.poseRef.de, posePos), { ref: true });
 
-  // 10 toy — die Dildo-Farbe kommt aus TOY_REF, nie geraten.
+  // 10 toy — das Produktbild reist als Referenz mit, der Text benennt Form, Lage und Öffnung.
   if (scene.toy_allowed && toy) {
     const toyPos = position("toy");
-    if (toyAssetId && toyPos) push("toyRef", fillN(BLOCKS.toyRef.en, toyPos), fillN(BLOCKS.toyRef.de, toyPos), { ref: true });
-    if (toy.id === "toy_next") {
-      // R62: das Spielzeug liegt konkret im Bild, nicht irgendwo daneben.
-      push("toy", "a dildo beside her hip on the sheet, right of frame", "ein Dildo neben ihrer Hüfte auf dem Laken, rechts im Bild");
-    } else if (toy.id === "toy_him") {
+    if (toyPos) push("toyRef", fillN(BLOCKS.toyRef.en, toyPos), fillN(BLOCKS.toyRef.de, toyPos), { ref: true });
+    if (toy.id === "toy_him") {
       // Er führt ihn ein: der Satz folgt dem Zustand, sonst widerspricht er ihm.
       const byState = {
         toy_outside: ["he holds a dildo against her vulva, tip touching", "er hält ihr einen Dildo an die Vulva, nur die Spitze"],
@@ -577,15 +574,16 @@ export function buildScenePrompt(input) {
       const [himEn, himDe] = byState[toyStateEntry?.id]
         ?? ["he pushes a dildo into her, his fingers around the base", "er führt ihr einen Dildo ein, seine Finger am Ansatz"];
       push("toy", himEn, himDe);
-    } else if (toyStateEntry?.id === "toy_outside") {
-      push("toy", toyStateEntry.en, toyStateEntry.de);
     } else {
-      push("toy", `a dildo ${toy.en}`, `ein Dildo ${toy.de}`);
-      if (toyStateEntry && toyStateEntry.id !== "toy_inserted") push("toyState", toyStateEntry.en, toyStateEntry.de);
-      // R60: Ausrichtung des Dildos.
-      push("toyDirection", "tip entering first, base toward camera", "Spitze zuerst, Basis zur Kamera");
+      push("toy", toy.en, toy.de);
+      // "nur außen" und "eingeführt" stehen schon im Satz des Spielzeugs.
+      if (toyStateEntry && toyStateEntry.id !== "toy_inserted" && toyStateEntry.id !== "toy_outside") {
+        push("toyState", toyStateEntry.en, toyStateEntry.de);
+      }
+      // R60: Ausrichtung nur bei etwas, das eingeführt wird.
+      if (toy.insert) push("toyDirection", "tip entering first, base toward camera", "Spitze zuerst, Basis zur Kamera");
     }
-    if (holder?.en && toy.id !== "toy_him") push("holder", holder.en, holder.de);
+    if (holder?.en && toy.id !== "toy_him" && toy.holder !== false) push("holder", holder.en, holder.de);
   }
 
   // 11 SQUIRT | SEMEN (R2, R3, R6, R7, R14)

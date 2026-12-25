@@ -940,7 +940,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       ...(!scene || state.lightId ? [] : ["Licht"]),
       ...(!scene || state.outfit ? [] : ["Aussehen"]),
       ...(!scene || !availability.show.pen || state.penState ? [] : ["Einführung"]),
-      ...(!scene || !availability.show.toy || !state.toyId || state.toyState ? [] : ["Einführung Spielzeug"]),
+      ...(!scene || !availability.show.toyState || !state.toyId || state.toyState ? [] : ["Einführung Spielzeug"]),
       ...(!scene || !availability.show.amount || state.amount ? [] : ["Menge"]),
     ];
 

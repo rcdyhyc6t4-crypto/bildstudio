@@ -8,7 +8,8 @@ import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
-  editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage, orderSlots, runEdit,
+  editWithVenice, estimateEditCost, fetchImageAsDataUrl, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage,
+  orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
 import {
   analyzeImage, anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, recreateCheck, templateInfo, writePrompt,
@@ -16,7 +17,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, SCENES, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { LIGHTS, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -242,7 +243,8 @@ const sceneSlots = (ids) => [
   ["identityHimFace", ids.hisHeadMode === "visible" ? ids.himFaceAssetId : null],
   ["env", ids.envAssetId],
   // Ein Spielzeugbild zählt nur, wenn ein Spielzeug gewählt ist und die Szene es zulässt.
-  ["toy", ids.toyWanted ? ids.toyAssetId : null],
+  // Ohne eigenes Spielzeugbild reist das Produktbild aus dem Katalog mit.
+  ["toy", ids.toyWanted ? (ids.toyAssetId || ids.toyImageUrl) : null],
   ["pose", ids.poseAssetId],
 ];
 
@@ -304,7 +306,12 @@ export const prepareScene = createServerFn({ method: "POST" })
     });
     const info = await readEditModelInfo(data.model);
     // Ein Bild, das der Prompt nicht nennt, wird auch nicht gesendet.
-    const sending = { ...data, toyWanted: Boolean(scene?.toy_allowed && data.toyId) };
+    // Ohne eigenes Spielzeugbild reist das Produktbild aus dem Katalog mit.
+    const sending = {
+      ...data,
+      toyWanted: Boolean(scene?.toy_allowed && data.toyId),
+      toyImageUrl: data.toyAssetId ? null : (TOYS.find((toy) => toy.id === data.toyId)?.img ?? null),
+    };
     // R68: mit Gesichtsschutz reist die Maske als zweites Bild mit, alle Positionen verschieben sich.
     const slots = data.faceMask
       ? [["base", data.baseAssetId], ["mask", "mask"], ...sceneSlots(sending).slice(1)]
@@ -397,8 +404,11 @@ export const runScene = createServerFn({ method: "POST" })
     }
     const urls = {};
     // Nur was der Prompt braucht, reist mit: ohne Spielzeug kein Spielzeugbild.
-    for (const [role, id] of sceneSlots({ ...data, toyWanted: Boolean(scene?.toy_allowed && data.toyId) })) {
-      if (id) urls[role] = await loadAssetImage(base44, id);
+    const toyWanted = Boolean(scene?.toy_allowed && data.toyId);
+    const toyImageUrl = data.toyAssetId ? null : (TOYS.find((toy) => toy.id === data.toyId)?.img ?? null);
+    for (const [role, id] of sceneSlots({ ...data, toyWanted, toyImageUrl })) {
+      if (!id) continue;
+      urls[role] = String(id).startsWith("http") ? await fetchImageAsDataUrl(id) : await loadAssetImage(base44, id);
     }
     // R84: mit weniger als vier Bildern tritt das Umfeldbild an die Stelle des Basisbilds.
     if (data.envAssetId && info.maxInputImages < 4 && urls.env) {

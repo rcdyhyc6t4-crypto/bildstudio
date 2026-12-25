@@ -54,6 +54,15 @@ export function orderSlots(slots, maxInputImages) {
   return { kept: list, dropped };
 }
 
+// Katalogbilder (Spielzeug) liegen öffentlich: sie reisen als Referenz mit.
+export async function fetchImageAsDataUrl(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Bild konnte nicht geladen werden.");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const type = response.headers.get("content-type")?.split(";")[0] ?? "image/png";
+  return `data:${type};base64,${bytes.toString("base64")}`;
+}
+
 // PNG header carries the size: the reference images need it for masks and previews.
 export function imageSizeOf(bytes) {
   if (bytes && bytes.length > 24 && bytes[0] === 0x89 && bytes[1] === 0x50) {

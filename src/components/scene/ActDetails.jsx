@@ -1,6 +1,7 @@
 import AssetSlot from "@/components/scene/AssetSlot";
 import GatedChips from "@/components/scene/GatedChips";
 import OutfitChips from "@/components/scene/OutfitChips";
+import ToyPicker from "@/components/scene/ToyPicker";
 import {
   AMOUNTS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, SQUIRT_MODES, TOY_STATES,
 } from "@/lib/sceneCatalog";
@@ -38,14 +39,14 @@ export default function ActDetails({
       {/* Spielzeug ist die erste Wahl: wo, wie weit und wer es hält kommt erst danach. */}
       {availability.show.toy && (
         <>
-          <GatedChips label="Spielzeug" value={state.toyId} onChange={set("toyId")} options={toyOptions} hidden={background ? blockAll(toyOptions) : toyHidden} />
+          <ToyPicker value={state.toyId} onChange={set("toyId")} options={toyOptions} hidden={background ? blockAll(toyOptions) : toyHidden} />
           {availability.show.toyState && (
             <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={set("toyState")} options={TOY_STATES} hidden={hide("toyState", TOY_STATES)} />
           )}
           {availability.show.holder && (
             <GatedChips label="Halter" value={state.holderId} onChange={set("holderId")} options={HOLDERS} hidden={hide("holder", HOLDERS)} />
           )}
-          {!background && <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={onToyAsset} onPick={() => onPick("toy")} />}
+          {!background && <AssetSlot label="Spielzeugbild (optional, sonst das Katalogbild)" value={toyAsset} onChange={onToyAsset} onPick={() => onPick("toy")} />}
         </>
       )}
 
