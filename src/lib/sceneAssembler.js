@@ -21,7 +21,7 @@ export const BUDGETS = {
 // Stufe 16: das Kernset, das nie gestrichen wird.
 export const CORE_ROLES = [
   // Block 1: der Mann und der Rahmen dürfen nie verschwinden, auch nicht auf der Leiter.
-  "identity", "faceProtect", "male", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
+  "identity", "faceProtect", "male", "maleRef", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
   "action", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
@@ -366,6 +366,12 @@ export function buildScenePrompt(input) {
       push("male", compact ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleIdentity.en,
         compact ? BLOCKS.maleIdentityCompact.de : BLOCKS.maleIdentity.de,
         { budget: compact ? BUDGETS.maleIdentityCompact : BUDGETS.maleIdentity });
+      // R63: die Referenz wird beim Namen ihrer Bildposition genannt, sonst rät das Modell.
+      const himPos = position("identityHim");
+      if (himPos) {
+        push("maleRef", `his face is identical to the face in image ${himPos}, same beard, same hair`,
+          `sein Gesicht ist identisch mit dem Gesicht auf Bild ${himPos}, gleicher Bart, gleiche Haare`);
+      }
     } else {
       push("male", compact ? BLOCKS.maleAnonCompact.en : BLOCKS.maleAnon.en,
         compact ? BLOCKS.maleAnonCompact.de : BLOCKS.maleAnon.de,

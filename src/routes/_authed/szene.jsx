@@ -930,6 +930,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Section 10: jede Warnung genau einmal.
   const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
+    ...(scene?.with_man && !himRef
+      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar“ zuerst dort ein Bild wählen."]
+      : []),
     ...(plan.warn ? [plan.warn] : []),
     ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufällig."] : []),
     ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Fläche."] : []),

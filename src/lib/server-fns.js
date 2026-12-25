@@ -231,6 +231,8 @@ const SelectionInput = {
 const sceneSlots = (ids) => [
   ["base", ids.baseAssetId],
   ...(ids.identityAssetIds ?? []).filter(Boolean).map((id, index) => [`identity${index + 1}`, id]),
+  // R63: soll dein Gesicht erkennbar sein, reist deine Referenz als eigenes Bild mit.
+  ["identityHim", ids.hisHeadMode === "visible" ? ids.himAssetId : null],
   ["env", ids.envAssetId],
   ["toy", ids.toyAssetId],
   ["pose", ids.poseAssetId],
@@ -369,7 +371,12 @@ export const runScene = createServerFn({ method: "POST" })
       urls.base = urls.env;
       delete urls.env;
     }
-    const order = ["base", ...Object.keys(urls).filter((role) => role.startsWith("identity")).sort(), "env", "toy", "pose"];
+    const order = [
+      "base",
+      ...Object.keys(urls).filter((role) => role.startsWith("identity") && role !== "identityHim").sort(),
+      // Seine Referenz steht vor Umfeld, Spielzeug und Pose: die fallen zuerst.
+      "identityHim", "env", "toy", "pose",
+    ];
     const ordered = order.filter((role) => urls[role]).map((role) => [role, urls[role]]);
     // R68: die Maske steht direkt hinter dem Basisbild und wird nie verdrängt.
     if (data.mask) ordered.splice(1, 0, ["mask", data.mask]);
