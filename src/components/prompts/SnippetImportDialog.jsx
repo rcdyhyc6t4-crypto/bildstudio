@@ -61,6 +61,10 @@ export default function SnippetImportDialog({ onClose }) {
         const result = await checkPrompts({
           data: { model, aspect: "auto", prompts: slice.map((item) => item.text) },
         }).catch(() => null);
+        // Zu viele Anfragen: hier aufhören, statt weiter dagegen zu laufen.
+        if (result?.error && /rate|limit|429/i.test(result.error)) {
+          throw new Error("Zu viele Anfragen in kurzer Zeit. Bitte eine Minute warten und erneut importieren.");
+        }
         const hits = result?.error ? [] : (result?.items ?? []);
         slice.forEach((item, index) => {
           const ready = hits[index] ?? localFix(item.text, { limit: 1500 });
@@ -83,8 +87,8 @@ export default function SnippetImportDialog({ onClose }) {
       queryClient.invalidateQueries({ queryKey: ["snippets"] });
       toast.success(rows.length === 1 ? "Prompt geprüft und gespeichert." : `${rows.length} Prompts geprüft und gespeichert.`);
       onClose();
-    } catch {
-      toast.error("Import hat nicht geklappt. Bitte nochmal versuchen.");
+    } catch (thrown) {
+      toast.error(String(thrown?.message ?? thrown) || "Import hat nicht geklappt. Bitte nochmal versuchen.");
     } finally {
       setBusy(false);
       setProgress(null);

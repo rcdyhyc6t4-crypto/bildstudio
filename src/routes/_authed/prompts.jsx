@@ -93,19 +93,25 @@ function PromptsPage() {
       const result = await checkPrompts({
         data: { model: slice[0].target_model || DEFAULT_EDIT_MODEL, aspect: "auto", prompts: slice.map((snippet) => snippet.text) },
       }).catch(() => null);
+      // Zu viele Anfragen: hier aufhören, statt weiter dagegen zu laufen.
+      if (result?.error && /rate|limit|429/i.test(result.error)) {
+        toast.error("Zu viele Anfragen in kurzer Zeit. Bitte eine Minute warten und weiter prüfen.");
+        break;
+      }
       const hits = result?.error ? [] : (result?.items ?? []);
       if (!hits.length) local += slice.length;
-      await Promise.all(slice.map((snippet, index) => {
-        const hit = hits[index];
-        const ready = hit ?? localFix(snippet.text, { limit: 1500 });
-        return base44.entities.PromptSnippet.update(snippet.id, {
+      // Eine Sammeländerung statt fünf einzelner Aufrufe.
+      await base44.entities.PromptSnippet.bulkUpdate(slice.map((snippet, index) => {
+        const ready = hits[index] ?? localFix(snippet.text, { limit: 1500 });
+        return {
+          id: snippet.id,
           text: ready.prompt,
           title: (ready.title || snippet.title || "").slice(0, 60),
           // Schlagwörter entstehen bei der Prüfung mit.
           tags: (ready.tags ?? []).length ? ready.tags : (snippet.tags ?? []),
           target_model: snippet.target_model || DEFAULT_EDIT_MODEL,
-        }).catch(() => null);
-      }));
+        };
+      })).catch(() => null);
       setProgress({ done: Math.min(start + 5, list.length), total: list.length });
     }
     setProgress(null);

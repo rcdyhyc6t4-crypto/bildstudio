@@ -17,15 +17,16 @@ const upload = async (base44, bytes, name, type) => {
 };
 
 // Ein Spielzeug, das weder im Katalog noch in der Bibliothek liegt, wird als Produktbild angelegt.
-export async function ensureToy(base44, rawName) {
+// known: die schon geladenen Spielzeugbilder, damit nicht jeder Prompt neu gefiltert wird.
+export async function ensureToy(base44, rawName, known = null) {
   const name = String(rawName ?? "").trim();
   if (!name) return null;
   if (TOYS.some((toy) => toy.label.toLowerCase().includes(name.toLowerCase()))) {
     return { name, created: false, catalog: true };
   }
-  const existing = (await base44.entities.ImageAsset.filter({ kind: "toy" }, { limit: 100 })).items ?? [];
+  const existing = known ?? (await base44.entities.ImageAsset.filter({ kind: "toy" }, { limit: 200 })).items ?? [];
   const hit = existing.find((asset) => String(asset.name ?? "").toLowerCase().includes(name.toLowerCase()));
-  if (hit) return { id: hit.id, name: hit.name, created: false };
+  if (hit) return { id: hit.id, asset: hit, name: hit.name, created: false };
 
   const prompt = `Product photo of ${name}, one single object, centred, studio light, plain white background, sharp focus, photorealistic, no person, no hands, no text, no watermark.`;
   const made = await callVenice({ tool: "create", prompt, model: "seedream-v5-5", aspect: "1:1", resolution: "2K", references: [] });
@@ -44,7 +45,7 @@ export async function ensureToy(base44, rawName) {
     resolution: "2K",
     created_at: new Date().toISOString(),
   });
-  return { id: asset.id, name: asset.name, created: true };
+  return { id: asset.id, asset, name: asset.name, created: true };
 }
 
 // Ein Spielzeug braucht das Bild aus der Ansicht, in der es im Prompt steht.

@@ -156,6 +156,8 @@ export const checkPrompts = createServerFn({ method: "POST" })
     const info = await readEditModelInfo(data.model);
     const limit = info.promptCharacterLimit ?? 1500;
     const service = context.getBase44().asServiceRole;
+    // Die Spielzeugbilder einmal laden: sonst kostet jeder Prompt einen eigenen Aufruf.
+    const knownToys = (await service.entities.ImageAsset.filter({ kind: "toy" }, { limit: 200 }).catch(() => null))?.items ?? [];
     const items = [];
     for (const raw of data.prompts) {
       const hard = hardLimit(limit);
@@ -174,8 +176,11 @@ export const checkPrompts = createServerFn({ method: "POST" })
       // Fehlende Spielzeuge wandern automatisch in die Bibliothek: höchstens zwei je Anfrage.
       const toys = [];
       for (const toy of (merged.toys ?? []).slice(0, 2)) {
-        const entry = await ensureToy(service, toy).catch(() => null);
-        if (entry) toys.push(entry);
+        const entry = await ensureToy(service, toy, knownToys).catch(() => null);
+        if (entry) {
+          toys.push(entry);
+          if (entry.asset) knownToys.push(entry.asset);
+        }
       }
       // Der Name vor @Image1 gilt, sonst der Titel des Modells.
       items.push({
