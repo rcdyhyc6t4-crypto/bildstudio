@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dices, Loader2, Save, Send, Wand2 } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
+import ExtrasPanel from "@/components/scene/ExtrasPanel";
 import GatedChips from "@/components/scene/GatedChips";
 import IdentityFeatures from "@/components/scene/IdentityFeatures";
 import OutfitChips from "@/components/scene/OutfitChips";
@@ -18,7 +19,6 @@ import SceneSlots from "@/components/scene/SceneSlots";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
 import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
@@ -1137,13 +1137,26 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </label>
             )}
 
-            <GatedChips
-              label="Menge"
-              value={state.amount}
-              onChange={(amount) => setState((current) => ({ ...current, amount }))}
-              options={AMOUNTS}
-              hidden={background ? blockAll(AMOUNTS) : availability.hidden.amount}
-            />
+            {availability.show.amount && (
+              <GatedChips
+                label="Menge"
+                value={state.amount}
+                onChange={(amount) => setState((current) => ({ ...current, amount }))}
+                options={AMOUNTS}
+                hidden={background ? blockAll(AMOUNTS) : availability.hidden.amount}
+              />
+            )}
+
+            {/* Block 8: Squirting ist zuschaltbar, nur mit sichtbarer Vulva. */}
+            {!background && availability.show.squirt && (
+              <GatedChips
+                label="Squirting"
+                value={state.squirt}
+                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
+                options={SQUIRT_MODES}
+                hidden={availability.hidden.squirt}
+              />
+            )}
 
             {availability.show.toy && (
               <>
@@ -1162,53 +1175,29 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
             <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} hidden={availability.hidden.light} />
 
+            {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
+
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
-
-            {/* Block 8: Squirting ist zuschaltbar, nur mit sichtbarer Vulva. */}
-            {!background && availability.show.squirt && (
-              <GatedChips
-                label="Squirting"
-                value={state.squirt}
-                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
-                options={SQUIRT_MODES}
-                hidden={availability.hidden.squirt}
-              />
-            )}
-            {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
             {background && (
               <p className="text-[12px] text-muted-foreground">
                 Firered ändert nur die angewiesene Fläche. Flux und Nano Banana können sie verändern.
               </p>
             )}
 
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label htmlFor="scene-extras" className="text-[13px] text-muted-foreground">Extras</label>
-                <Button type="button" size="sm" variant="ghost" disabled={busy || !base[0]} onClick={writeExtras}><Wand2 /> Vorschlag</Button>
-              </div>
-              <Textarea
-                id="scene-extras"
-                value={state.extras}
-                onChange={(event) => setState((current) => ({ ...current, extras: event.target.value }))}
-                className="min-h-20 text-base md:text-sm"
-                maxLength={background ? 50 : undefined}
-                placeholder={background ? "Höchstens 50 Zeichen, z. B. Replace the background only." : "Zusätze, werden vor dem Handy-Block angehängt."}
-              />
-              <p className="mt-1 text-[12px] text-muted-foreground">
-                {background ? "Höchstens 50 Zeichen Zusatz zum Hintergrund." : "Deutsch erlaubt, zählt voll ins Zeichenbudget."}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="secondary" disabled={busy || !base[0]} onClick={() => build()}>Prompt bauen</Button>
-              {!background && (<>
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={roll}><Dices /> Würfeln</Button>
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={savePreset}><Save /> Als Preset speichern</Button>
-              </>)}
-            </div>
+            <ExtrasPanel
+              background={background}
+              value={state.extras}
+              onChange={(extras) => setState((current) => ({ ...current, extras }))}
+              onSuggest={writeExtras}
+              busy={busy}
+              noBase={!base[0]}
+              onBuild={() => build()}
+              onRoll={roll}
+              onSavePreset={savePreset}
+            />
 
             <ScenePromptFields
               promptEn={promptEn}
