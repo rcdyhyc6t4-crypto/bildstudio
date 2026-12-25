@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Aperture, Bookmark, Clapperboard, Copy, Eye, Images, LogOut, Mountain, Users, Wallet } from "lucide-react";
+import { Aperture, Bookmark, Clapperboard, Copy, Eye, Images, ListChecks, LogOut, Mountain, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { isPending } from "@/lib/pendingPrompt";
 import { getStatus } from "@/lib/server-fns";
@@ -46,6 +46,9 @@ export default function Sidebar({ onNavigate }) {
         ))}
         <Link to="/bilder" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Images className="h-[18px] w-[18px]" /> Bildbibliothek
+        </Link>
+        <Link to="/promptliste" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
+          <ListChecks className="h-[18px] w-[18px]" /> Prompt-Liste
         </Link>
         <Link to="/prompts" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Bookmark className="h-[18px] w-[18px]" /> Prompt-Bibliothek

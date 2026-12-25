@@ -5,9 +5,9 @@ export const ASPECTS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1"
 
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Eine Szene pro Absatz oder klar durch --- getrennt.
+// Eine Szene pro Absatz, durch --- getrennt oder als nummerierte Liste.
 export const splitPrompts = (text) => String(text ?? "")
-  .split(/\n\s*(?:-{3,}|={3,})\s*\n|\n\s*\n/)
+  .split(/\n\s*(?:-{3,}|={3,})\s*\n|\n\s*\n|\n(?=\s*\d{1,3}[.)]\s+)/)
   .map((entry) => entry.trim())
   .filter(Boolean);
 

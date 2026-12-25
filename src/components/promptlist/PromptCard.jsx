@@ -1,0 +1,58 @@
+import { ImagePlus, Loader2 } from "lucide-react";
+import OptionSelect from "@/components/studio/OptionSelect";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ASPECTS } from "@/lib/promptRules";
+
+const ASPECT_OPTIONS = [["auto", "Automatisch"], ...ASPECTS.map((token) => [token, token])];
+
+// Ein geprüfter Prompt: Befunde, korrigierter Text, Format und der Lauf daraus.
+export default function PromptCard({ item, index, hard, canGenerate, busy, onPrompt, onAspect, onGenerate }) {
+  const chars = item.prompt.length;
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[14px] font-medium">Prompt {index + 1}</p>
+        {item.status === "checking" && (
+          <span className="flex items-center gap-1 text-[12px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> wird geprüft</span>
+        )}
+        <span className={`ml-auto text-[12px] ${chars > hard ? "text-destructive" : "text-muted-foreground"}`}>
+          {chars} / {hard}
+        </span>
+      </div>
+
+      {item.problems.length > 0 && (
+        <ul className="space-y-0.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-[12px]">
+          {item.problems.map((problem) => <li key={problem}>{problem}</li>)}
+        </ul>
+      )}
+
+      <Textarea
+        value={item.prompt}
+        onChange={(event) => onPrompt(event.target.value)}
+        rows={5}
+        className="font-mono text-[12px]"
+        disabled={item.status === "checking"}
+      />
+
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-32">
+          <OptionSelect label="Format" value={item.aspect || "auto"} onChange={onAspect} options={ASPECT_OPTIONS} />
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9"
+          disabled={busy || !canGenerate || !item.prompt.trim() || chars > hard}
+          onClick={onGenerate}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} Bild erstellen
+        </Button>
+        {item.assetId && <span className="text-[12px] text-green-700">In der Bibliothek gespeichert</span>}
+      </div>
+
+      {item.error && <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-[12px]">{item.error}</p>}
+      {item.image && <img src={item.image} alt={`Ergebnis ${index + 1}`} className="max-h-96 w-auto rounded-lg border" />}
+    </div>
+  );
+}

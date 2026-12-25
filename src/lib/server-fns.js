@@ -3,6 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
+import { checkPrompt } from "@/lib/promptCheck.server";
+import { localFix } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
@@ -137,6 +139,29 @@ export const generateImage = createServerFn({ method: "POST" })
       media_type: result.mediaType, ...(result.cost != null && { cost: result.cost }),
     });
     return { image };
+  });
+
+// Prompt-Liste: eingefügte Prompts werden lokal und per Modell gegen die Vorgaben geprüft.
+export const checkPrompts = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    prompts: z.array(z.string().max(8000)).min(1).max(5),
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const info = await readEditModelInfo(data.model);
+    const limit = info.promptCharacterLimit ?? 1500;
+    const service = context.getBase44().asServiceRole;
+    const items = [];
+    for (const raw of data.prompts) {
+      const local = localFix(raw, { limit, hard: hardLimit(limit) });
+      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect });
+      items.push(checked
+        ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
+        : local);
+    }
+    return { items, limit, hard: hardLimit(limit) };
   });
 
 export const improvePrompt = createServerFn({ method: "POST" })

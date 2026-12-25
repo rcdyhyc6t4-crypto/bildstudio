@@ -1,0 +1,53 @@
+// Prüft einen eingefügten Prompt gegen die Vorgaben des Studios und gibt ihn korrigiert zurück.
+
+const rules = (limit) => `Du prüfst Bild-Prompts für ein privates Bildstudio. Antworte ausschließlich im vorgegebenen JSON.
+
+Feste Vorgaben (müssen im Prompt stehen, fehlendes ergänzen):
+- Identität: "SAME WOMAN as in all reference images", identisches Gesicht, identische Haare und Körper, nicht verschönern.
+- Anatomie: korrekt und vollständig, ein Kopf, zwei Arme, zwei Beine, fünf Finger je Hand, keine erfundenen oder doppelten Gliedmaßen.
+- Schamhaar: komplett rasiert und glatt.
+- Look: amateur photo, natural light, sharp focus, photorealistic, no text, no watermark.
+- Negativ: no extra limbs, no deformed hands, no text, no watermark, no additional people.
+
+Diese Angaben dürfen NICHT im Prompt-Text bleiben, sie sind Einstellungen:
+- Seitenverhältnis (9:16, 3:4, 1:1, 16:9 …), Auflösung (1K, 2K, 4K, 1080p), Modellnamen (Seedream, Flux, Venice, Nano Banana, Qwen, FireRed), Dateinamen, "Prompt:", Anführungszeichen, Markdown.
+
+Aufgaben:
+1. Widersprüche auflösen (z. B. "shaved" und "full bush" → rasiert gewinnt; zwei Orte → den ersten behalten).
+2. Fehlende Vorgaben ergänzen.
+3. Inhalt des Nutzers wörtlich erhalten, nichts erfinden, keine Personen oder Handlungen hinzufügen.
+4. Englisch, explizit, keine Euphemismen, keine Schönheitswörter.
+5. Höchstens ${limit} Zeichen; wenn nötig zuerst Wiederholungen und Füllwörter kürzen.
+6. Probleme kurz auf Deutsch auflisten (je ein Satz), leer lassen, wenn nichts zu ändern war.
+7. Seitenverhältnis nur nennen, wenn es im Text stand.
+
+Antworte nur mit dem JSON.`;
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    corrected: { type: "string", description: "Der korrigierte englische Prompt" },
+    problems: { type: "array", items: { type: "string" }, description: "Was falsch war, auf Deutsch, je ein kurzer Satz" },
+    aspect_ratio: { type: "string", description: "9:16, 3:4, 1:1, 16:9 oder leer" },
+  },
+  required: ["corrected", "problems"],
+};
+
+export async function checkPrompt(base44, { prompt, limit, aspect }) {
+  const answer = await base44.integrations.Core.InvokeLLM({
+    prompt: `${rules(limit)}
+
+Erkanntes Seitenverhältnis: ${aspect || "keins"}
+
+PROMPT:
+${prompt}`,
+    response_json_schema: SCHEMA,
+  }).catch(() => null);
+  const corrected = String(answer?.corrected ?? "").trim();
+  if (!corrected) return null;
+  return {
+    prompt: corrected.slice(0, limit),
+    problems: (answer.problems ?? []).map(String).slice(0, 6),
+    aspect: String(answer.aspect_ratio ?? aspect ?? "").trim(),
+  };
+}
