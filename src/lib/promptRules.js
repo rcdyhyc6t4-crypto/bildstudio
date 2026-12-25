@@ -114,9 +114,11 @@ export const takeNegative = (text) => {
 };
 
 // Positiv und Negativ getrennt: für Anzeige, Speichern und Prüfung.
+// Die festen Punkte bleiben automatisch und stehen nicht im Feld.
 export const splitParts = (text) => {
   const { body, negative } = takeNegative(text);
-  return { positive: body.trim(), negative: negative.join(", ") };
+  const own = negative.filter((entry) => !FIXED_NEGATIVE.some((fixed) => fixed.toLowerCase() === entry.toLowerCase()));
+  return { positive: body.trim(), negative: own.join(", ") };
 };
 
 // Doppelungen fliegen raus: ein Satz, ein Identitätsblock, ein Negativ-Teil.
