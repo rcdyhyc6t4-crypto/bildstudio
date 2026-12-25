@@ -8,11 +8,15 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { PUBIC_HAIR } from "@/lib/sceneCatalog";
 import { renderReference, saveReferenceSet } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 const COUNT_OPTIONS = [["0", "keine"], ["1", "1 Bild"], ["2", "2 Bilder"], ["3", "3 Bilder"], ["4", "4 Bilder"]];
 const KINDS = [["her", "Sie"], ["him", "Du"]];
+// Ohne oder mit Schamhaar, und wenn mit: welche Form.
+const PUBIC_LABELS = { shaved: "Ohne (rasiert)", stubble: "Stoppeln", strip: "Streifen", short: "Getrimmt", natural: "Wild", full: "Voll" };
+const PUBIC_OPTIONS = PUBIC_HAIR.map((entry) => [entry.id, PUBIC_LABELS[entry.id] ?? entry.label]);
 // Ein Bild, das die Anatomieprüfung nicht besteht, wird einmal neu erzeugt.
 const MAX_TRIES = 2;
 
@@ -31,6 +35,8 @@ export default function ReferenceCreator() {
   const [faces, setFaces] = useState([]);
   const [bodyShots, setBodyShots] = useState("2");
   const [faceShots, setFaceShots] = useState("2");
+  // Referenzen sind immer nackt; nur das Schamhaar ist wählbar.
+  const [pubic, setPubic] = useState("shaved");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("1K");
   const [busy, setBusy] = useState(false);
@@ -63,6 +69,7 @@ export default function ReferenceCreator() {
           const response = await renderReference({
             data: {
               model, resolution, name: name.trim(), instruction: instruction.trim(), shot, index,
+              kind, pubic,
               bodyAssetIds: bodies.map((asset) => asset.id),
               faceAssetIds: faces.map((asset) => asset.id),
             },
@@ -138,15 +145,22 @@ export default function ReferenceCreator() {
         <Textarea
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
-          placeholder="z. B. Die Person ist 28, sportlich, lange braune Haare, natürliches Make-up, schlichte graue Unterwäsche"
+          placeholder="z. B. Die Person ist 28, sportlich, lange braune Haare, natürliches Make-up"
           maxLength={1500}
           rows={4}
         />
         <p className="mt-1 text-[12px] text-muted-foreground">
-          Gesicht, Haare, Körper und Proportionen bleiben aus den Bildern, alles andere folgt dieser Beschreibung.
-          Jedes Bild wird auf Anatomie geprüft: fehlerhafte Bilder werden nicht als Referenz übernommen.
+          Gesicht, Haare, Körper und Proportionen bleiben gesperrt und ändern sich nicht. Jedes Bild entsteht nackt im
+          gleichen Format: ganz im Bild, grauer Hintergrund, gleichmäßiges Licht. Geprüft werden Anatomie, Nacktheit und
+          die gewählte Schambehaarung; fehlerhafte Bilder werden nicht als Referenz übernommen.
         </p>
       </div>
+
+      {kind === "her" && (
+        <div className="md:max-w-xs">
+          <OptionSelect label="Schamhaar" value={pubic} onChange={setPubic} options={PUBIC_OPTIONS} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
         <OptionSelect label="Ganzkörperbilder" value={bodyShots} onChange={setBodyShots} options={COUNT_OPTIONS} />

@@ -17,7 +17,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -634,7 +634,15 @@ const REFERENCE_SHOTS = {
   ],
 };
 
-const REFERENCE_KEEP = "Keep the person identical to the reference images: same face, same hair, same body shape and proportions, same skin tone, same marks and tattoos. Change nothing else.";
+// Gesicht und Haare sind gesperrt: sie dürfen sich nie mehr ändern.
+const REFERENCE_KEEP = "The person must stay exactly as in the reference images: same face, same hair length, hair colour and hairline, same eyebrows, same eye colour, same skin tone, same body shape and proportions, same marks and tattoos. Do not change, beautify or restyle the face or the hair. Change nothing else.";
+// Immer dasselbe Format, damit die Bilder als Referenz brauchbar sind.
+const REFERENCE_FORMAT = "Reference sheet format: one person only, whole body inside the frame from head to toe, nothing cropped, straight natural posture, arms relaxed at the sides.";
+// Referenzen sind immer nackt.
+const REFERENCE_NUDE = {
+  her: "Completely nude, no clothing at all, no bra, no panties, no fabric on her body, bare breasts and bare vulva visible.",
+  him: "Completely nude, no clothing at all, no underwear, no fabric on his body.",
+};
 const REFERENCE_LOOK = "Even soft light, plain light grey background, sharp focus, natural skin texture, photorealistic, no text, no watermark.";
 // Anatomie steht vor allem anderen: keine erfundenen oder verdrehten Körperteile.
 const REFERENCE_ANATOMY = "Anatomy correct and complete: exactly one head, exactly two arms, exactly two legs, two hands with five fingers each, two feet with five toes each, no extra or missing limbs, no extra fingers, no duplicated body parts, shoulders, elbows and knees bending naturally, natural proportions.";
@@ -655,6 +663,9 @@ export const renderReference = createServerFn({ method: "POST" })
     index: z.number().int().min(0).max(3).default(0),
     name: z.string().trim().max(60).default(""),
     instruction: z.string().trim().max(1500).default(""),
+    // Referenzen sind immer nackt, das Schamhaar ist wählbar.
+    kind: z.enum(["her", "him"]).default("her"),
+    pubic: z.string().max(20).default("shaved"),
     bodyAssetIds: z.array(z.string().max(64)).max(4).default([]),
     faceAssetIds: z.array(z.string().max(64)).max(4).default([]),
   }))
@@ -675,11 +686,18 @@ export const renderReference = createServerFn({ method: "POST" })
       .filter((id) => id !== baseId)
       .slice(0, Math.max(0, info.maxInputImages - 1));
 
-    // Anatomie und Bildart zuerst: was hinten abgeschnitten wird, ist die Beschreibung.
+    const body = data.shot === "body";
+    const pubic = PUBIC_HAIR.find((entry) => entry.id === data.pubic) ?? PUBIC_HAIR[0];
+    // Anatomie, Format und die gesperrte Identität zuerst: was hinten abgeschnitten wird,
+    // ist die Beschreibung des Nutzers.
     const prompt = [
       REFERENCE_SHOTS[data.shot][data.index % 4],
-      data.shot === "body" ? REFERENCE_ANATOMY : REFERENCE_FACE,
+      body ? REFERENCE_FORMAT : "",
+      body ? REFERENCE_ANATOMY : REFERENCE_FACE,
       REFERENCE_KEEP,
+      body ? REFERENCE_NUDE[data.kind] : "",
+      // Schamhaar gilt nur am ganzen Körper und nur bei ihr.
+      body && data.kind === "her" ? `${pubic.en}. ${pubic.negative}.` : "",
       data.instruction.slice(0, 600),
       REFERENCE_LOOK,
     ].filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
@@ -695,7 +713,15 @@ export const renderReference = createServerFn({ method: "POST" })
     const file = new File([result.bytes], `referenz-${Date.now()}.${extension}`, { type: result.mediaType });
     const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
     // Anatomieprüfung: ein Bild mit erfundenen oder verdrehten Körperteilen ist keine Referenz.
-    const check = await anatomyCheck({ resultImage: result.image, assertions: REFERENCE_CHECKS[data.shot] }).catch(() => null);
+    const assertions = data.shot === "body"
+      ? [
+        ...REFERENCE_CHECKS.body,
+        // Nackt und die gewählte Schambehaarung sind Pflicht.
+        "completely_nude_no_clothing",
+        ...(data.kind === "her" ? [`pubic_hair_${data.pubic}`] : []),
+      ]
+      : REFERENCE_CHECKS.face;
+    const check = await anatomyCheck({ resultImage: result.image, assertions }).catch(() => null);
     const answered = (check?.findings ?? []).filter((finding) => finding.result === "ok" || finding.result === "fail");
     const failed = answered.filter((finding) => finding.result === "fail");
     // Ohne Antwort ist nichts geprüft: das zählt nicht als bestanden.
