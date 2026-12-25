@@ -851,6 +851,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setHimRef(assets[0] ?? null);
       setHimFaceRef(assets[1] ?? null);
     }
+    // Das Basisbild ist das Ganzkörperfoto derselben Person.
+    const full = assets.find((asset) => (asset.coverage ?? []).includes("full")) ?? assets[0];
+    const source = full ? await assetForEditor(full).catch(() => null) : null;
+    if (source) setBase([source]);
     try {
       await Promise.all(pool
         .filter((row) => row.id !== set.id && row.is_default)
@@ -860,7 +864,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     } catch {
       // Die Auswahl gilt auch ohne Verankerung.
     }
-    toast.success(`Referenzen von ${set.name} eingesetzt.`);
+    toast.success(`Referenzen von ${set.name} eingesetzt${source ? ", Basisbild gesetzt" : ""}.`);
   };
 
   const swapRef = (row, asset) => {
