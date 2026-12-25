@@ -1,8 +1,11 @@
-import { Copy, Heart, PencilLine, Trash2 } from "lucide-react";
+import { Copy, Heart, PencilLine, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { personsNeeded } from "@/lib/contactRules";
 
 export default function SnippetCard({ snippet, onLoad, onDuplicate, onFavorite, onDelete }) {
+  // Jeder Prompt sagt selbst, ob eine oder zwei Personen gebraucht werden.
+  const persons = personsNeeded(snippet.text);
   return (
     <div className="rounded-xl border bg-card p-4">
       <div className="flex items-start justify-between gap-2">
@@ -16,6 +19,7 @@ export default function SnippetCard({ snippet, onLoad, onDuplicate, onFavorite, 
         <span className="shrink-0 rounded-full bg-secondary px-2 py-1 text-[13px] text-primary">{snippet.usage_count ?? 0}×</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Badge variant="secondary"><Users className="mr-1 h-3 w-3" />{persons.count === 2 ? "2 Personen" : "1 Person"}</Badge>
         {snippet.target_model ? <Badge variant="secondary">{snippet.target_model}</Badge> : null}
         {(snippet.tags ?? []).map((tag) => <Badge key={tag} variant="outline">{tag}</Badge>)}
       </div>

@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import { contactProblems, personsNeeded } from "@/lib/contactRules";
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
@@ -168,7 +169,12 @@ export const checkPrompts = createServerFn({ method: "POST" })
         : local;
       // Auch das Modell darf keine Doppelungen und keinen zweiten Negativ-Teil einbauen.
       const normalized = normalizePrompt(merged.prompt ?? local.prompt);
-      const finalProblems = [...new Set([...merged.problems, ...normalized.problems])];
+      // Personen und Handlung werden am fertigen Text noch einmal geprüft.
+      const finalProblems = [...new Set([
+        ...merged.problems,
+        ...normalized.problems,
+        ...contactProblems(normalized.prompt),
+      ])];
       if (normalized.prompt.length > hard) {
         finalProblems.push(`Der Prompt ist ${normalized.prompt.length} Zeichen lang, erlaubt sind ${hard}.`);
       }
@@ -187,6 +193,8 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ...merged,
         prompt: normalized.prompt,
         problems: finalProblems.slice(0, 8),
+        // Damit die Anzeige weiß, ob eine oder zwei Personen gebraucht werden.
+        needsTwoPersons: personsNeeded(normalized.prompt).count === 2,
         toys,
         title: local.title || merged.title,
         aspect: data.aspect !== "auto" ? data.aspect : merged.aspect,

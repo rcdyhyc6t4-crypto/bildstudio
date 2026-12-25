@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
+import PromptAction from "@/components/scene/PromptAction";
 import PromptImages from "@/components/scene/PromptImages";
 import ToyPicker from "@/components/scene/ToyPicker";
 import ResultPersons from "@/components/assets/ResultPersons";
@@ -16,6 +17,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { TOY_VIEWS, personsNeeded, toyProductName } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
+import { actionOf, positionOf } from "@/lib/promptActions";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
 import { editImage, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
@@ -32,6 +34,9 @@ export default function PromptStudio() {
   const [toyId, setToyId] = useState("");
   // Die Ansicht, in der das Spielzeug im Bild steht.
   const [toyView, setToyView] = useState("front");
+  // Position und Aktion: leer heißt, der Prompt beschreibt es selbst.
+  const [position, setPosition] = useState("");
+  const [action, setAction] = useState("");
   const [picking, setPicking] = useState(null);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
@@ -150,6 +155,9 @@ export default function PromptStudio() {
 
       // Umfeld und Spielzeug kommen als Bild mit und werden im Prompt benannt.
       const additions = [];
+      // Position und Aktion stehen ausformuliert im Prompt.
+      if (actionOf(action)?.en) additions.push(actionOf(action).en);
+      if (positionOf(position)?.en) additions.push(positionOf(position).en);
       // Ist er dabei, muss sein Gesicht aus seiner Referenz kommen, nicht erfunden werden.
       if (chosen.some((set) => set.kind === "him")) additions.push(BLOCKS.maleIdentity.en);
       if (envAsset[0] && !excluded.includes("env")) {
@@ -246,6 +254,8 @@ export default function PromptStudio() {
             {snippet && (
               <Textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={6} className="font-mono text-[12px]" />
             )}
+
+            {snippet && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
 
             {/* Nur was der Prompt nicht schon enthält: Umfeld und Spielzeug. */}
             <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
