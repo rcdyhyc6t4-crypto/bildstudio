@@ -85,13 +85,18 @@ ${prompt}`,
   }).catch(() => null);
   const corrected = String(answer?.corrected ?? "").trim();
   if (!corrected) return null;
+  const toys = [...new Set((answer.toys ?? []).map((toy) => String(toy).trim().toLowerCase()).filter(Boolean))].slice(0, 4);
+  // Ohne Angabe steht das Spielzeug von vorne im Bild.
+  const toyView = ["front", "side", "top"].includes(String(answer.toy_view ?? "").trim())
+    ? String(answer.toy_view).trim()
+    : (toys.length ? "front" : "");
   return {
     prompt: corrected.slice(0, limit),
     title: String(answer?.title ?? "").trim().slice(0, 60),
     problems: (answer.problems ?? []).map(String).slice(0, 6),
     aspect: String(answer.aspect_ratio ?? aspect ?? "").trim(),
     tags: [...new Set((answer.tags ?? []).map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 6),
-    toys: [...new Set((answer.toys ?? []).map((toy) => String(toy).trim().toLowerCase()).filter(Boolean))].slice(0, 4),
+    toys,
     // Einführung und Halten: das prüft der Prompt und die Bildkontrolle danach.
     contact: {
       object: String(answer.contact?.object ?? "").trim().slice(0, 30),
@@ -99,7 +104,7 @@ ${prompt}`,
       holder: String(answer.contact?.holder ?? "").trim().slice(0, 40),
       toy: String(answer.contact?.toy ?? "").trim().toLowerCase().slice(0, 40),
     },
-    toyView: ["front", "side", "top"].includes(String(answer.toy_view ?? "").trim()) ? String(answer.toy_view).trim() : "",
+    toyView,
     persons: (answer.persons ?? [])
       .map((person) => ({
         name: String(person?.name ?? "").trim().slice(0, 60),

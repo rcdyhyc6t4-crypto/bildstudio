@@ -40,7 +40,7 @@ export default function PromptStudio() {
 
   const { data: snippetData } = useQuery({
     queryKey: ["snippets"],
-    queryFn: () => base44.entities.PromptSnippet.list({ sort: "-created_date", limit: 300 }),
+    queryFn: () => base44.entities.PromptSnippet.list({ sort: "-created_date", limit: 200 }),
   });
   const { data: setData } = useQuery({
     queryKey: ["identity-sets"],

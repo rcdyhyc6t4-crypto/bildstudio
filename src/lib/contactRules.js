@@ -37,16 +37,21 @@ const TOY_WORD = /\b(?:dildo|plug|vibrator|bullet|cockring|satisfyer|toy|spielze
 const PENETRATES = /\b(?:penetrat\w*|insert\w*|enter\w*|inside|deep|buried|dringt|einführt)\b/i;
 const HAND = /\b(?:hand|hands|fist|fingers?)\b/i;
 
+// "keine Hand am Spielzeug" ist kein Widerspruch, sondern eine Ansage.
+const NEGATED = /\b(?:no|without|not|kein\w*|ohne)\b[^.,;]*/gi;
+
 // Was der Prompt falsch festlegt, wird benannt: die Prüfung korrigiert es danach.
 export const contactProblems = (text) => {
   const problems = [];
   const raw = String(text ?? "");
   if (!raw.trim()) return problems;
   const sentences = raw.split(/(?<=[.!?])\s+/).map((entry) => entry.trim()).filter(Boolean);
+  // Für die Hand-Prüfung zählt nur, was die Hand tut, nicht was sie nicht tut.
+  const positive = raw.replace(NEGATED, " ");
 
   // Anal: es dringt ein Penis oder ein Spielzeug ein, niemals eine Hand.
   if (/\b(?:anal|anus|rectal|arsch)\b/i.test(raw)) {
-    const handPenetrates = sentences.some((sentence) => HAND.test(sentence) && PENETRATES.test(sentence)
+    const handPenetrates = positive.split(/(?<=[.!?])\s+/).some((sentence) => HAND.test(sentence) && PENETRATES.test(sentence)
       && !/\b(?:penis|glans|shaft|dildo|plug|vibrator|bullet|cockring|satisfyer|toy)\b/i.test(sentence));
     if (handPenetrates) {
       problems.push("Bei anal dringt ein Penis oder ein Spielzeug ein, keine Hand. Bitte das eindringende Objekt benennen.");
@@ -65,7 +70,7 @@ export const contactProblems = (text) => {
 
   // "keine Hand am Spielzeug" und "Hand am Spielzeug" schließen sich aus.
   if (/\bno hand\b|\bwithout (?:a|his|her) hand\b|\bkeine hand\b/i.test(raw)
-    && /\b(?:hand|hands) (?:on|around|holding|holds|grips|gripping)\b/i.test(raw)) {
+    && /\b(?:hand|hands) (?:on|around|holding|holds|grips|gripping)\b/i.test(positive)) {
     problems.push("Der Prompt sagt einmal „keine Hand“ und einmal „Hand am Spielzeug“. Bitte eine Fassung wählen.");
   }
 

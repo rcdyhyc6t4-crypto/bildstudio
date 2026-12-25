@@ -111,6 +111,8 @@ export const normalizePrompt = (text, { negative = null } = {}) => {
   }
 
   let prompt = kept.join(" ");
+  // Ein Satz endet mit Punkt, sonst klebt der Negativ-Teil daran.
+  if (prompt && !/[.!?]$/.test(prompt)) prompt = `${prompt}.`;
   if (!hasIdentity) {
     prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
     problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
