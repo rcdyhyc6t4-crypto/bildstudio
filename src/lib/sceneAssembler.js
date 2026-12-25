@@ -276,6 +276,7 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, headMode = "as_
 
 export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
+  const { source = "third", squirt = "off" } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
   const { outfit = "nude", outfitColor = "black", sourceClothed = false, hisHeadMode = "as_in_template" } = input;
   const { faceProtect = true, slotRoles = null } = input;
@@ -502,6 +503,12 @@ export function buildScenePrompt(input) {
     }
   }
 
+  // Block 8: Squirting dazu, ohne die Szene zu wechseln.
+  if (squirt === "on" && fluid !== "squirt") {
+    push("squirtExtra", BLOCKS.squirt.en, BLOCKS.squirt.de);
+    push("squirtDirection", fluidDirection(scene, scene.action_en), "läuft ab");
+  }
+
   // 12 environment — mit Umfeldbild ersetzt ENV_REF den Raum vollständig (R81, R83).
   const envPos = position("env");
   if (envAssetId && envPos) {
@@ -514,9 +521,11 @@ export function buildScenePrompt(input) {
 
   // 13 camera
   if (camera) {
+    // Block 1: die Detailaufnahme nennt, wer das Handy hält.
+    const holder = source === "him" ? "hand-held by him" : source === "her" ? "hand-held by her" : "phone propped nearby";
     const cameraEn = envId === "env_car" && cameraId === "cam_third"
       ? "shot from outside through the open window"
-      : camera.en;
+      : ["cam_detail", "cam_face_detail"].includes(cameraId) ? `${camera.en}, ${holder}` : camera.en;
     push("camera", cameraEn, camera.de, { budget: BUDGETS.camera });
     if (himIdentified) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild");
     if (pov && group === "after") push("phoneEdge", "phone edge in frame", "Handykante im Bild");
@@ -594,6 +603,7 @@ export function buildScenePrompt(input) {
     { label: "POSE_REF", run: () => drop("pose") },
     { label: "TOY_REF", run: () => drop("toyRef") },
     { label: "Menge", run: () => drop("amount") },
+    { label: "SQUIRT_EXTRA", run: () => drop("squirtExtra") },
     { label: "Knie/Auflage", run: () => drop("support") },
     { label: "AMATEUR", run: () => replaceWith("amateurCore", BLOCKS.amateurCore.en) },
     { label: "NEGATIVE", run: () => replaceWith("negativeCore", BLOCKS.negativeCore.en) },

@@ -198,6 +198,8 @@ const SlotInput = {
 // Selection the rules engine and the assembler both read.
 const SelectionInput = {
   sceneId: z.string().max(64),
+  // Block 1: die Quelle bestimmt den Ausschnitt.
+  source: z.enum(["him", "her", "third"]).default("third"),
   cameraId: z.string().max(30),
   envId: z.string().max(30),
   lightId: z.string().max(30),
@@ -216,6 +218,8 @@ const SelectionInput = {
   sourceIsResult: z.boolean().default(false),
   faceProtect: z.boolean().default(true),
   faceMask: z.boolean().default(false),
+  // Block 8: Squirting ist zuschaltbar.
+  squirt: z.enum(["off", "on"]).default("off"),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -402,12 +406,14 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     sceneId: z.string().max(64),
     cameraId: z.string().max(30).nullish(),
     envAssetId: z.string().max(64).nullish(),
+    squirt: z.enum(["off", "on"]).default("off"),
+    toyId: z.string().max(30).nullish(),
   }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const { scene } = await loadScenes(base44, data.sceneId);
     // R88: mit Umfeldbild prüft dieselbe Runde den Hintergrund mit.
-    const assertions = sceneAssertions(scene, data.cameraId, { envRef: Boolean(data.envAssetId) });
+    const assertions = sceneAssertions(scene, data.cameraId, { envRef: Boolean(data.envAssetId), squirt: data.squirt, toyId: data.toyId });
     if (!assertions.length) return { verdict_anatomy: "ok", findings: [], assertions };
     const [resultImage, envImage] = await Promise.all([
       loadAssetImage(base44, data.resultAssetId),

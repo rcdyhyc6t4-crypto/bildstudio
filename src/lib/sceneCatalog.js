@@ -113,11 +113,40 @@ export const BLOCKS = {
 export const CAMERAS = [
   { id: "cam_pov", label: "POV", en: "POV shot, the camera is his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
   { id: "cam_pov_low", label: "POV von unten", en: "POV shot from below, the camera looks up at her", de: "POV von unten", aspect: "9:16" },
+  { id: "cam_self", label: "Sie filmt sich", en: "she holds the phone herself, slightly crooked, her arm visible at the edge", de: "sie haelt das Handy selbst, leicht schief", aspect: "9:16" },
+  { id: "cam_self_low", label: "Sie filmt tief", en: "she holds the phone low, looking down at herself", de: "sie haelt das Handy tief und schaut auf sich", aspect: "9:16" },
   { id: "cam_third", label: "Dritte Person", en: "third-person view, phone propped on a shelf nearby, slightly crooked", de: "Dritte Person, Handy abgelegt", aspect: "9:16" },
   { id: "cam_third_low", label: "Dritte Person tief", en: "third-person view from low down, phone propped low nearby, slightly crooked", de: "Dritte Person von unten, Handy tief abgelegt", aspect: "9:16" },
   { id: "cam_detail", label: "Detail (4:3)", en: "close-up detail shot, hand-held, 4:3", de: "Detailaufnahme, 4:3", aspect: "4:3" },
   { id: "cam_face_detail", label: "Gesicht nah (4:3)", en: "close-up on her face, hand-held, 4:3", de: "Nahaufnahme ihres Gesichts, 4:3", aspect: "4:3" },
 ];
+
+// Block 1: die Detailaufnahme bleibt eine eigene Ausschnittsart.
+export const DETAIL_CAMERAS = ["cam_detail", "cam_face_detail"];
+
+// Block 1: wer die Aufnahme macht.
+export const SOURCES = [
+  { id: "him", label: "Ich nehme auf", cameras: ["cam_pov", "cam_pov_low"] },
+  { id: "her", label: "Sie nimmt auf", cameras: ["cam_self", "cam_self_low"] },
+  { id: "third", label: "Ein Dritter", cameras: ["cam_third", "cam_third_low"] },
+];
+
+export const allowedSources = (scene) => {
+  if (!scene) return [];
+  if (scene.with_man === false) return ["her", "third"];
+  const own = scene.cameras ?? [];
+  if (own.some((id) => DETAIL_CAMERAS.includes(id))) return ["him", "her", "third"];
+  return SOURCES.filter((entry) => entry.cameras.some((id) => own.includes(id))).map((entry) => entry.id);
+};
+
+// Block 8: Squirting ist zuschaltbar, nicht gesperrt.
+export const SQUIRT_MODES = [
+  { id: "off", label: "Aus" },
+  { id: "on", label: "Squirting dazu" },
+];
+
+// Block 10: der Marker, an dem der Identitätsblock erkannt wird.
+export const IDENTITY_MARKER = "SAME WOMAN";
 
 export const LIGHTS = [
   { id: "light_flash", label: "Blitz", en: "on-camera flash", de: "Blitz", shadow_en: "hard shadow directly behind her", shadow_de: "harter Schatten direkt hinter ihr" },
@@ -441,6 +470,13 @@ const FACE_ANCHOR = {
   after_squirt: [true, "thighs lower half"],
 };
 
+// Block 8: sexuell Machbares wird nicht gesperrt, das Spielzeug ist dort erlaubt.
+const TOY_SCENES = [
+  "anal_sex", "anal_fingers", "anal_creampie", "oral_giving", "oral_kneeling", "deepthroat",
+  "deepthroat_edge", "balls_licking", "cum_face", "cum_mouth", "cum_belly", "cum_breasts",
+  "cum_back", "after_sex", "after_squirt",
+];
+
 // Werte der Endfassung, die vom alten Katalog abweichen.
 const OVERRIDES = {
   solo_toy_vag: { risk: "risk_mid", cameras: ["cam_third", "cam_detail", "cam_face_detail"] },
@@ -455,6 +491,7 @@ export const withSlug = (rows = []) =>
   (rows ?? []).map((row) => {
     const slug = row.slug || row.id;
     return { ...row, id: slug,
+      ...(TOY_SCENES.includes(slug) ? { toy_allowed: true } : {}),
       ...(OVERRIDES[slug] ?? {}),
       her_face_in_frame: FACE_ANCHOR[slug]?.[0] ?? true,
       frame_anchor: FACE_ANCHOR[slug]?.[1] ?? "",
@@ -463,6 +500,7 @@ export const withSlug = (rows = []) =>
 
 export const SCENES = RAW_SCENES.map((scene) => ({
   ...scene,
+  ...(TOY_SCENES.includes(scene.id) ? { toy_allowed: true } : {}),
   ...(OVERRIDES[scene.id] ?? {}),
   her_face_in_frame: FACE_ANCHOR[scene.id]?.[0] ?? true,
   frame_anchor: FACE_ANCHOR[scene.id]?.[1] ?? "",

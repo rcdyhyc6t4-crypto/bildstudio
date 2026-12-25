@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, allowedSources, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -42,10 +42,10 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
+const RESOLVED_KEYS = ["source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
 const DEFAULTS = {
-  sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
-  penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
+  sceneId: "", source: "third", cameraId: "cam_third", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
+  penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
   outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "as_in_template", compact: false,
   faceProtect: true, mode: "mode_scene",
 };
@@ -252,12 +252,22 @@ export function SceneStudio({ mode = "mode_scene" }) {
     poseAssetId: poseAsset[0]?.id ?? null,
   };
   const selection = {
-    sceneId: state.sceneId, cameraId: state.cameraId, envId: state.envId, lightId: state.lightId,
+    sceneId: state.sceneId, source: state.source, cameraId: state.cameraId, envId: state.envId, lightId: state.lightId,
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
-    toyState: state.toyState || null, amount: state.amount || null,
+    toyState: state.toyState || null, amount: state.amount || null, squirt: state.squirt || "off",
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
     hisHeadMode: hasHimSet ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
     faceProtect: state.faceProtect !== false,
+  };
+
+  // Block 1: die Quelle wechselt nur die Szene, wenn diese Quelle dort nicht aufnehmbar ist.
+  const pickSource = (source) => {
+    setState((current) => {
+      const next = { ...current, source };
+      if (scene && allowedSources(scene).includes(source)) return next;
+      const fallback = scenes.find((entry) => allowedSources(entry).includes(source) && !availability.disabled.scene[entry.id]);
+      return fallback ? { ...next, sceneId: fallback.id, envId: fallback.default_env ?? current.envId } : next;
+    });
   };
 
   const pickScene = (id) => {
@@ -277,9 +287,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const valid = list.filter((option) => !rules.disabled[key][option.id]);
       return valid.length ? valid[Math.floor(Math.random() * valid.length)].id : resolved[key];
     };
+    // Block 1: die Quelle wird mitgewürfelt, die Kamera folgt ihr.
+    const sourcePool = SOURCES.filter((entry) => !rules.disabled.source[entry.id]).map((entry) => entry.id);
+    const pickedSource = sourcePool.length ? sourcePool[Math.floor(Math.random() * sourcePool.length)] : resolved.source;
+    const pickedCamera = (SOURCES.find((entry) => entry.id === pickedSource)?.cameras ?? [])
+      .find((id) => !rules.disabled.camera[id]) ?? resolved.cameraId;
     setState({
       ...resolved,
-      cameraId: random(CAMERAS, "camera"),
+      source: pickedSource,
+      cameraId: pickedCamera,
       envId: random(ENVIRONMENTS, "env"),
       lightId: random(LIGHTS, "light"),
       toyId: resolved.toyId ? resolved.toyId : random(TOYS, "toy"),
@@ -947,10 +963,23 @@ export function SceneStudio({ mode = "mode_scene" }) {
               )}
             </>)}
 
-            <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={background ? blockAll(scenes) : availability.disabled.scene} />
-
+            {/* Block 1: Quelle, Ausschnitt, Kopfmodus, dann die Szene. */}
             {!background && (<>
-              {/* Block 1: Kopfmodus statt Schalter, nur wo ein Mann dabei ist. */}
+              <GatedChips
+                label="Quelle"
+                value={state.source}
+                onChange={pickSource}
+                options={SOURCES}
+                disabled={availability.disabled.source}
+              />
+              <GatedChips
+                label="Ausschnitt"
+                value={state.cameraId}
+                onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))}
+                options={CAMERAS.filter((entry) => DETAIL_CAMERAS.includes(entry.id))}
+                disabled={availability.disabled.camera}
+                hint="Ohne Auswahl bestimmt die Quelle den Ausschnitt."
+              />
               {scene?.with_man && (
                 <>
                   <GatedChips
@@ -968,10 +997,20 @@ export function SceneStudio({ mode = "mode_scene" }) {
                   )}
                 </>
               )}
-              {state.hisHeadMode !== "as_in_template" && hasHimSet && (
-                <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
-              )}
             </>)}
+
+            <ScenePicker
+              scenes={scenes}
+              value={state.sceneId}
+              onChange={pickScene}
+              disabled={background ? blockAll(scenes) : availability.disabled.scene}
+              hiddenCount={background ? 0 : scenes.filter((entry) => !allowedSources(entry).includes(state.source)).length}
+              onSourceHint={() => toast("Quelle wechseln: nicht jede Stellung lässt sich aus jeder Hand aufnehmen.")}
+            />
+
+            {!background && state.hisHeadMode !== "as_in_template" && hasHimSet && (
+              <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+            )}
 
             {availability.show.pen && (
               <GatedChips
@@ -1003,7 +1042,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </label>
             )}
 
-            <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={background ? blockAll(CAMERAS) : availability.disabled.camera} />
             <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={background ? blockAll(ENVIRONMENTS) : availability.disabled.env} />
             <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
             <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} disabled={availability.disabled.light} />
