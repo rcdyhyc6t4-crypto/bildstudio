@@ -236,7 +236,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Greyed selections fall back to the first valid option, and say why.
   useEffect(() => {
     if (!scene) return;
-    const { selection: resolved, changes } = resolveSelection({ scene, scenes, selection: state });
+    const { selection: resolved, changes } = resolveSelection({ scene, scenes, selection: state, hasHimSet });
     // Scene-fixed values land here too, not only the ones that had to be replaced.
     if (!RESOLVED_KEYS.some((key) => (resolved[key] ?? "") !== (state[key] ?? ""))) return;
     setState((current) => ({ ...current, ...resolved }));
@@ -281,7 +281,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (!pool.length) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     const seed = { ...state, sceneId: pick.id, envId: pick.default_env ?? "env_bed", toyId: "", holderId: "she", penState: "inside", toyState: "toy_inserted" };
-    const { selection: resolved } = resolveSelection({ scene: pick, scenes, selection: seed });
+    const { selection: resolved } = resolveSelection({ scene: pick, scenes, selection: seed, hasHimSet });
     const rules = computeAvailability({ ...resolved, scene: pick, scenes, hasHimSet });
     const random = (list, key) => {
       const valid = list.filter((option) => !rules.hidden[key][option.id]);
@@ -757,7 +757,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     };
     // Jede Änderung, die die Regeln erzwingen, wird gemeldet.
     const presetScene = scenes.find((entry) => entry.id === next.sceneId) ?? null;
-    const { selection: resolved, changes } = resolveSelection({ scene: presetScene, scenes, selection: next });
+    const { selection: resolved, changes } = resolveSelection({ scene: presetScene, scenes, selection: next, hasHimSet });
     setState((current) => ({ ...current, ...resolved }));
     changes.forEach((change) => toast(change.reason));
     if (preset.model) setModel(preset.model);

@@ -47,6 +47,11 @@ const FIELD_KEYS = {
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
 
+// Gruppen ohne Bezug zur Szene verschwinden still, statt eine Meldung zu erzeugen.
+const SILENT_WHEN_HIDDEN = {
+  amount: "amount", penState: "pen", toyId: "toy", holderId: "holder", toyState: "toyState",
+};
+
 // Block 2/5: die Kameras, die eine Szene mit dieser Quelle wirklich hergibt.
 // Ist keine dabei, kommt die erste Kamera der Quelle dazu: die Kamera wird nie leer.
 export function cameraPool(scene, source) {
@@ -114,8 +119,10 @@ export function referencePlan({ scene, mode, himIdentified = false, baseUsable =
 // gerendert, und der Server liest exakt dieselben Maps.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
-  const { outfit = "nude", hasHimSet = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
+  const { outfit = "nude", hasHimSet: hasHimFlag = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
   const { refCount = 0, faceProtect = true, source = "third", squirt = "off" } = input;
+  // Die Du-Referenz kommt als Flag oder als Bild-id: beides zählt.
+  const hasHimSet = Boolean(hasHimFlag || input.himAssetId);
 
   const hidden = {
     source: {}, camera: {}, headMode: {}, scene: {}, pen: {}, outfit: {}, amount: {}, toy: {},
@@ -349,13 +356,13 @@ export function computeAvailability(input) {
 }
 
 // Replaces invalid selections with the first valid option; reports every change.
-export function resolveSelection({ scene, scenes = [], selection }) {
+export function resolveSelection({ scene, scenes = [], selection, hasHimSet = false }) {
   let current = { ...selection };
   const changes = [];
 
-  const sceneReason = scene ? computeAvailability({ ...current, scene, scenes }).hidden.scene[scene.id] : null;
+  const sceneReason = scene ? computeAvailability({ ...current, scene, scenes, hasHimSet }).hidden.scene[scene.id] : null;
   if (scene && sceneReason) {
-    const allowed = scenes.filter((entry) => !computeAvailability({ ...current, scene, scenes }).hidden.scene[entry.id]);
+    const allowed = scenes.filter((entry) => !computeAvailability({ ...current, scene, scenes, hasHimSet }).hidden.scene[entry.id]);
     if (allowed.length) {
       changes.push({ field: "Szene", reason: sceneReason });
       current.sceneId = allowed[0].id;
@@ -363,7 +370,7 @@ export function resolveSelection({ scene, scenes = [], selection }) {
   }
 
   for (let pass = 0; pass < 3; pass += 1) {
-    const availability = computeAvailability({ ...current, scene, scenes });
+    const availability = computeAvailability({ ...current, scene, scenes, hasHimSet });
     let changed = false;
 
     for (const [field, value] of Object.entries(availability.autoSet)) {
@@ -389,7 +396,9 @@ export function resolveSelection({ scene, scenes = [], selection }) {
         changed = true;
       } else if (current[field]) {
         current[field] = "";
-        changes.push({ field, reason });
+        // Gruppen, die die Szene gar nicht zeigt, verschwinden ohne Meldung.
+        const group = SILENT_WHEN_HIDDEN[field];
+        if (!group || availability.show[group]) changes.push({ field, reason });
         changed = true;
       }
     }
@@ -398,7 +407,7 @@ export function resolveSelection({ scene, scenes = [], selection }) {
   }
 
   // Fields that only exist for some scenes fall back to their default when they come back.
-  const finalRules = computeAvailability({ ...current, scene, scenes });
+  const finalRules = computeAvailability({ ...current, scene, scenes, hasHimSet });
   // Block 5: die Kamera wird immer auf einen gültigen Wert gezogen.
   if (!current.cameraId || finalRules.hidden.camera[current.cameraId]) {
     current.cameraId = cameraPool(scene, current.source).find((id) => !finalRules.hidden.camera[id]) ?? "";
