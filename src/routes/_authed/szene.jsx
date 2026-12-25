@@ -953,9 +953,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const thumb = (asset) => (asset.thumbnail_url || asset.file_url ? { file_uri: asset.thumbnail_url || asset.file_url } : undefined);
   const sceneImages = [
     base[0] ? { key: base[0].id ?? "base", label: "Basisbild", required: true, locked: true, src: base[0].preview ?? base[0].dataUrl } : null,
-    ...herRefs.map((asset, index) => ({ key: asset.id, label: `Sie ${index + 1}`, required: index === 0, image: thumb(asset) })),
+    ...herRefs.map((asset, index) => ({ key: asset.id, label: `Sie ${index + 1}`, required: index < Math.max(1, plan.need), image: thumb(asset) })),
     himRef ? { key: himRef.id, label: "Du", required: true, image: thumb(himRef) } : null,
-    himFaceRef ? { key: himFaceRef.id, label: "Du Gesicht", required: false, image: thumb(himFaceRef) } : null,
+    himFaceRef ? { key: himFaceRef.id, label: "Du Gesicht", required: state.hisHeadMode === "visible", image: thumb(himFaceRef) } : null,
     envAsset[0] ? { key: "env", label: "Umfeld", required: true, locked: background, src: envAsset[0].preview ?? envAsset[0].dataUrl } : null,
     toyAsset[0] && state.toyId ? { key: "toy", label: "Spielzeug", required: true, src: toyAsset[0].preview ?? toyAsset[0].dataUrl } : null,
     poseAsset[0] ? { key: "pose", label: "Pose", required: true, src: poseAsset[0].preview ?? poseAsset[0].dataUrl } : null,
@@ -964,6 +964,24 @@ export function SceneStudio({ mode = "mode_scene" }) {
     ? `${plan.need} Referenz${plan.need === 1 ? "" : "en"} sind für diese Szene Pflicht.`
     : "";
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
+
+  // Was nicht Pflicht ist, ist zu Beginn nicht aktiv: jedes weitere Bild kostet zusätzlich.
+  const knownImages = useRef(new Map());
+  const imageSignature = sceneImages.map((item) => `${item.key}:${item.required ? 1 : 0}`).join(",");
+  useEffect(() => {
+    const add = [];
+    const drop = [];
+    sceneImages.forEach((item) => {
+      const before = knownImages.current.get(item.key);
+      // Neu im Lauf: nur Pflicht ist aktiv.
+      if (before === undefined && !item.required) add.push(item.key);
+      // Wird ein Bild Pflicht, ist es wieder aktiv.
+      if (before === false && item.required) drop.push(item.key);
+      knownImages.current.set(item.key, item.required);
+    });
+    if (!add.length && !drop.length) return;
+    setExcluded((current) => [...new Set([...current.filter((key) => !drop.includes(key)), ...add])]);
+  }, [imageSignature]);
 
   const takeAsset = async (record) => {
     const row = picking;

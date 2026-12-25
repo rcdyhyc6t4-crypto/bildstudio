@@ -104,18 +104,26 @@ export default function PromptStudio() {
   // Die Bilder der gewählten Personen, damit jedes einzeln wählbar ist.
   useEffect(() => {
     let active = true;
-    setExcluded([]);
     const wanted = personIds.flatMap((id) => (sets.find((row) => row.id === id)?.asset_ids ?? [])
       .filter(Boolean)
       .map((assetId) => ({ assetId, setId: id })));
     if (!wanted.length) {
       setPersonAssets([]);
+      setExcluded([]);
       return () => { active = false; };
     }
     Promise.all(wanted.map(({ assetId, setId }) => base44.entities.ImageAsset.get(assetId)
       .then((asset) => ({ ...asset, setId }))
       .catch(() => null)))
-      .then((list) => { if (active) setPersonAssets(list.filter(Boolean)); });
+      .then((list) => {
+        if (!active) return;
+        const loaded = list.filter(Boolean);
+        setPersonAssets(loaded);
+        // Nur das Pflichtbild je Person ist zu Beginn aktiv: jedes weitere Bild kostet zusätzlich.
+        setExcluded(loaded
+          .filter((asset) => loaded.find((entry) => entry.setId === asset.setId)?.id !== asset.id)
+          .map((asset) => asset.id));
+      });
     return () => { active = false; };
   }, [personIds, sets]);
 
