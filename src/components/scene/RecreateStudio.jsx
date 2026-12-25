@@ -12,12 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { downloadImage, imageSize } from "@/lib/editorUtils";
 import { markPending } from "@/lib/pendingPrompt";
-import { HEAD_MODES, PUBIC_HAIR } from "@/lib/sceneCatalog";
+import { HEAD_MODES } from "@/lib/sceneCatalog";
 import { checkRecreate, prepareRecreate, runRecreate } from "@/lib/server-fns";
-import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-const RESOLUTIONS = [["1K", "1K"], ["2K", "2K (empfohlen)"], ["4K", "4K"]];
-const DEFAULTS = { model: "flux-2-max-edit", resolution: "2K", pubicHair: "shaved", headMode: "as_in_template", extras: "" };
+const DEFAULTS = { model: "flux-2-max-edit", resolution: "2K", headMode: "as_in_template", extras: "" };
 
 // V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
 export default function RecreateStudio() {
@@ -156,13 +155,6 @@ export default function RecreateStudio() {
             <AssetSlot label="Umfeldbild (Pflicht)" value={env} onChange={setEnv} onPick={() => setPicking("env")} />
             <AssetSlot label="Toy-Bild (optional, nur Farbe)" value={toy} onChange={setToy} onPick={() => setPicking("toy")} />
 
-            <GatedChips
-              label="Schamhaar"
-              value={settings.pubicHair}
-              onChange={(pubicHair) => setSettings((current) => ({ ...current, pubicHair }))}
-              options={PUBIC_HAIR}
-            />
-
             {/* X1: Kopfhaltung. Ohne Kopfwunsch gilt der Kopf der Vorlage. */}
             <GatedChips
               label="Kopf"
@@ -176,7 +168,7 @@ export default function RecreateStudio() {
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell" value={settings.model} onChange={(model) => setSettings((current) => ({ ...current, model }))} options={VENICE_EDIT_MODEL_OPTIONS} />
-              <OptionSelect label="Auflösung" value={settings.resolution} onChange={(resolution) => setSettings((current) => ({ ...current, resolution }))} options={RESOLUTIONS} />
+              <OptionSelect label="Auflösung" value={settings.resolution} onChange={(resolution) => setSettings((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
 
             <div>

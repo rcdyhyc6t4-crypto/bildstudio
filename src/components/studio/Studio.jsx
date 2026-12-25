@@ -8,7 +8,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
 import {
-  DEFAULT_EDIT_MODEL, estimateCost, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, RESOLUTIONS, STYLES,
+  DEFAULT_EDIT_MODEL, estimateCostSimple, GENERATION_RESOLUTIONS, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, STYLES,
   TOOLS, VENICE_EDIT_MODEL_OPTIONS, VENICE_MODEL_OPTIONS, withStyle,
 } from "@/lib/tools";
 import { useGenerate } from "@/lib/useGenerate";
@@ -81,14 +81,14 @@ export default function Studio({ toolId, initialSources = [] }) {
               {provider === "venice" && !editMode && !tool.needsImage && <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_MODEL_OPTIONS} />}
             </div>
             <div className="grid grid-cols-3 gap-2 md:gap-3">
-              <OptionSelect label="Qualität" value={resolution} onChange={setResolution} options={Object.entries(RESOLUTIONS)} />
+              <OptionSelect label="Qualität" value={resolution} onChange={setResolution} options={Object.entries(GENERATION_RESOLUTIONS)} />
               <OptionSelect label="Format" value={aspect} onChange={setAspect} options={ratios} />
               <OptionSelect label="Anzahl" value={count} onChange={setCount} options={COUNTS} />
             </div>
             {tool.style && <OptionSelect label="Stil" value={style} onChange={setStyle} options={STYLES} />}
             {!tool.needsImage && picker}
           </div>
-          <GenerateBar hint={hint} price={estimateCost({ provider, model, resolution, sources: sources.length, count: Number(count) })} onClick={start} />
+          <GenerateBar hint={hint} price={estimateCostSimple({ provider, model, resolution, sources: sources.length, count: Number(count) })} onClick={start} />
         </section>
         <section ref={resultsRef} className="min-h-0 scroll-mt-14 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-0">
           <h2 className="mb-4 inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm text-primary"><Images className="h-4 w-4" /> Meine Ergebnisse</h2>

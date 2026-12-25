@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, CAMERAS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -30,7 +30,7 @@ import {
   analyzeImageAsset, checkAnatomy, checkBackgroundMode, checkBody, checkFace, cutOutPerson, editImage, getBalance,
   prepareBackground, prepareScene, runBackground, runScene, writeEditPrompt,
 } from "@/lib/server-fns";
-import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
@@ -42,13 +42,12 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLUTIONS = [["1K", "1K (Standard)"], ["2K", "2K (bei Flüssigkeit)"], ["4K", "4K"]];
-const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
+const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode"];
 const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, himVisible: false, compact: false,
-  faceProtect: true, mode: "mode_scene", pubicHair: "shaved",
+  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "as_in_template", compact: false,
+  faceProtect: true, mode: "mode_scene",
 };
 
 // W3: der Modus steht als Titel und Badge im Kopfbereich.
@@ -101,8 +100,13 @@ const errorText = (error) => {
   if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
   if (error.status === 413) return "Zu viele Referenzen. Bitte Umfeld, Spielzeug oder Pose weglassen.";
   if (error.status === 409) return error.error;
+  if (error.status === 422) return error.error || "Das Bild wurde abgelehnt. Bitte Prompt oder Referenzen ändern.";
+  if (error.status >= 500) return "Der Bilddienst hat einen Fehler gemeldet. Bitte nochmal versuchen.";
   return error.error;
 };
+
+// Block 6: alles, was ein zweiter Anlauf heilen kann.
+const retryable = (error) => Boolean(error?.retryable) || error?.status === 429 || (error?.status ?? 0) >= 500;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -252,8 +256,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
     toyState: state.toyState || null, amount: state.amount || null,
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
-    himVisible: state.himVisible && hasHimSet, himAssetId: himRef?.id ?? null,
-    faceProtect: state.faceProtect !== false, pubicHair: state.pubicHair || "shaved",
+    hisHeadMode: hasHimSet ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
+    faceProtect: state.faceProtect !== false,
   };
 
   const pickScene = (id) => {
@@ -332,7 +336,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       let response = await runBackground({ data: payload });
       setRuns((value) => value + 1);
       setSpent((value) => value + (response.credits_estimate ?? credits ?? 0));
-      if (response.status === 422 && response.retryable) {
+      if (retryable(response)) {
         await sleep(5000);
         response = await runBackground({ data: payload });
       }
@@ -491,7 +495,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
     lock.current = true;
     setBusy(true);
     setError(null);
-    const mask = faceMaskOn && base[0]?.width ? protectHeadMask(base[0].width, base[0].height) : null;
+    // Block 5: Detailaufnahmen brauchen eine größere Kopfmaske.
+    const mask = faceMaskOn && base[0]?.width
+      ? protectHeadMask(base[0].width, base[0].height, { detail: ["cam_detail", "cam_face_detail"].includes(state.cameraId) })
+      : null;
     const payload = {
       model, prompt: promptEn.trim(), aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
@@ -500,7 +507,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       let response = await runScene({ data: payload });
       setRuns((value) => value + 1);
       setSpent((value) => value + (response.credits_estimate ?? credits ?? 0));
-      if (response.status === 422 && response.retryable) {
+      if (retryable(response)) {
         await sleep(5000);
         response = await runScene({ data: payload });
       }
@@ -529,7 +536,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const envRef = envAsset[0]?.id ?? null;
       const wantFace = availability.faceCheck && Boolean(identityRef);
       const wantBody = availability.bodyCheck && Boolean(identityRef);
-      const wantHim = availability.faceCheck && state.himVisible && Boolean(himRef?.id);
+      const wantHim = availability.faceCheck && state.hisHeadMode === "visible" && Boolean(himRef?.id);
       const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef) }).length > 0;
       const [face, body, him, anatomy] = await Promise.all([
         wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
@@ -689,7 +696,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
         name: `${scene.label_de}${camera ? ` · ${camera.label}` : ""}`,
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
-        outfit_id: state.outfit, outfit_color: state.outfitColor, him_visible: state.himVisible && hasHimSet,
+        outfit_id: state.outfit, outfit_color: state.outfitColor,
+        mode: state.mode, his_head_mode: hasHimSet ? state.hisHeadMode : "as_in_template",
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
       });
@@ -701,27 +709,36 @@ export function SceneStudio({ mode = "mode_scene" }) {
   };
 
   const loadPreset = async (preset) => {
-    setState((current) => ({
-      ...current,
-      sceneId: preset.scene_id ?? current.sceneId,
-      cameraId: preset.camera_id ?? current.cameraId,
-      envId: preset.env_id ?? current.envId,
-      lightId: preset.light_id || current.lightId,
+    const next = {
+      ...state,
+      sceneId: preset.scene_id ?? state.sceneId,
+      cameraId: preset.camera_id ?? state.cameraId,
+      envId: preset.env_id ?? state.envId,
+      lightId: preset.light_id || state.lightId,
       toyId: preset.toy_id ?? "",
-      toyState: preset.toy_state || current.toyState,
+      toyState: preset.toy_state || state.toyState,
       holderId: preset.toy_holder || "she",
-      penState: preset.pen_state || current.penState,
-      amount: preset.fluid_amount || current.amount,
-      outfit: preset.outfit_id || current.outfit,
-      outfitColor: preset.outfit_color || current.outfitColor,
-      himVisible: preset.him_visible ?? current.himVisible,
+      penState: preset.pen_state || state.penState,
+      amount: preset.fluid_amount || state.amount,
+      outfit: preset.outfit_id || state.outfit,
+      outfitColor: preset.outfit_color || state.outfitColor,
+      // Block 4: alte Presets mit him_visible wandern auf den Kopfmodus.
+      hisHeadMode: preset.his_head_mode ?? (preset.him_visible ? "visible" : "as_in_template"),
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
-    }));
+    };
+    // Jede Änderung, die die Regeln erzwingen, wird gemeldet.
+    const presetScene = scenes.find((entry) => entry.id === next.sceneId) ?? null;
+    const { selection: resolved, changes } = resolveSelection({ scene: presetScene, scenes, selection: next });
+    setState((current) => ({ ...current, ...resolved }));
+    changes.forEach((change) => toast(change.reason));
     if (preset.model) setModel(preset.model);
     if (preset.env_asset_id) {
       const asset = await base44.entities.ImageAsset.get(preset.env_asset_id).catch(() => null);
       if (asset) setEnvAsset([await assetForEditor(asset)]);
+      else toast("Das Umfeldbild des Presets gibt es nicht mehr.");
+    } else {
+      toast("Preset ohne Umfeldbild: das Textumfeld tritt an seine Stelle.");
     }
     await base44.entities.ScenePreset.update(preset.id, { usage_count: (preset.usage_count ?? 0) + 1 }).catch(() => {});
     queryClient.invalidateQueries({ queryKey: ["scene-presets"] });
@@ -781,7 +798,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der Referenzen.
   const plan = referencePlan({
-    scene, mode: state.mode, himVisible: Boolean(state.himVisible) && hasHimSet,
+    scene, mode: state.mode, himIdentified: hasHimSet && state.hisHeadMode === "visible",
     baseUsable: baseInfo?.usable !== false, baseFrontal: baseInfo?.frontal !== false, refs: herRefs,
   });
 
@@ -847,32 +864,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
       <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:px-5">
         <h1 className="text-xl md:text-2xl">{MODE_TITLES[mode] ?? "Bildgenerierung"}</h1>
         <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{mode}</span>
-        {balance?.available && balance.balance < 200 && (
-          <span className="rounded-full bg-destructive/10 px-3 py-1 text-[13px] text-destructive">Nur noch {balance.balance} Credits</span>
+        {balance?.available && balance.credits < 200 && (
+          <span className="rounded-full bg-destructive/10 px-3 py-1 text-[13px] text-destructive">Nur noch {balance.credits} Credits</span>
         )}
       </div>
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
-            {/* N1: zwei Modi, Standard ist die Szene. */}
-            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-              <div>
-                <p className="text-[13px]">Nur Hintergrund</p>
-                <p className="text-[12px] text-muted-foreground">Person bleibt, nur der Raum wird getauscht</p>
-              </div>
-              <Switch
-                aria-label="Nur Hintergrund"
-                checked={background}
-                onCheckedChange={(on) => setState((current) => ({
-                  ...current,
-                  mode: on ? "mode_background" : "mode_scene",
-                  // N7: im Hintergrundmodus steht Firered fest, es ändert nur die angewiesene Fläche.
-                  ...(on ? { model: "firered-image-edit" } : {}),
-                }))}
-              />
-            </div>
-
             {/* N1: zwei Modi, Standard ist die Szene. */}
             <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
               <div>
@@ -949,22 +948,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={background ? blockAll(scenes) : availability.disabled.scene} />
 
             {!background && (<>
-              <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                <div>
-                  <p className="text-[13px]">Ich im Bild</p>
-                  {!hasHimSet && <p className="text-[12px] text-muted-foreground">braucht Referenzen von dir</p>}
-                </div>
-                <Switch
-                  aria-label="Ich im Bild"
-                  checked={Boolean(state.himVisible) && hasHimSet}
-                  disabled={!hasHimSet}
-                  onCheckedChange={(checked) => {
-                    if (!hasHimSet) return toast("Referenzen von dir nötig.");
-                    setState((current) => ({ ...current, himVisible: checked }));
-                  }}
-                />
-              </div>
-              {state.himVisible && hasHimSet && (
+              {/* Block 1: Kopfmodus statt Schalter. */}
+              <GatedChips
+                label="Du"
+                value={state.hisHeadMode}
+                onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
+                options={HIS_HEAD_MODES}
+                disabled={!hasHimSet ? blockAll(HIS_HEAD_MODES) : availability.disabled.hisHead}
+                hint={!hasHimSet ? "Braucht Referenzen von dir." : undefined}
+              />
+              {state.hisHeadMode !== "as_in_template" && hasHimSet && (
                 <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
               )}
             </>)}
@@ -999,16 +992,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </label>
             )}
 
-            {/* Q1/Q6: Schamhaar als Zielwert, unabhängig von der Referenz. */}
-            {!background && (
-              <GatedChips
-                label="Schamhaar"
-                value={state.pubicHair}
-                onChange={(pubicHair) => setState((current) => ({ ...current, pubicHair }))}
-                options={PUBIC_HAIR}
-              />
-            )}
-
             <GatedChips label="Perspektive" value={state.cameraId} onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))} options={CAMERAS} disabled={background ? blockAll(CAMERAS) : availability.disabled.camera} />
             <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={background ? blockAll(ENVIRONMENTS) : availability.disabled.env} />
             <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
@@ -1028,7 +1011,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={[["", "Bitte wählen"], ...VENICE_EDIT_MODEL_OPTIONS]} />
-              <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTIONS} />
+              <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
             {background && (
               <p className="text-[12px] text-muted-foreground">
@@ -1083,7 +1066,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </p>
             )}
             <p className="text-[13px] text-muted-foreground">
-              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.balance}` : balance?.reason ? ` · ${balance.reason}` : ""}
+              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.credits}` : balance?.reason ? ` · ${balance.reason}` : ""}
             </p>
 
             {warnings.length > 0 && (
@@ -1098,7 +1081,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 {error.status ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
                 {error.creditsRefunded === false && <p className="mt-1 text-[13px]">Hinweis: Dieser Lauf wurde trotz Fehler berechnet.</p>}
                 {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kürzen</Button>}
-                {error.retryable && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>}
+                {retryable(error) && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>}
               </div>
             )}
 
@@ -1141,6 +1124,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
         <AssetPickDialog
           title={picking === "her" ? "Referenz Sie" : picking === "him" ? "Referenz Du" : "Aus Bibliothek"}
           only={picking === "her" || picking === "him" ? ["upload", "result"] : undefined}
+          kind={picking === "env" ? "environment" : picking === "toy" ? "toy" : undefined}
           onClose={() => setPicking(null)}
           onPick={takeAsset}
         />

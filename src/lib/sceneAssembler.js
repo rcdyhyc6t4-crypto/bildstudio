@@ -130,6 +130,28 @@ export const resolutionFloor = (width, height) => {
   return "1K";
 };
 
+// Block 9: die Leiter für Vorlage und Hintergrund, in drei Stufen.
+const fitPrompt = (en, de, extra) => {
+  if (en.join(" ").length <= TARGET_CHARS) return;
+  // Stufe 1: Extras auf 100 Zeichen.
+  const cut = String(extra ?? "").slice(0, 100);
+  if (extra && extra.length > 100) {
+    const at = en.indexOf(extra);
+    if (at >= 0) en[at] = cut;
+    const deAt = de.indexOf(extra);
+    if (deAt >= 0) de[deAt] = cut;
+  }
+  const drop = (block) => {
+    const at = en.indexOf(block.en);
+    if (at >= 0) en.splice(at, 1);
+    const deAt = de.indexOf(block.de);
+    if (deAt >= 0) de.splice(deAt, 1);
+  };
+  // Stufe 2 und 3: Detailblöcke fallen weg.
+  if (en.join(" ").length > TARGET_CHARS) drop(BLOCKS.amateurDetails);
+  if (en.join(" ").length > TARGET_CHARS) drop(BLOCKS.negativeDetails);
+};
+
 // N10/N11: im Hintergrundmodus steht nur das Nötigste im Prompt.
 export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1500 } = {}) {
   const hard = hardLimit(charLimit);
@@ -151,6 +173,7 @@ export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1
     BLOCKS.negativeCore.de,
   ].filter(Boolean);
 
+  fitPrompt(en, de, String(extras ?? "").trim());
   const promptEn = en.join(" ");
   const chars = promptEn.length;
   const over = chars > hard ? { label: "Hintergrund-Prompt", chars } : null;
@@ -216,7 +239,8 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, headMode = "as_
     identityBlock.de,
     hasMan ? BLOCKS.maleIdentity.de : "",
     hasMan ? BLOCKS.penisCompact.de : "",
-    pubic ? sentence(pubic.de) : "",
+    hasMan ? sentence(BLOCKS.shavedPenis.de) : "",
+    sentence(BLOCKS.shaved.de),
     head ? head.de : "",
     head ? "Der Ausschnitt darf weiter sein als in Bild 1." : "",
     head ? HEAD_PHRASE.de : "",
@@ -226,6 +250,7 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, headMode = "as_
     "kein Wasserzeichen, keine Bedienelemente, keine schwarzen Balken, keine dritte Person",
   ].filter(Boolean);
 
+  fitPrompt(en, de, extra);
   const promptEn = en.join(" ");
   const chars = promptEn.length;
   const over = chars > hard ? { label: "Vorlagen-Prompt", chars } : null;

@@ -89,7 +89,9 @@ export const VENICE_EDIT_MODEL_OPTIONS = Object.entries(VENICE_EDIT_MODELS);
 
 export const RATIOS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2"];
 export const RATIO_LABELS = { "1:1": "1:1 Quadrat", "4:3": "4:3 Quer", "3:4": "3:4 Hoch", "16:9": "16:9 Breitbild", "9:16": "9:16 Handy" };
-export const RESOLUTIONS = { "1.5K": "Normal", "2K": "Hoch (2K)" };
+export const GENERATION_RESOLUTIONS = { "1.5K": "Normal", "2K": "Hoch (2K)" };
+// Block 3: die Stufen der Szenen- und Vorlagenmodelle.
+export const RESOLUTION_TIERS = [["1K", "1K"], ["2K", "2K"], ["4K", "4K"]];
 export const MAX_SOURCES = 6;
 
 export const nearestRatio = (w, h) => {
@@ -98,7 +100,7 @@ export const nearestRatio = (w, h) => {
   return [...RATIOS].sort((a, b) => distance(a) - distance(b))[0];
 };
 
-export const estimateCost = ({ provider, model, resolution, sources, count }) => {
+export const estimateCostSimple = ({ provider, model, resolution, sources, count }) => {
   if (provider === "venice") {
     const price = VENICE_MODELS[model]?.price;
     return price == null ? null : price * count;

@@ -22,7 +22,7 @@ export async function getEditModelInfo(model) {
 }
 
 // Price per image in the chosen resolution plus the surcharge for every extra input image.
-export async function estimateCost(model, imageCount, resolution = "1K") {
+export async function estimateEditCost(model, imageCount, resolution = "1K") {
   const { models } = await veniceModels("inpaint");
   const pricing = (models ?? []).find((entry) => entry.id === model)?.model_spec?.pricing;
   const base = pricing?.resolutions?.[resolution]?.usd ?? pricing?.inpaint?.usd;

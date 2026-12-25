@@ -4,11 +4,11 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
-import { MAX_SOURCES, RATIOS, RESOLUTIONS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
+import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
-  editWithVenice, estimateCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
+  editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
 import {
   analyzeImage, anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, recreateCheck, templateInfo, writePrompt,
@@ -29,7 +29,7 @@ const GenerateInput = z.object({
   note: z.string().max(4000),
   tool: z.string().max(30),
   aspect: z.enum(["auto", ...RATIOS]),
-  resolution: z.enum(Object.keys(RESOLUTIONS)),
+  resolution: z.enum(Object.keys(GENERATION_RESOLUTIONS)),
   provider: z.enum(["openrouter", "venice"]),
   model: z.string().max(60),
   editModel: z.string().max(60),
@@ -45,10 +45,14 @@ export const getStatus = createServerFn({ method: "GET" })
     // The cost line is a nice-to-have: a failed sum must not hide the missing-key notice.
     const totals = await context.getBase44().entities.StudioImage
       .aggregate({ query: { created_date: { $gte: since } }, sum: ["cost"] }).catch(() => null);
+    // Block 8: die Läufe zählen mit, sonst fehlt die Hälfte der Kosten.
+    const runs = await context.getBase44().entities.Run
+      .aggregate({ query: { created_date: { $gte: since } }, sum: ["credits_estimate"] }).catch(() => null);
+    const runCredits = runs ? (runs.rows?.[0]?.sum_credits_estimate ?? 0) : 0;
     return {
       hasKey: Boolean(apiKey()),
       hasVeniceKey: Boolean(veniceKey()),
-      monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) : null,
+      monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) + runCredits / 100 : null,
     };
   });
 
@@ -205,14 +209,13 @@ const SelectionInput = {
   outfit: z.string().max(20).default("nude"),
   outfitColor: z.string().max(20).default("black"),
   sourceClothed: z.boolean().default(false),
-  himVisible: z.boolean().default(false),
+  hisHeadMode: z.enum(["as_in_template", "anonymous", "visible"]).default("as_in_template"),
   himAssetId: z.string().max(64).nullish(),
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
   compact: z.boolean().default(false),
   sourceIsResult: z.boolean().default(false),
   faceProtect: z.boolean().default(true),
   faceMask: z.boolean().default(false),
-  pubicHair: z.string().max(20).default("shaved"),
 };
 
 // Priority for dropping: identity stays longest, pose drops first.
@@ -274,13 +277,12 @@ export const prepareScene = createServerFn({ method: "POST" })
       toyAssetId: data.toyAssetId,
       poseAssetId: data.poseAssetId,
       identityFeatures: data.features,
-      pubicHair: data.pubicHair,
       lowerRef: tags.has("lower") || tags.has("detail") || tags.has("full"),
       detailRef: tags.has("detail"),
       charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = Math.max(1, kept.length);
-    const cost = await estimateCost(data.model, used, resolution);
+    const cost = await estimateEditCost(data.model, used, resolution);
     // R84: mit weniger als vier Bildern wird das Umfeldbild zum Basisbild.
     const envAsBase = Boolean(data.envAssetId) && info.maxInputImages < 4;
     const slotWarnings = [
@@ -364,7 +366,7 @@ export const runScene = createServerFn({ method: "POST" })
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
     });
-    const cost = await estimateCost(data.model, images.length, data.resolution);
+    const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, dropped_roles: dropped, credits_estimate: creditsOf(cost) };
   });
 
@@ -446,7 +448,7 @@ export const prepareBackground = createServerFn({ method: "POST" })
 
     const light = LIGHTS.find((entry) => entry.id === data.lightId) ?? null;
     const built = buildBackgroundPrompt({ light, extras: data.extras, charLimit: info.promptCharacterLimit ?? 1500 });
-    const cost = await estimateCost(data.model, 2, resolution);
+    const cost = await estimateEditCost(data.model, 2, resolution);
     return {
       ...built,
       resolution,
@@ -480,7 +482,7 @@ export const runBackground = createServerFn({ method: "POST" })
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
     });
-    const cost = await estimateCost(data.model, images.length, data.resolution);
+    const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };
   });
 
@@ -536,7 +538,6 @@ const RecreateInput = {
   himAssetId: z.string().max(64).nullish(),
   envAssetId: z.string().max(64),
   toyAssetId: z.string().max(64).nullish(),
-  pubicHair: z.string().max(20).default("shaved"),
   // X1: Kopfhaltung, nur in der Vorlagen-Nachstellung.
   headMode: z.string().max(20).default("as_in_template"),
   extras: z.string().max(4000).default(""),
@@ -574,12 +575,12 @@ export const prepareRecreate = createServerFn({ method: "POST" })
 
     const toyPos = data.toyAssetId ? (seen.man ? 5 : 4) : 0;
     const built = buildRecreatePrompt({
-      hasMan: seen.man, toyPos, pubicHair: data.pubicHair, extras: data.extras,
+      hasMan: seen.man, toyPos, extras: data.extras,
       headMode: data.headMode, templateHasHead: seen.head,
       charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = seen.man ? 4 : 3;
-    const cost = await estimateCost(data.model, used + (toyPos ? 1 : 0), data.resolution);
+    const cost = await estimateEditCost(data.model, used + (toyPos ? 1 : 0), data.resolution);
     return {
       ...built,
       has_man: seen.man,
@@ -618,7 +619,7 @@ export const runRecreate = createServerFn({ method: "POST" })
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
     });
-    const cost = await estimateCost(data.model, images.length, data.resolution);
+    const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };
   });
 
@@ -649,5 +650,8 @@ export const getBalance = createServerFn({ method: "GET" })
     const { body, error } = await veniceGet("/billing/balance");
     if (error) return { available: false, reason: error };
     const balance = Number(body?.balance ?? body?.credits ?? body?.usd ?? NaN);
-    return Number.isFinite(balance) ? { available: true, balance } : { available: false, reason: "Guthaben nicht lesbar." };
+    // Block 7: Credits sind die Anzeigeeinheit, 100 Credits sind ein Dollar.
+    return Number.isFinite(balance)
+      ? { available: true, usd: balance, credits: Math.round(balance * 100) }
+      : { available: false, reason: "Guthaben nicht lesbar." };
   });
