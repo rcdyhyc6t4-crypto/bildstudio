@@ -1,4 +1,4 @@
-const KEY = "bildstudio:scene";
+const KEY = "bildstudio:scene2";
 
 // Basisbild and model are deliberately not remembered.
 export const loadSceneState = () => {

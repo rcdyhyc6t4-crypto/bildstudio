@@ -4,12 +4,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import ActDetails from "@/components/scene/ActDetails";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
 import ExtrasPanel from "@/components/scene/ExtrasPanel";
-import GatedChips from "@/components/scene/GatedChips";
 import IdentityFeatures from "@/components/scene/IdentityFeatures";
-import OutfitChips from "@/components/scene/OutfitChips";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
@@ -22,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, IDENTITY_MARKER, LIGHTS, SOURCES, TOYS, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -44,10 +43,11 @@ function ScenePage() {
 }
 
 const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "hisPose", "himPose", "feet", "squirt"];
+// Bei 0 anfangen: nichts ist voreingestellt, nur die Referenzbilder kommen mit.
 const DEFAULTS = {
-  sceneId: "", source: "third", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
-  penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "", hisPose: "", himPose: "", feet: "none", compact: false,
+  sceneId: "", source: "", cameraId: "", envId: "", lightId: "", toyId: "", holderId: "",
+  penState: "", toyState: "", amount: "", squirt: "off", resolution: "1K", extras: "",
+  outfit: "", outfitColor: "black", sourceClothed: false, hisHeadMode: "", hisPose: "", himPose: "", feet: "", compact: false,
   faceProtect: true, mode: "mode_scene",
 };
 
@@ -57,10 +57,6 @@ const MODE_TITLES = {
   mode_background: "Hintergrund ändern",
   mode_recreate: "Vorlage nachstellen",
 };
-
-// N2: im Hintergrundmodus sind diese Panels gesperrt.
-const BLOCKED = "im Hintergrundmodus nicht anwendbar";
-const blockAll = (list = []) => Object.fromEntries(list.map((entry) => [entry.id, BLOCKED]));
 
 // N6/N15: freistellen, dann alles außer der Person als Maskenfläche.
 async function cutOutMask(asset) {
@@ -257,11 +253,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
     anchorHerRefs(herRefs);
   }, [herRefs, defaultSet?.id]);
 
-  useEffect(() => {
-    if (scene || !scenes.length) return;
-    setState((current) => ({ ...current, sceneId: scenes[0].id }));
-  }, [scenes, scene]);
-
   const availability = useMemo(
     () => computeAvailability({ ...state, hasHimSet, refCount: herRefs.length, scene, scenes }),
     [state, hasHimSet, herRefs.length, scene, scenes],
@@ -315,14 +306,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const next = { ...current, source };
       if (scene && !availability.hidden.source[source]) return next;
       const fallback = scenes.find((entry) => !computeAvailability({ ...current, source, scene: entry, scenes, hasHimSet }).hidden.scene[entry.id]);
-      return fallback ? { ...next, sceneId: fallback.id, envId: fallback.default_env ?? current.envId } : next;
+      return fallback ? { ...next, sceneId: fallback.id } : next;
     });
   };
 
+  // Der Akt ist die erste Wahl: Umfeld und Haltungen bleiben leer, bis sie gewählt sind.
   const pickScene = (id) => {
     const next = scenes.find((entry) => entry.id === id);
     const suggestion = computeAvailability({ ...state, hasHimSet, scene: next, scenes }).suggestedResolution;
-    setState((current) => ({ ...current, sceneId: id, envId: next?.default_env ?? current.envId, resolution: suggestion }));
+    setState((current) => ({ ...current, sceneId: id, resolution: suggestion }));
   };
 
   const roll = () => {
@@ -510,6 +502,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const build = async (compactOverride = state.compact) => {
     if (background) return buildBackground();
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
+    if (missing.length) return toast.error(`Es fehlt noch: ${missing.join(", ")}.`);
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     setBusy(true);
     setError(null);
@@ -547,6 +540,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (background) return sendBackground();
     if (lock.current) return;
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
+    if (missing.length) return toast.error(`Es fehlt noch: ${missing.join(", ")}.`);
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
@@ -927,6 +921,27 @@ export function SceneStudio({ mode = "mode_scene" }) {
     baseUsable: baseInfo?.usable !== false, baseFrontal: baseInfo?.frontal !== false, refs: herRefs,
   });
 
+  // Ohne Spielzeug keine Unterauswahl: "Kein Spielzeug" ist der Ausstieg.
+  const toyOptions = [{ id: "", label: "Kein Spielzeug" }, ...TOYS];
+  const toyForcedHere = Boolean(scene?.toy_forced_id || scene?.toy_forced);
+  const toyHidden = { ...availability.hidden.toy, ...(toyForcedHere ? { "": "Diese Szene braucht das Spielzeug." } : {}) };
+
+  // Bei 0 anfangen: gesendet wird erst, wenn die Entscheidungen stehen.
+  const missing = background
+    ? [...(base[0] ? [] : ["Basisbild"]), ...(envAsset[0] ? [] : ["Umfeldbild"])]
+    : [
+      ...(base[0] ? [] : ["Basisbild"]),
+      ...(scene ? [] : ["Szene"]),
+      ...(!scene || state.source ? [] : ["Quelle"]),
+      ...(!scene || state.cameraId ? [] : ["Ausschnitt"]),
+      ...(!scene || state.envId || envAsset[0] ? [] : ["Umfeld"]),
+      ...(!scene || state.lightId ? [] : ["Licht"]),
+      ...(!scene || state.outfit ? [] : ["Aussehen"]),
+      ...(!scene || !availability.show.pen || state.penState ? [] : ["Einführung"]),
+      ...(!scene || !availability.show.toy || !state.toyId || state.toyState ? [] : ["Einführung Spielzeug"]),
+      ...(!scene || !availability.show.amount || state.amount ? [] : ["Menge"]),
+    ];
+
   // R86: die Bildliste steht vor dem Senden als Chips.
   const slotChips = background ? [
     { label: "Basisbild", ok: Boolean(base[0]), reason: "Pflicht" },
@@ -1072,6 +1087,23 @@ export function SceneStudio({ mode = "mode_scene" }) {
               )}
             </>)}
 
+            {/* Block 4: erst der Akt, dann alles, was daran hängt. */}
+            {!background && (
+              <ScenePicker
+                scenes={scenes}
+                value={state.sceneId}
+                onChange={pickScene}
+                hidden={availability.hidden.scene}
+                source={state.source}
+              />
+            )}
+
+            {!background && !scene && (
+              <p className="text-[13px] text-muted-foreground">
+                Bitte zuerst eine Szene wählen. Danach erscheinen Quelle, Ausschnitt, Haltungen und der Rest.
+              </p>
+            )}
+
             {/* Block 1 bis 5: Quelle, Ausschnitt, du im Bild, Haltung, Füße. */}
             {!background && (
               <SceneSelection
@@ -1085,87 +1117,25 @@ export function SceneStudio({ mode = "mode_scene" }) {
               />
             )}
 
-            {!background && (
-              <ScenePicker
-                scenes={scenes}
-                value={state.sceneId}
-                onChange={pickScene}
-                hidden={availability.hidden.scene}
-                source={state.source}
-              />
-            )}
-
             {!background && hasHimSet && Boolean(himRef) && (
               <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
             )}
 
-            {availability.show.pen && (
-              <GatedChips
-                label="Einführung"
-                value={state.penState}
-                onChange={(penState) => setState((current) => ({ ...current, penState }))}
-                options={PEN_STATES}
-                hidden={background ? blockAll(PEN_STATES) : availability.hidden.pen}
-                hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
-              />
-            )}
-
-            <OutfitChips
-              value={state.outfit}
-              onChange={(outfit) => setState((current) => ({ ...current, outfit }))}
-              color={state.outfitColor}
-              onColor={(outfitColor) => setState((current) => ({ ...current, outfitColor }))}
-              hidden={background ? blockAll(OUTFITS) : availability.hidden.outfit}
-              showColor={availability.show.clothingColor && !background}
+            {/* Aussehen, Spielzeug, Einführung, Menge, Umfeld und Licht. */}
+            <ActDetails
+              state={state}
+              onChange={(key, value) => setState((current) => ({ ...current, [key]: value }))}
+              availability={availability}
+              background={background}
+              scene={scene}
+              toyOptions={toyOptions}
+              toyHidden={toyHidden}
+              envAsset={envAsset}
+              onEnvAsset={setEnvAsset}
+              toyAsset={toyAsset}
+              onToyAsset={setToyAsset}
+              onPick={setPicking}
             />
-            {!background && state.outfit !== "keep" && (
-              <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={state.sourceClothed}
-                  onChange={(event) => setState((current) => ({ ...current, sourceClothed: event.target.checked }))}
-                />
-                Quellbild zeigt Kleidung
-              </label>
-            )}
-
-            {availability.show.amount && (
-              <GatedChips
-                label="Menge"
-                value={state.amount}
-                onChange={(amount) => setState((current) => ({ ...current, amount }))}
-                options={AMOUNTS}
-                hidden={background ? blockAll(AMOUNTS) : availability.hidden.amount}
-              />
-            )}
-
-            {/* Block 8: Squirting ist zuschaltbar, nur mit sichtbarer Vulva. */}
-            {!background && availability.show.squirt && (
-              <GatedChips
-                label="Squirting"
-                value={state.squirt}
-                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
-                options={SQUIRT_MODES}
-                hidden={availability.hidden.squirt}
-              />
-            )}
-
-            {availability.show.toy && (
-              <>
-                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} hidden={background ? blockAll(TOYS) : availability.hidden.toy} />
-                {availability.show.toyState && (
-                  <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} hidden={background ? blockAll(TOY_STATES) : availability.hidden.toyState} />
-                )}
-                {!background && <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
-                {availability.show.holder && (
-                  <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} hidden={background ? blockAll(HOLDERS) : availability.hidden.holder} />
-                )}
-              </>
-            )}
-
-            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} hidden={background ? blockAll(ENVIRONMENTS) : availability.hidden.env} />
-            <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
-            <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} hidden={availability.hidden.light} />
 
             {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
 
@@ -1247,10 +1217,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !base[0] || (!background && !scene) || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
+            {missing.length > 0 && (
+              <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(", ")}.</p>
+            )}
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || missing.length > 0 || promptEn.length > hardChars || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : !base[0] ? "Basisbild fehlt" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
-            </Button>          </div>
+              {busy ? "Läuft …" : missing.length ? "Bitte auswählen" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
+            </Button>
+          </div>
         </section>
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">

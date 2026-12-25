@@ -424,7 +424,8 @@ export function computeAvailability(input) {
       headMode: Boolean(scene),
       pose: poses.length > 1,
       himPose: himOptions.length > 0,
-      feet: feetAllowed,
+      // Ohne Szene gibt es keine Füße zu wählen.
+      feet: feetAllowed && Boolean(scene),
       squirt: !hidden.squirt.on,
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
@@ -440,15 +441,11 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
   let current = { ...selection };
   const changes = [];
 
-  // Block 4: erst die Haltungen auf diese Szene ziehen, dann die Szene prüfen.
-  // Sonst verdrängt eine Haltung aus der alten Szene die neu gewählte.
+  // Block 4: eine Haltung aus einer anderen Szene fällt weg, statt ersetzt zu werden.
   const poseIds = posesOf(scene);
-  if (poseIds.length && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
+  if (current.hisPose && !poseIds.includes(current.hisPose)) current.hisPose = "";
   const himIds = himPosesOf(scene);
-  const himFixed = sceneHimPose(scene);
-  if (!himIds.length) current.himPose = "";
-  else if (himFixed) current.himPose = himFixed;
-  else if (current.himPose && !himIds.includes(current.himPose)) current.himPose = "";
+  if (current.himPose && (!himIds.length || !himIds.includes(current.himPose))) current.himPose = "";
 
   const sceneReason = scene ? computeAvailability({ ...current, scene, scenes, hasHimSet }).hidden.scene[scene.id] : null;
   if (scene && sceneReason) {
@@ -496,22 +493,11 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
     if (!changed) break;
   }
 
-  // Fields that only exist for some scenes fall back to their default when they come back.
+  // Nur ungültige Werte fallen weg: was leer ist, bleibt leer, bis es gewählt wird.
   const finalRules = computeAvailability({ ...current, scene, scenes, hasHimSet });
-  // Block 5: die Kamera wird immer auf einen gültigen Wert gezogen.
-  if (!current.cameraId || finalRules.hidden.camera[current.cameraId]) {
-    current.cameraId = cameraPool(scene, current.source).find((id) => !finalRules.hidden.camera[id]) ?? "";
-  }
-  if (!current.outfit) current.outfit = "nude";
-  if (!current.hisHeadMode && finalRules.show.headMode) current.hisHeadMode = scene?.with_man ? "anonymous" : "off";
-  // Block 5: was der Ausschnitt nicht zeigt, fällt still auf "nicht im Bild" zurück.
-  if (!current.feet || finalRules.hidden.feet[current.feet]) current.feet = "none";
-  if (!current.amount && finalRules.show.amount) current.amount = "low";
-  if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
-  if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
-  if (!current.holderId && scene?.toy_allowed) {
-    current.holderId = HOLDERS.find((entry) => !finalRules.hidden.holder[entry.id])?.id ?? "";
-  }
+  if (current.feet && finalRules.hidden.feet[current.feet]) current.feet = "";
+  if (current.hisPose && finalRules.hidden.pose[current.hisPose]) current.hisPose = "";
+  if (current.himPose && finalRules.hidden.himPose[current.himPose]) current.himPose = "";
 
   const seen = new Set();
   const unique = changes.filter((change) => {
