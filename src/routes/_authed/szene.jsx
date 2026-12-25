@@ -873,6 +873,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (result) setRefsChanged(true);
   };
 
+  // Der Ausschnitt hängt an Quelle, Szene und Kopfmodus: was wegfällt, wird benannt.
+  const cameraEntry = CAMERAS.find((entry) => entry.id === state.cameraId) ?? null;
+  const cameraHidden = CAMERAS.filter((entry) => availability.hidden.camera[entry.id]);
+  const cameraHint = [
+    cameraEntry ? `Gewählt: ${cameraEntry.de}.` : "Bitte eine Perspektive wählen.",
+    cameraHidden.length
+      ? `Fällt weg: ${cameraHidden.map((entry) => entry.label).join(", ")}. Quelle, Szene oder Kopfmodus lassen sie nicht zu.`
+      : "",
+  ].filter(Boolean).join(" ");
+
   // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der Referenzen.
   const plan = referencePlan({
     scene, mode: state.mode, himIdentified: hasHimSet && state.hisHeadMode === "visible",
@@ -1036,7 +1046,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))}
                 options={CAMERAS}
                 hidden={availability.hidden.camera}
-                hint="Die Quelle bestimmt, welche Kameras bleiben."
+                hint={cameraHint}
               />
               {availability.show.headMode && (
                 <>

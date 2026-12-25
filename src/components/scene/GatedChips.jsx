@@ -9,9 +9,12 @@ export default function GatedChips({ label, value, onChange, options, hidden, di
 
   if (visible.length === 1) {
     return (
-      <p className="text-[13px] text-muted-foreground">
-        {label}: <span className="text-foreground">{visible[0].label}</span>
-      </p>
+      <div>
+        <p className="text-[13px] text-muted-foreground">
+          {label}: <span className="text-foreground">{visible[0].label}</span>
+        </p>
+        {hint && <p className="mt-1 text-[12px] text-muted-foreground">{hint}</p>}
+      </div>
     );
   }
 
