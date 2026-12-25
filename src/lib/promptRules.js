@@ -25,6 +25,54 @@ export const takeReferences = (text) => {
 // Der feste Negativ-Teil: diese Punkte stehen in jedem Prompt.
 export const FIXED_NEGATIVE = ["no extra limbs", "no deformed hands", "no text", "no watermark", "no additional people"];
 
+// Das Äußere steht fest: es kommt aus den Referenzbildern, nie aus dem Text.
+// Jeder Teilsatz, der Haare, Brüste, Figur, Haut, Augen oder Alter ändert, fliegt raus.
+const APPEARANCE = [
+  // Haare: Farbe, Länge, Schnitt, Frisur
+  /\bhair\b[^,.;]{0,30}\b(?:colou?rs?|dyed?|tint(?:ed)?|highlights?|styles?|styled|cut|extensions?|bangs?|fringe)\b/i,
+  /\b(?:dye[sd]?|tint(?:ed)?|highlight(?:ed|s)?|curled|straightened|bleached|perms?)\b[^,.;]{0,20}\bhair(?:ed)?\b/i,
+  /\b(?:blonde?|brunette|brown|black|red|ginger|auburn|platinum|pink|blue|purple|green|white|grey|gray)\b[^,.;]{0,15}\bhair(?:ed)?\b/i,
+  /\b(?:long|short|curly|straight|wavy|sleek|layered|bob|pixie|bangs|fringe|ponytail|braids?|bun|updo|shoulder[- ]length|waist[- ]length|mid[- ]back)\b[^,.;]{0,15}\bhair(?:ed)?\b/i,
+  /\bhair(?:ed)?\b[^,.;]{0,25}\b(?:long|short|curly|straight|wavy|blonde?|brown|black|red|ginger|auburn|platinum|pink|blue|purple|green|grey|gray)\b/i,
+  /\bhair\b[^,.;]{0,25}\b(?:ponytail|braid\w*|bun|updo|tied|pinned|curled|straightened|bleached|dyed|plaits?)\b/i,
+  /\b(?:haar\w*|frisur)\b[^,.;]{0,25}\b(?:blond\w*|braun\w*|schwarz\w*|rot\w*|lang\w*|kurz\w*|lockig\w*|glatt\w*|gewellt\w*|gefärbt\w*|dunkel\w*|hell\w*)\b/i,
+  /\b(?:blond\w*|braun\w*|schwarz\w*|rot\w*|lang\w*|kurz\w*|lockig\w*|glatt\w*|gewellt\w*|gefärbt\w*)\b[^,.;]{0,20}\bhaar\w*\b/i,
+  /\bfrisur\b/i,
+  // Brüste und Figur
+  /\b(?:big|bigger|large|larger|huge|full|small|smaller|enormous|round|firm|perky|saggy|fake|natural|enhanced)\b[^,.;]{0,25}\bbreasts?\b/i,
+  /\bbreasts?\b[^,.;]{0,25}\b(?:size|implants?|enlarg\w*|augment\w*|bigger|larger|smaller|small|big|huge|perk\w*|sagg\w*|cup)\b/i,
+  /\b(?:enlarge|augment|reduce|shrink|lift)\w*\b[^,.;]{0,25}\b(?:breasts?|bust|chest)\b/i,
+  /\b(?:bust|cleavage)\b[^,.;]{0,20}\b(?:size|bigger|larger|smaller)\b/i,
+  /\b(?:brüste\w*|busen)\b[^,.;]{0,25}\b(?:groß\w*|klein\w*|größer\w*|kleiner\w*|prall\w*|implantat\w*|natürlich\w*|vergrößer\w*)\b/i,
+  /\b(?:groß\w*|klein\w*|größer\w*|kleiner\w*|prall\w*|implantat\w*|vergrößer\w*)\b[^,.;]{0,25}\b(?:brüste\w*|busen)\b/i,
+  /\b(?:slim|slimmer|skinny|thinner|curvy|curvier|toned|muscular|athletic|perfect|chubby|plump|fat|fatter)\b[^,.;]{0,15}\b(?:body|figure|waist|hips|thighs)\b/i,
+  /\b(?:body|figure|waist)\b[^,.;]{0,15}\b(?:slim|slimmer|skinny|thinner|curvy|curvier|toned|muscular|athletic|perfect|chubby|plump|fat)\b/i,
+  /\b(?:lose|loses|losing)\s+weight\b|\b(?:abnehmen|schlanker|dünner|dicker)\b/i,
+  /\b(?:woman|girl|she|her|lady)\b[^,.;]{0,25}\b(?:tall|petite|slender|skinny|chubby|plump|muscular|toned|athletic|curvy|voluptuous|busty|slim)\b/i,
+  /\b(?:tall|petite|slender|skinny|chubby|plump|muscular|toned|athletic|curvy|voluptuous|busty|slim)\b[^,.;]{0,20}\b(?:woman|girl|lady|she|her)\b/i,
+  // Haut, Augen, Alter
+  /\b(?:pale|tan|tanned|bronzed|olive|darker|lighter|fair)\b[^,.;]{0,10}\bskin\b/i,
+  /\bskin\s*(?:tone|colou?r)\b|\bhautfarbe\b|\b(?:blass|gebräunt|dunklere?|hellere?)\s+haut\b/i,
+  /\b(?:blue|green|brown|grey|gray|hazel|amber)\s+eyes\b|\beye\s*(?:colou?r|shape)\b|\baugenfarbe\b/i,
+  /\b(?:younger|older)\b[^,.;]{0,15}\b(?:look|face|appearance|woman|girl)\b/i,
+  /\b(?:look|looks|looking|appear)\w*\s+(?:younger|older)\b/i,
+  /\b\d{1,2}\s*years?\s*old\b/i,
+  /\b(?:add|new|more|extra|another|different)\b[^,.;]{0,15}\b(?:tattoos?|piercings?)\b/i,
+  // Ausdrücklich verlangte Änderung des Aussehens
+  /\b(?:change|changes|changing|alter|alters|modify|transform)\b[^,.;]{0,25}\b(?:hair|face|body|look|looks|appearance|breasts?|skin|eyes|age|tattoos?)\b/i,
+  /\b(?:make|makes|made|give|gives)\s+(?:her|him|the woman)\b[^,.;]{0,30}\b(?:look|appearance|hair|breasts?|body|face|skin|eyes)\b/i,
+  /\b(?:different|another|other|new)\s+(?:face|woman|person|body|look|appearance|hairstyle)\b/i,
+  /\b(?:not|no longer)\s+(?:the same|herself)\b/i,
+  /\b(?:aussehen|erscheinungsbild)\b[^,.;]{0,20}\b(?:ändern|verändern|anders)\b/i,
+  /\b(?:ändere|verändere)\b[^,.;]{0,20}\b(?:haare?|gesicht|körper|brüste?|aussehen)\b/i,
+];
+
+const appearanceChange = (part) => APPEARANCE.some((pattern) => pattern.test(part));
+
+// Eine Verneinung schützt das Aussehen, statt es zu ändern ("do not enlarge the breasts").
+const NEGATED = /\b(?:no|not|never|without|avoid)\b|\b(?:kein\w*|nicht|ohne)\b/i;
+
+
 // Zwei Einträge mit gleichem Kern sind derselbe Eintrag.
 const keyOf = (value) => String(value ?? "")
   .toLowerCase()
@@ -75,6 +123,7 @@ export const normalizePrompt = (text, { negative = null } = {}) => {
   const seen = new Set();
   const kept = [];
   const fromBody = [];
+  const removed = [];
   let hasIdentity = false;
   for (const sentence of sentences) {
     // Verneinungen gehören in den Negativ-Teil, nicht in den Bildtext.
@@ -84,6 +133,9 @@ export const normalizePrompt = (text, { negative = null } = {}) => {
       const trimmed = part.trim().replace(/[.;\s]+$/, "");
       if (/^(?:no|not|without|kein|keine|keinen|ohne)\b/i.test(trimmed)) {
         fromBody.push(trimmed.charAt(0).toLowerCase() + trimmed.slice(1));
+      } else if (!NEGATED.test(trimmed) && !/\b(?:same|identical|identisch|gleich)\b/i.test(trimmed) && appearanceChange(trimmed)) {
+        // Das Aussehen kommt aus dem Referenzbild: hier wird es nicht beschrieben.
+        removed.push(trimmed);
       } else {
         content.push(part);
       }
@@ -123,6 +175,7 @@ export const normalizePrompt = (text, { negative = null } = {}) => {
   // Die festen Punkte gehören dazu, doppelt steht keiner.
   const negativeList = unique([...swap(split.negative), ...swap(fromBody), ...swap(FIXED_NEGATIVE)]);
   if (fromBody.length) problems.push("Verneinungen aus dem Text wurden in den Negativ-Teil verschoben.");
+  if (removed.length) problems.push("Angaben zum Aussehen wurden entfernt: die Person bleibt wie auf dem Referenzbild.");
   if (negativeList.length) prompt = `${prompt} Negative: ${negativeList.join(", ")}.`;
   return { prompt: prompt.replace(/\s{2,}/g, " ").trim(), negative: negativeList, problems };
 };
