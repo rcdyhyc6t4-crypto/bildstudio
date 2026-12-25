@@ -804,6 +804,19 @@ export function SceneStudio({ mode = "mode_scene" }) {
     }
   };
 
+  // Die Du-Referenz bleibt verankert: jede Änderung wird im Set gespeichert
+  // und beim nächsten Öffnen wieder gesetzt.
+  const anchorHimRef = async (asset) => {
+    const assetIds = asset ? [asset.id] : [];
+    try {
+      if (himSet) await base44.entities.IdentitySet.update(himSet.id, { asset_ids: assetIds, is_default: true });
+      else if (asset) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
+      queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+    } catch {
+      toast.error("Die Du-Referenz konnte nicht gespeichert werden.");
+    }
+  };
+
   const swapRef = (row, asset) => {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
     if (!["upload", "result"].includes(asset.kind)) return toast.error("Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar.");
@@ -812,15 +825,20 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (asset.kind === "result") toast("Ergebnisbild als Referenz: Drift möglich, besser das Original nehmen.");
     if (row === "her") {
       setHerRefs((current) => (current.some((entry) => entry.id === asset.id) ? current : [...current, asset].slice(0, 3)));
-    } else setHimRef(asset);
+    } else {
+      setHimRef(asset);
+      anchorHimRef(asset);
+    }
     setRecentIds(rememberRef(asset.id));
     if (result) setRefsChanged(true);
   };
 
   const removeRef = (id) => {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
-    if (id === "him") setHimRef(null);
-    else setHerRefs((current) => current.filter((entry) => entry.id !== id));
+    if (id === "him") {
+      setHimRef(null);
+      anchorHimRef(null);
+    } else setHerRefs((current) => current.filter((entry) => entry.id !== id));
     if (result) setRefsChanged(true);
   };
 

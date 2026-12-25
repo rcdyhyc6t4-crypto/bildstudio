@@ -123,6 +123,7 @@ export default function ReferenceRows({ her = [], him, recent = [], onPick, onRe
               </button>
             )}
           </div>
+          <p className="text-[12px] text-muted-foreground">Bleibt gespeichert, bis du sie hier änderst.</p>
         </div>
       )}
 
