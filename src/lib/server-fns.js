@@ -218,6 +218,8 @@ const SelectionInput = {
   sourceClothed: z.boolean().default(false),
   hisHeadMode: z.enum(["as_in_template", "anonymous", "visible"]).default("as_in_template"),
   himAssetId: z.string().max(64).nullish(),
+  // Eigenes Nahbild deines Gesichts, zusätzlich zur Ganzkörper-Referenz.
+  himFaceAssetId: z.string().max(64).nullish(),
   features: z.array(z.object({ label: z.string().max(80), visible: z.boolean() })).max(24).default([]),
   compact: z.boolean().default(false),
   sourceIsResult: z.boolean().default(false),
@@ -233,6 +235,7 @@ const sceneSlots = (ids) => [
   ...(ids.identityAssetIds ?? []).filter(Boolean).map((id, index) => [`identity${index + 1}`, id]),
   // R63: soll dein Gesicht erkennbar sein, reist deine Referenz als eigenes Bild mit.
   ["identityHim", ids.hisHeadMode === "visible" ? ids.himAssetId : null],
+  ["identityHimFace", ids.hisHeadMode === "visible" ? ids.himFaceAssetId : null],
   ["env", ids.envAssetId],
   ["toy", ids.toyAssetId],
   ["pose", ids.poseAssetId],
@@ -271,7 +274,7 @@ export const prepareScene = createServerFn({ method: "POST" })
     );
     const tags = new Set(identityAssets.filter(Boolean).flatMap((asset) => asset.coverage ?? []));
     const availability = computeAvailability({
-      ...data, hasHimSet: Boolean(data.himAssetId), refCount: data.identityAssetIds.length, scene, scenes,
+      ...data, hasHimSet: Boolean(data.himAssetId || data.himFaceAssetId), refCount: data.identityAssetIds.length, scene, scenes,
     });
     const info = await readEditModelInfo(data.model);
     // R68: mit Gesichtsschutz reist die Maske als zweites Bild mit, alle Positionen verschieben sich.
@@ -373,9 +376,9 @@ export const runScene = createServerFn({ method: "POST" })
     }
     const order = [
       "base",
-      ...Object.keys(urls).filter((role) => role.startsWith("identity") && role !== "identityHim").sort(),
-      // Seine Referenz steht vor Umfeld, Spielzeug und Pose: die fallen zuerst.
-      "identityHim", "env", "toy", "pose",
+      ...Object.keys(urls).filter((role) => role.startsWith("identity") && !["identityHim", "identityHimFace"].includes(role)).sort(),
+      // Seine Referenzen stehen vor Umfeld, Spielzeug und Pose: die fallen zuerst.
+      "identityHim", "identityHimFace", "env", "toy", "pose",
     ];
     const ordered = order.filter((role) => urls[role]).map((role) => [role, urls[role]]);
     // R68: die Maske steht direkt hinter dem Basisbild und wird nie verdrängt.

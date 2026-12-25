@@ -135,8 +135,9 @@ export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
   const { outfit = "nude", hasHimSet: hasHimFlag = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
   const { refCount = 0, faceProtect = true, source = "third", squirt = "off" } = input;
-  // Die Du-Referenz kommt als Flag oder als Bild-id: beides zählt.
-  const hasHimSet = Boolean(hasHimFlag || input.himAssetId);
+  // Die Du-Referenz kommt als Flag oder als Bild-id: beides zählt,
+  // ein eigenes Gesichtsbild genauso.
+  const hasHimSet = Boolean(hasHimFlag || input.himAssetId || input.himFaceAssetId);
 
   const hidden = {
     source: {}, camera: {}, headMode: {}, scene: {}, pen: {}, outfit: {}, amount: {}, toy: {},
@@ -477,7 +478,7 @@ export function scanPrompt(text) {
 export function validateSceneRequest({ scene, scenes = [], selection, prompt = "", requireRefs = true }) {
   if (!scene) return ["Szene nicht gefunden."];
   // Der Server bekommt die Du-Referenz als Bild-id, nicht als Flag.
-  const hasHimSet = Boolean(selection.himAssetId);
+  const hasHimSet = Boolean(selection.himAssetId || selection.himFaceAssetId);
   const availability = computeAvailability({ ...selection, hasHimSet, scene, scenes });
   const hidden = availability.hidden;
   const problems = [];

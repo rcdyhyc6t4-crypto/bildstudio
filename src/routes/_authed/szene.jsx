@@ -127,6 +127,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [poseAsset, setPoseAsset] = useState([]);
   const [herRefs, setHerRefs] = useState([]);
   const [himRef, setHimRef] = useState(null);
+  // Optionales Nahbild deines Gesichts, zusätzlich zur Ganzkörper-Referenz.
+  const [himFaceRef, setHimFaceRef] = useState(null);
   const [fails, setFails] = useState({});
   const [bgFails, setBgFails] = useState(0);
   const [baseInfo, setBaseInfo] = useState(null);
@@ -165,7 +167,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const herSets = (identityData?.items ?? []).filter((set) => (set.kind ?? "her") !== "him");
   const defaultSet = herSets.find((set) => set.is_default) ?? herSets[0] ?? null;
   const himSet = (identityData?.items ?? []).find((set) => set.kind === "him") ?? null;
-  const hasHimSet = Boolean(himRef);
+  // Ein Gesichtsbild allein genügt, um dich erkennbar zu machen.
+  const hasHimSet = Boolean(himRef || himFaceRef);
 
   const { data: presetData } = useQuery({ queryKey: ["scene-presets"], queryFn: () => base44.entities.ScenePreset.list({ sort: "-created_date", limit: 30 }) });
   const presets = presetData?.items ?? [];
@@ -232,12 +235,27 @@ export function SceneStudio({ mode = "mode_scene" }) {
   }, [defaultSet?.id, herRefs.length]);
 
   useEffect(() => {
-    const id = himSet?.asset_ids?.[0];
-    if (!id || himRef) return;
+    const ids = (himSet?.asset_ids ?? []).filter(Boolean).slice(0, 2);
+    if (!ids.length || himRef) return;
     let active = true;
-    base44.entities.ImageAsset.get(id).then((asset) => active && setHimRef(asset)).catch(() => {});
+    Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
+      .then(([first, face]) => {
+        if (!active) return;
+        if (first) setHimRef(first);
+        if (face) setHimFaceRef(face);
+      });
     return () => { active = false; };
   }, [himSet?.id, himRef]);
+
+  // Ihre Auswahl bleibt verankert: zwei Bilder sind Pflicht, sie sollen nicht neu gewählt werden.
+  const herAnchored = useRef("");
+  useEffect(() => {
+    if (!herRefs.length) return;
+    const signature = herRefs.map((asset) => asset.id).join(",");
+    if (herAnchored.current === signature) return;
+    herAnchored.current = signature;
+    anchorHerRefs(herRefs);
+  }, [herRefs, defaultSet?.id]);
 
   useEffect(() => {
     if (scene || !scenes.length) return;
@@ -284,6 +302,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     toyState: state.toyState || null, amount: state.amount || null, squirt: state.squirt || "off",
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
     hisHeadMode: hasHimSet && state.hisHeadMode ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
+    himFaceAssetId: himFaceRef?.id ?? null,
     faceProtect: state.faceProtect !== false,
   };
 
@@ -821,27 +840,26 @@ export function SceneStudio({ mode = "mode_scene" }) {
     }
   };
 
-  // Referenzen werden pro Lauf direkt am Bild gewählt; Sets sind nur Komfort.
-  const saveRefSet = async () => {
-    if (!herRefs.length) return;
-    const assetIds = herRefs.map((asset) => asset.id);
+  // Ihre Referenzen bleiben verankert: jede Änderung wandert ins Set und
+  // wird beim nächsten Öffnen wieder gesetzt.
+  async function anchorHerRefs(refs) {
+    const assetIds = refs.map((asset) => asset.id);
     try {
       if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: assetIds, is_default: true });
       else await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
-      toast.success("Auswahl als Set gespeichert.");
     } catch {
-      toast.error("Das Set konnte nicht gespeichert werden.");
+      toast.error("Die Referenzen konnten nicht verankert werden.");
     }
-  };
+  }
 
-  // Die Du-Referenz bleibt verankert: jede Änderung wird im Set gespeichert
-  // und beim nächsten Öffnen wieder gesetzt.
-  const anchorHimRef = async (asset) => {
-    const assetIds = asset ? [asset.id] : [];
+  // Die Du-Referenz bleibt verankert: Ganzkörper und Gesicht landen im Set
+  // und werden beim nächsten Öffnen wieder gesetzt.
+  const anchorHimRef = async (asset, face) => {
+    const assetIds = [asset?.id, face?.id].filter(Boolean);
     try {
       if (himSet) await base44.entities.IdentitySet.update(himSet.id, { asset_ids: assetIds, is_default: true });
-      else if (asset) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
+      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Du-Referenz konnte nicht gespeichert werden.");
@@ -856,9 +874,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (asset.kind === "result") toast("Ergebnisbild als Referenz: Drift möglich, besser das Original nehmen.");
     if (row === "her") {
       setHerRefs((current) => (current.some((entry) => entry.id === asset.id) ? current : [...current, asset].slice(0, 3)));
+    } else if (row === "himFace") {
+      setHimFaceRef(asset);
+      anchorHimRef(himRef, asset);
     } else {
       setHimRef(asset);
-      anchorHimRef(asset);
+      anchorHimRef(asset, himFaceRef);
     }
     setRecentIds(rememberRef(asset.id));
     if (result) setRefsChanged(true);
@@ -868,7 +889,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
     if (id === "him") {
       setHimRef(null);
-      anchorHimRef(null);
+      anchorHimRef(null, himFaceRef);
+    } else if (id === "himFace") {
+      setHimFaceRef(null);
+      anchorHimRef(himRef, null);
     } else setHerRefs((current) => current.filter((entry) => entry.id !== id));
     if (result) setRefsChanged(true);
   };
@@ -906,7 +930,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const takeAsset = async (record) => {
     const row = picking;
     setPicking(null);
-    if (row === "her" || row === "him") return swapRef(row, record);
+    if (row === "her" || row === "him" || row === "himFace") return swapRef(row, record);
     const source = await assetForEditor(record);
     if (row === "base") setBase([source]);
     if (row === "env") setEnvAsset([source]);
@@ -930,8 +954,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Section 10: jede Warnung genau einmal.
   const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
-    ...(scene?.with_man && !himRef
-      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar“ zuerst dort ein Bild wählen."]
+    ...(scene?.with_man && !hasHimSet
+      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar“ zuerst dort ein Bild verankern."]
       : []),
     ...(plan.warn ? [plan.warn] : []),
     ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufällig."] : []),
@@ -1007,6 +1031,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               <ReferenceRows
                 her={herRefs}
                 him={himRef}
+                himFace={himFaceRef}
                 recent={recent}
                 showHim
                 disabled={busy}
@@ -1014,7 +1039,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 onPick={(row) => setPicking(row)}
                 onRecent={(row, asset) => swapRef(row, asset)}
                 onRemove={removeRef}
-                onSaveSet={saveRefSet}
               />
               <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
 
@@ -1264,8 +1288,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
       {picking && (
         <AssetPickDialog
-          title={picking === "her" ? "Referenz Sie" : picking === "him" ? "Referenz Du" : "Aus Bibliothek"}
-          only={picking === "her" || picking === "him" ? ["upload", "result"] : undefined}
+          title={picking === "her" ? "Referenz Sie" : picking === "him" ? "Referenz Du" : picking === "himFace" ? "Referenz Du (Gesicht)" : "Aus Bibliothek"}
+          only={["her", "him", "himFace"].includes(picking) ? ["upload", "result"] : undefined}
           kind={picking === "env" ? "environment" : picking === "toy" ? "toy" : undefined}
           onClose={() => setPicking(null)}
           onPick={takeAsset}

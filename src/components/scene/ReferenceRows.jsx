@@ -30,7 +30,7 @@ function Thumb({ asset, disabled, onRemove }) {
 }
 
 // Zwei getrennte Reihen: "Sie" (bis drei Bilder) und "Du", dazu die zuletzt verwendeten.
-export default function ReferenceRows({ her = [], him, recent = [], onPick, onRecent, onUpload, onRemove, onSaveSet, disabled, showHim, minRefs = 2 }) {
+export default function ReferenceRows({ her = [], him, himFace, recent = [], onPick, onRecent, onUpload, onRemove, disabled, showHim, minRefs = 2 }) {
   const [busy, setBusy] = useState(false);
   const full = her.length >= MAX_REFS;
 
@@ -119,17 +119,30 @@ export default function ReferenceRows({ her = [], him, recent = [], onPick, onRe
                 className="inline-flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
               >
                 <Images className="h-4 w-4" />
-                Aus Bibliothek
+                Ganzkörper
+              </button>
+            )}
+            {himFace ? <Thumb asset={himFace} disabled={disabled} onRemove={() => onRemove("himFace")} /> : (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPick("himFace")}
+                className="inline-flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
+              >
+                <Images className="h-4 w-4" />
+                Gesicht
               </button>
             )}
           </div>
-          <p className="text-[12px] text-muted-foreground">Bleibt gespeichert, bis du sie hier änderst.</p>
+          <p className="text-[12px] text-muted-foreground">
+            Beide bleiben verankert, bis du sie hier änderst. Das Gesichtsbild hilft nur, wenn dein Gesicht erkennbar sein soll.
+          </p>
         </div>
       )}
 
-      <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !her.length} onClick={onSaveSet}>
-        Aktuelle Auswahl als Set speichern
-      </Button>
+      <p className="text-[12px] text-muted-foreground">
+        Die Auswahl bei Sie bleibt verankert und wird beim nächsten Öffnen wieder gesetzt.
+      </p>
     </div>
   );
 }

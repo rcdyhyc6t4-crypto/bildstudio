@@ -367,7 +367,8 @@ export function buildScenePrompt(input) {
         compact ? BLOCKS.maleIdentityCompact.de : BLOCKS.maleIdentity.de,
         { budget: compact ? BUDGETS.maleIdentityCompact : BUDGETS.maleIdentity });
       // R63: die Referenz wird beim Namen ihrer Bildposition genannt, sonst rät das Modell.
-      const himPos = position("identityHim");
+      // Ein eigenes Gesichtsbild hat Vorrang vor der Ganzkörper-Referenz.
+      const himPos = position("identityHimFace") || position("identityHim");
       if (himPos) {
         push("maleRef", `his face is identical to the face in image ${himPos}, same beard, same hair`,
           `sein Gesicht ist identisch mit dem Gesicht auf Bild ${himPos}, gleicher Bart, gleiche Haare`);
