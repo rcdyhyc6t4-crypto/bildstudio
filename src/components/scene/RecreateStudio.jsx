@@ -4,6 +4,7 @@ import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import NegativeField from "@/components/prompt/NegativeField";
 import AssetSlot from "@/components/scene/AssetSlot";
 import GatedChips from "@/components/scene/GatedChips";
 import OptionSelect from "@/components/studio/OptionSelect";

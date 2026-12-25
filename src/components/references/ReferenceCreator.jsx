@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import ReferenceUploads from "@/components/references/ReferenceUploads";
+import NegativeField from "@/components/prompt/NegativeField";
 import SignedImage from "@/components/studio/SignedImage";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export default function ReferenceCreator() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("her");
   const [instruction, setInstruction] = useState("");
+  const [negative, setNegative] = useState("");
   const [bodies, setBodies] = useState([]);
   const [faces, setFaces] = useState([]);
   const [bodyShots, setBodyShots] = useState("2");
@@ -68,7 +70,7 @@ export default function ReferenceCreator() {
           setStep(`${assets.length + 1} von ${shots.length}: ${label} ${index + 1}${attempt > 1 ? " · neuer Versuch" : ""}`);
           const response = await renderReference({
             data: {
-              model, resolution, name: name.trim(), instruction: instruction.trim(), shot, index,
+              model, resolution, name: name.trim(), instruction: instruction.trim(), negative, shot, index,
               kind, pubic,
               bodyAssetIds: bodies.map((asset) => asset.id),
               faceAssetIds: faces.map((asset) => asset.id),
@@ -141,7 +143,7 @@ export default function ReferenceCreator() {
       <ReferenceUploads bodies={bodies} faces={faces} onBodies={setBodies} onFaces={setFaces} disabled={busy} />
 
       <div>
-        <p className="mb-1.5 text-[13px] text-muted-foreground">Wie soll die Person geändert oder erstellt werden?</p>
+        <p className="mb-1.5 text-[13px] text-muted-foreground">Positiv-Prompt · wie soll die Person geändert oder erstellt werden?</p>
         <Textarea
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
@@ -155,6 +157,8 @@ export default function ReferenceCreator() {
           die gewählte Schambehaarung; fehlerhafte Bilder werden nicht als Referenz übernommen.
         </p>
       </div>
+
+      <NegativeField id="reference-negative" value={negative} onChange={setNegative} disabled={busy} />
 
       {kind === "her" && (
         <div className="md:max-w-xs">

@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import PromptBatchInput from "@/components/promptlist/PromptBatchInput";
 import PromptCard from "@/components/promptlist/PromptCard";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import NegativeField from "@/components/prompt/NegativeField";
 import AssetSlot from "@/components/scene/AssetSlot";
 import OptionSelect from "@/components/studio/OptionSelect";
 import SignedImage from "@/components/studio/SignedImage";
@@ -20,6 +21,8 @@ const CHUNK = 5;
 
 export default function PromptListStudio() {
   const [text, setText] = useState("");
+  // Negativ-Prompt für alle Prompts: wird beim Senden angehängt.
+  const [negative, setNegative] = useState("");
   const [items, setItems] = useState([]);
   const [base, setBase] = useState([]);
   const [refs, setRefs] = useState([]);
@@ -162,7 +165,7 @@ export default function PromptListStudio() {
       const references = [];
       for (const asset of refs) references.push(await sourceFor(asset));
       const response = await editImage({
-        data: { model, prompt: check.prompt, base: baseUrl, references, aspect: ready.aspect || "auto", resolution },
+        data: { model, prompt: check.prompt, negative, base: baseUrl, references, aspect: ready.aspect || "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
@@ -218,6 +221,12 @@ export default function PromptListStudio() {
             </div>
           </div>
           <PromptBatchInput value={text} onChange={setText} onCheck={check} busy={checking} count={count} />
+          <NegativeField
+            id="promptlist-negative"
+            value={negative}
+            onChange={setNegative}
+            hint="Gilt für alle Prompts und wird beim Senden angehängt."
+          />
         </section>
 
         <section className="space-y-3">

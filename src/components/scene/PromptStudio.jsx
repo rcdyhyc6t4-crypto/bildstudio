@@ -4,6 +4,7 @@ import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
+import NegativeField from "@/components/prompt/NegativeField";
 import AssetSlot from "@/components/scene/AssetSlot";
 import PromptAction from "@/components/scene/PromptAction";
 import PromptImages from "@/components/scene/PromptImages";
@@ -30,6 +31,8 @@ export default function PromptStudio() {
   const [search, setSearch] = useState("");
   const [snippet, setSnippet] = useState(null);
   const [prompt, setPrompt] = useState("");
+  // Negativ-Prompt: steht getrennt und wird beim Senden angehängt.
+  const [negative, setNegative] = useState("");
   const [personIds, setPersonIds] = useState([]);
   const [envAsset, setEnvAsset] = useState([]);
   const [toyAsset, setToyAsset] = useState([]);
@@ -226,7 +229,7 @@ export default function PromptStudio() {
       setPrompt(final);
 
       const response = await editImage({
-        data: { model, prompt: final, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: final, negative, base: base.dataUrl, references, aspect: "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
@@ -302,6 +305,7 @@ export default function PromptStudio() {
             {snippet && (
               <Textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={6} className="font-mono text-[12px]" />
             )}
+            {snippet && <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />}
 
             {snippet && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
 
