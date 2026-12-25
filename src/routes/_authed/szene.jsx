@@ -9,6 +9,7 @@ import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
 import ExtrasPanel from "@/components/scene/ExtrasPanel";
 import IdentityFeatures from "@/components/scene/IdentityFeatures";
+import IdentityNameField from "@/components/scene/IdentityNameField";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
@@ -27,9 +28,12 @@ import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resol
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
 import {
-  analyzeImageAsset, checkAnatomy, checkBackgroundMode, checkBody, checkFace, cutOutPerson, editImage, getBalance,
+  analyzeImageAsset, checkAnatomy, checkBackgroundMode, checkBody, checkFace, editImage, getBalance,
   prepareBackground, prepareScene, runBackground, runScene, writeEditPrompt,
 } from "@/lib/server-fns";
+import {
+  MODE_TITLES, countFail, cutOutMask, errorText, readBaseId, readFails, retryable, sleep, thrownError, writeBaseId,
+} from "@/lib/scenePageUtils";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
@@ -51,78 +55,7 @@ const DEFAULTS = {
   faceProtect: true, mode: "mode_scene",
 };
 
-// W3: der Modus steht als Titel und Badge im Kopfbereich.
-const MODE_TITLES = {
-  mode_scene: "Bildgenerierung",
-  mode_background: "Hintergrund ändern",
-  mode_recreate: "Vorlage nachstellen",
-};
-
-// N6/N15: freistellen, dann alles außer der Person als Maskenfläche.
-async function cutOutMask(asset) {
-  const cut = await cutOutPerson({ data: { assetId: asset.id } });
-  if (cut.error) return null;
-  const image = new Image();
-  image.src = cut.image;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.drawImage(image, 0, 0);
-  ctx.globalCompositeOperation = "destination-over";
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/png");
-}
-
-// R120: zwei Anatomie-FAILs machen die Szene dauerhaft risikoreich.
-const FAILS_KEY = "scene-fails";
-const readFails = () => {
-  try { return JSON.parse(localStorage.getItem(FAILS_KEY)) ?? {}; } catch { return {}; }
-};
-const countFail = (sceneId) => {
-  if (!sceneId) return 0;
-  const all = readFails();
-  all[sceneId] = (all[sceneId] ?? 0) + 1;
-  try { localStorage.setItem(FAILS_KEY, JSON.stringify(all)); } catch { /* Speicher gesperrt */ }
-  return all[sceneId];
-};
-
-// Das Basisbild bleibt über das Neuladen hinweg gesetzt.
-const BASE_KEY = "scene-base-id";
-const readBaseId = () => {
-  try { return localStorage.getItem(BASE_KEY) ?? ""; } catch { return ""; }
-};
-const writeBaseId = (id) => {
-  try { if (id) localStorage.setItem(BASE_KEY, id); else localStorage.removeItem(BASE_KEY); } catch { /* Speicher gesperrt */ }
-};
-
-// Ein geworfener Fehler wird benannt, sonst sucht man ihn im Dunkeln.
-const thrownError = (thrown, step) => {
-  const status = thrown?.status ?? thrown?.response?.status ?? 0;
-  const raw = thrown?.data?.error || thrown?.data?.message || thrown?.message || thrown;
-  const message = typeof raw === "string" ? raw : JSON.stringify(raw);
-  return { status, error: `${step}: ${String(message).slice(0, 300)}`, retryable: status === 0 || status >= 500 };
-};
-
-const errorText = (error) => {
-  if (error.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
-  if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
-  if (error.status === 413) return "Zu viele Referenzen. Bitte Umfeld, Spielzeug oder Pose weglassen.";
-  if (error.status === 409) return error.error;
-  if (error.status === 422) return error.error || "Das Bild wurde abgelehnt. Bitte Prompt oder Referenzen ändern.";
-  if (error.status >= 500) return "Der Bilddienst hat einen Fehler gemeldet. Bitte nochmal versuchen.";
-  return error.error;
-};
-
-// Block 6: alles, was ein zweiter Anlauf heilen kann.
-const retryable = (error) => Boolean(error?.retryable) || error?.status === 429 || (error?.status ?? 0) >= 500;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Masken, Speicher und Fehlertexte liegen in scenePageUtils.
 
 export function SceneStudio({ mode = "mode_scene" }) {
   const [state, setState] = useState(() => ({ ...DEFAULTS, ...loadSceneState(), mode }));
@@ -176,6 +109,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const himSet = himSets.find((set) => set.is_default) ?? himSets[0] ?? null;
   // Ein Gesichtsbild allein genügt, um dich erkennbar zu machen.
   const hasHimSet = Boolean(himRef || himFaceRef);
+  // Namen der gespeicherten Sets: darüber werden die Referenzen eingesetzt.
+  const herNames = herSets.map((set) => set.name).filter(Boolean);
+  const himNames = himSets.map((set) => set.name).filter(Boolean);
+  const [herName, setHerName] = useState("");
+  const [himName, setHimName] = useState("");
 
   const { data: presetData } = useQuery({ queryKey: ["scene-presets"], queryFn: () => base44.entities.ScenePreset.list({ sort: "-created_date", limit: 30 }) });
   const presets = presetData?.items ?? [];
@@ -252,6 +190,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
     });
     return () => { active = false; };
   }, [defaultSet?.id, himSet?.id]);
+
+  // Der Name des aktiven Sets steht im Feld, sobald es geladen ist.
+  useEffect(() => {
+    if (defaultSet?.name) setHerName((current) => current || defaultSet.name);
+  }, [defaultSet?.id, defaultSet?.name]);
+  useEffect(() => {
+    if (himSet?.name) setHimName((current) => current || himSet.name);
+  }, [himSet?.id, himSet?.name]);
 
   // Ihre Auswahl bleibt verankert: zwei Bilder sind Pflicht, sie sollen nicht neu gewählt werden.
   const herAnchored = useRef("");
@@ -889,6 +835,34 @@ export function SceneStudio({ mode = "mode_scene" }) {
     }
   };
 
+  // Ein Name setzt die Referenzen seines Sets ein und macht es zum Standard.
+  const applyIdentityName = async (kind, name) => {
+    const wanted = String(name ?? "").trim().toLowerCase();
+    const pool = kind === "her" ? herSets : himSets;
+    const set = pool.find((row) => String(row.name ?? "").trim().toLowerCase() === wanted);
+    if (!set) {
+      return toast.error(`Kein Referenz-Set mit dem Namen „${String(name).trim()}". Erst unter Referenzen anlegen.`);
+    }
+    const assets = (await Promise.all((set.asset_ids ?? []).filter(Boolean).map((id) => base44.entities.ImageAsset.get(id).catch(() => null))))
+      .filter(Boolean);
+    if (!assets.length) return toast.error(`Im Set „${set.name}" sind keine Bilder mehr vorhanden.`);
+    if (kind === "her") setHerRefs(assets.slice(0, 3));
+    else {
+      setHimRef(assets[0] ?? null);
+      setHimFaceRef(assets[1] ?? null);
+    }
+    try {
+      await Promise.all(pool
+        .filter((row) => row.id !== set.id && row.is_default)
+        .map((row) => base44.entities.IdentitySet.update(row.id, { is_default: false })));
+      await base44.entities.IdentitySet.update(set.id, { is_default: true });
+      queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+    } catch {
+      // Die Auswahl gilt auch ohne Verankerung.
+    }
+    toast.success(`Referenzen von ${set.name} eingesetzt.`);
+  };
+
   const swapRef = (row, asset) => {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
     if (!["upload", "result"].includes(asset.kind)) return toast.error("Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar.");
@@ -1077,6 +1051,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {/* N4/N6: im Hintergrundmodus reisen keine Referenzen mit, der Schutz deckt die Maske ab. */}
             {!background && (<>
+              <IdentityNameField
+                herName={herName}
+                himName={himName}
+                onHerName={setHerName}
+                onHimName={setHimName}
+                herOptions={herNames}
+                himOptions={himNames}
+                onApply={applyIdentityName}
+                disabled={busy}
+              />
               <ReferenceRows
                 her={herRefs}
                 him={himRef}

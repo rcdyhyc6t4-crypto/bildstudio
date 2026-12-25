@@ -75,6 +75,19 @@ function LibraryPage() {
     }
   };
 
+  // Namen vergeben: das Bild bleibt geöffnet und der neue Name steht sofort da.
+  const rename = async (asset, name) => {
+    const next = String(name ?? "").trim();
+    try {
+      await base44.entities.ImageAsset.update(asset.id, { name: next });
+      setViewing((current) => (current ? { ...current, name: next } : current));
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success("Name gespeichert.");
+    } catch {
+      toast.error("Der Name konnte nicht gespeichert werden. Bitte nochmal versuchen.");
+    }
+  };
+
   const mark = async (asset, kind) => {
     try {
       await base44.entities.ImageAsset.update(asset.id, { kind });
@@ -151,8 +164,10 @@ function LibraryPage() {
       )}
 
       <AssetViewer
+        key={viewing?.id ?? "leer"}
         asset={viewing}
         onClose={() => setViewing(null)}
+        onRename={(name) => rename(viewing, name)}
         onBase={() => open(viewing)}
         onReference={() => navigate({ to: "/bearbeiten", search: { refs: viewing.id } })}
         onEnv={() => mark(viewing, viewing.kind === "environment" ? "upload" : "environment")}

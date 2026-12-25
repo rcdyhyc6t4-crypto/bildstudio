@@ -3,12 +3,14 @@ import { House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-rea
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 const KIND_LABEL = { upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug", template: "Vorlage" };
 
 // Das Bild in voller Größe, mit denselben Aktionen wie die Karte.
-export default function AssetViewer({ asset, onClose, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
+export default function AssetViewer({ asset, onClose, onRename, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
   const [confirming, setConfirming] = useState(false);
+  const [name, setName] = useState(asset?.name ?? "");
   if (!asset) return null;
   const close = () => { setConfirming(false); onClose(); };
   const run = (action) => () => { close(); action(); };
@@ -20,6 +22,24 @@ export default function AssetViewer({ asset, onClose, onBase, onReference, onEnv
           {asset.name || KIND_LABEL[asset.kind] || "Bild"}
         </DialogTitle>
         <SignedImage image={{ file_uri: asset.file_url }} className="mx-auto max-h-[65dvh] min-h-40 w-auto max-w-full rounded-lg object-contain" />
+        {/* Jedes Bild bekommt einen Namen, auch die schon vorhandenen. */}
+        <div className="flex gap-1.5">
+          <Input
+            value={name}
+            maxLength={60}
+            placeholder="Name des Bildes, z. B. Linda · Ganzkörper"
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              onRename(name);
+            }}
+            className="h-9"
+          />
+          <Button variant="outline" size="sm" className="h-9" disabled={(asset.name ?? "") === name.trim()} onClick={() => onRename(name)}>
+            Name speichern
+          </Button>
+        </div>
         <p className="text-[13px] text-muted-foreground">
           {asset.width} × {asset.height}
           {asset.resolution ? ` · ${asset.resolution}` : ""}
