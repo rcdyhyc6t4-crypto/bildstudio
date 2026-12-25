@@ -7,9 +7,10 @@ import KeyNotice from "@/components/studio/KeyNotice";
 import OptionSelect from "@/components/studio/OptionSelect";
 import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
+import AssistantPanel from "@/components/studio/AssistantPanel";
 import {
   DEFAULT_EDIT_MODEL, estimateCostSimple, GENERATION_RESOLUTIONS, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, STYLES,
-  TOOLS, VENICE_EDIT_MODEL_OPTIONS, VENICE_MODEL_OPTIONS, withStyle,
+  TOOLS, VENICE_EDIT_MODEL_OPTIONS, VENICE_MODEL_OPTIONS, VENICE_MODELS, withStyle,
 } from "@/lib/tools";
 import { useGenerate } from "@/lib/useGenerate";
 
@@ -36,24 +37,64 @@ export default function Studio({ toolId, initialSources = [] }) {
   // Tools that start from a photo use Venice's edit models, "Bild erstellen" its generation models.
   const editMode = tool.needsImage && !tool.transparent;
 
-  // A picked background image replaces the typed description.
-  const buildText = () => {
-    if (hasBackground) {
-      const extra = text.trim() ? ` ${text.trim()}` : "";
-      return `Replace only the background with the background of the second reference image.${extra} Match light and shadows to the subject. Do not change the subject.`;
-    }
-    return tool.build(text.trim());
-  };
-
-  const start = () => {
+  // Ein Start mit überschriebenen Werten: der Assistent ändert und startet in einem Zug.
+  const startWith = (overrides = {}) => {
+    const nextText = overrides.prompt ?? text;
+    const nextAspect = overrides.aspect ?? aspect;
+    const nextResolution = overrides.resolution ?? resolution;
+    const nextProvider = overrides.provider ?? provider;
+    const nextModel = overrides.model ?? model;
+    const nextStyle = overrides.style ?? style;
+    const nextCount = Number(overrides.count ?? count);
+    const build = () => {
+      if (hasBackground) {
+        const extra = nextText.trim() ? ` ${nextText.trim()}` : "";
+        return `Replace only the background with the background of the second reference image.${extra} Match light and shadows to the subject. Do not change the subject.`;
+      }
+      return tool.build(nextText.trim());
+    };
     generate({
-      prompt: withStyle(buildText(), tool.style ? style : "none"),
-      note: text.trim() || tool.title, tool: toolId, resolution, provider, model, editModel,
-      aspect: aspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : aspect,
+      prompt: withStyle(build(), tool.style ? nextStyle : "none"),
+      note: nextText.trim() || tool.title, tool: toolId, resolution: nextResolution, provider: nextProvider, model: nextModel, editModel,
+      aspect: nextAspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : nextAspect,
       transparent: Boolean(tool.transparent),
       sources: [...sources, ...background].map(({ imageId, dataUrl }) => (imageId ? { imageId } : { dataUrl })),
-    }, Number(count));
+    }, nextCount);
     if (window.matchMedia("(max-width: 1023px)").matches) resultsRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+  const start = () => startWith();
+
+  // Was der Assistent ändert, wird gesetzt und, wenn er will, gleich gestartet.
+  const applyActions = (actions) => {
+    const overrides = {};
+    let run = false;
+    for (const action of actions) {
+      if (action.type === "prompt") {
+        setText(action.value);
+        overrides.prompt = action.value;
+      } else if (action.type === "aspect" && ratios.some(([id]) => id === action.value)) {
+        setAspect(action.value);
+        overrides.aspect = action.value;
+      } else if (action.type === "resolution" && GENERATION_RESOLUTIONS[action.value]) {
+        setResolution(action.value);
+        overrides.resolution = action.value;
+      } else if (action.type === "style" && tool.style && STYLES.some(([id]) => id === action.value)) {
+        setStyle(action.value);
+        overrides.style = action.value;
+      } else if (action.type === "provider" && PROVIDERS.some(([id]) => id === action.value)) {
+        setProvider(action.value);
+        overrides.provider = action.value;
+      } else if (action.type === "model" && VENICE_MODELS[action.value]) {
+        setModel(action.value);
+        overrides.model = action.value;
+      } else if (action.type === "count" && COUNTS.some(([id]) => id === action.value)) {
+        setCount(action.value);
+        overrides.count = action.value;
+      } else if (action.type === "generate") {
+        run = true;
+      }
+    }
+    if (run) startWith(overrides);
   };
 
   const picker = <SourcePicker label={tool.needsImage ? "Dein Bild" : "Vorlagen (freiwillig)"} max={tool.single ? 1 : MAX_SOURCES} sources={sources} onChange={setSources} />;
@@ -64,6 +105,21 @@ export default function Studio({ toolId, initialSources = [] }) {
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
             <KeyNotice provider={provider} />
+            <AssistantPanel
+              settings={{
+                tool: toolId, prompt: text, aspect, resolution, style, model, provider, count,
+                hasImage: sources.length > 0,
+                options: {
+                  aspect: ratios.map(([id]) => id),
+                  resolution: Object.keys(GENERATION_RESOLUTIONS),
+                  style: STYLES.map(([id]) => id),
+                  model: VENICE_MODEL_OPTIONS.map(([id]) => id),
+                  provider: PROVIDERS.map(([id]) => id),
+                  count: COUNTS.map(([id]) => id),
+                },
+              }}
+              onApply={applyActions}
+            />
             {tool.needsImage && picker}
             {toolId === "background" && (
               <SourcePicker
