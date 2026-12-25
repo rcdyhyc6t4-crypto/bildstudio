@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { PLACES, PRODUCTS, SIZES, viewsOf } from "@/lib/insertOptions";
+import { PLACES, PRODUCTS, SIZES, placeOf, viewsOf } from "@/lib/insertOptions";
 
 const Chip = ({ active, children, onClick }) => (
   <button
@@ -19,6 +19,8 @@ const Chip = ({ active, children, onClick }) => (
 export default function InsertQuestions({ value, onChange, toys = [] }) {
   const custom = toys.find((toy) => `toy:${toy.id}` === value.product) ?? null;
   const views = custom ? viewsOf(custom) : [];
+  // Eine Öffnung wird anders beschrieben als ein Objekt, das daneben liegt.
+  const where = placeOf(value.place);
 
   return (
     <div className="space-y-3">
@@ -80,7 +82,7 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
       )}
 
       <div>
-        <p className="mb-1.5 text-[13px] text-muted-foreground">2. Wo liegt es?</p>
+        <p className="mb-1.5 text-[13px] text-muted-foreground">2. Wohin damit?</p>
         <div className="flex flex-wrap gap-1.5">
           {PLACES.map((entry) => (
             <Chip key={entry.id} active={value.place === entry.id} onClick={() => onChange({ ...value, place: entry.id })}>
@@ -88,10 +90,33 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
             </Chip>
           ))}
         </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          {where.inside
+            ? "Die Markierung zeigt die Stelle, die Öffnung bleibt sichtbar."
+            : "Die Markierung zeigt, wo das Objekt liegt."}
+        </p>
       </div>
 
+      {/* Wie weit es drin ist: der Rest bleibt draußen. */}
+      {where.inside && (
+        <div>
+          <p className="mb-1.5 text-[13px] text-muted-foreground">3. Wie weit drin? (cm)</p>
+          <Input
+            type="number"
+            min="0"
+            max="40"
+            step="1"
+            inputMode="decimal"
+            value={value.depth}
+            placeholder="z. B. 8"
+            onChange={(event) => onChange({ ...value, depth: event.target.value })}
+            className="h-9 w-28"
+          />
+        </div>
+      )}
+
       <div>
-        <p className="mb-1.5 text-[13px] text-muted-foreground">3. Wie groß?</p>
+        <p className="mb-1.5 text-[13px] text-muted-foreground">{where.inside ? "4." : "3."} Wie groß?</p>
         <div className="flex flex-wrap gap-1.5">
           {SIZES.map((entry) => (
             <Chip key={entry.id} active={value.size === entry.id} onClick={() => onChange({ ...value, size: entry.id })}>
@@ -106,7 +131,7 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
         <Input
           value={value.detail}
           maxLength={120}
-          placeholder="z. B. auf dem Nachttisch links"
+          placeholder={where.inside ? "z. B. nur die Spitze, schräg von unten" : "z. B. auf dem Nachttisch links"}
           onChange={(event) => onChange({ ...value, detail: event.target.value })}
           className="h-9"
         />

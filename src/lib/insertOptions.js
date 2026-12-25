@@ -72,8 +72,12 @@ export const gripTextOf = (toy, view) => {
   return " The hand holds it just outside the body.";
 };
 
-// Wo das Objekt im Bild liegt: die Markierung zeigt die genaue Stelle.
+// Wohin das Objekt kommt: in eine Öffnung, an eine eigene Markierung oder daneben.
 export const PLACES = [
+  { id: "vagina", label: "In ihrer Vagina", en: "inserted into her vagina", inside: true },
+  { id: "anus", label: "In ihrem Anus", en: "inserted into her anus", inside: true },
+  { id: "mouth", label: "In ihrem Mund", en: "in her mouth between her lips", inside: true },
+  { id: "marked", label: "Stelle selbst markieren", en: "at exactly the marked spot", inside: true },
   { id: "hand", label: "In ihrer Hand", en: "held in her hand" },
   { id: "body", label: "Auf ihrem Körper", en: "resting on her body" },
   { id: "surface", label: "Auf der Unterlage", en: "lying on the surface next to her" },
@@ -81,6 +85,9 @@ export const PLACES = [
 ];
 
 export const placeOf = (id) => PLACES.find((entry) => entry.id === id) ?? PLACES[0];
+
+// Wie weit es drin ist: der Rest bleibt draußen.
+export const depthTextOf = (cm) => (Number(cm) > 0 ? ` It is pushed about ${Number(cm)} cm deep, the rest stays outside.` : "");
 
 export const SIZES = [
   { id: "match", label: "Passend zur Person", en: "Its size fits the person and the scene." },
@@ -91,11 +98,13 @@ export const SIZES = [
 export const sizeOf = (id) => SIZES.find((entry) => entry.id === id) ?? SIZES[0];
 
 // toy: { description, sizeText } – aus dem Katalog oder aus einem eigenen Toy.
-export function buildInsertPrompt({ toy, place, size, detail }) {
+export function buildInsertPrompt({ toy, place, size, detail, depth }) {
   const where = placeOf(place);
   const scale = sizeOf(size);
   const extra = detail?.trim() ? ` Exact position: ${detail.trim()}.` : "";
-  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${toy.sizeText ?? ""}${toy.usageText ?? ""}${toy.gripText ?? ""} `
+  // Wie tief es drin ist, gilt nur für eine Öffnung oder die eigene Markierung.
+  const deep = where.inside ? depthTextOf(depth) : "";
+  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${deep}${toy.sizeText ?? ""}${toy.usageText ?? ""}${toy.gripText ?? ""} `
     + "It must be exactly the object from image 2: same shape, same colour, same material, same details. "
     + `Match the perspective, the scale and the light of the photo, and give it a realistic contact shadow. ${scale.en} `
     + "Change only the marked area. Keep everything else exactly as it is: same person, same face, same pose, same background, same colours, no text, no watermark.";
