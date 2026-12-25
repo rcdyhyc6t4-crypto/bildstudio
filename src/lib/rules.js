@@ -79,15 +79,12 @@ export function cameraPool(scene, source) {
 }
 
 // Block 4: Szenen, die mit dieser Quelle gar nicht gehen.
-export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anonymous", herPose = "", himPose = "" } = {}) {
+export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anonymous" } = {}) {
   const sources = allowedSources(entry);
   if (!sources.includes(source)) {
     const noSelf = Boolean(entry.no_self) || NO_SELF.includes(entry.id);
     return noSelf && source === "her" ? "Sie hat in dieser Stellung keine Hand frei." : "Aus dieser Quelle nicht aufnehmbar.";
   }
-  // Block 4: eine gewählte Haltung grenzt die Akte ein, die noch in Frage kommen.
-  if (herPose && !posesOf(entry).includes(herPose)) return "Mit ihrer gewählten Haltung geht dieser Akt nicht.";
-  if (himPose && !himPosesOf(entry).includes(himPose)) return "Mit deiner gewählten Haltung geht dieser Akt nicht.";
   // Block 3: mit Gesicht im Bild braucht es eine dritte Perspektive.
   if (hisHeadMode === "visible" && entry.with_man && !(entry.cameras ?? []).some((id) => THIRD_CAMERAS.includes(id))) {
     return "Ohne dritt-Perspektive nicht drehbar, solange dein Gesicht im Bild ist.";
@@ -376,12 +373,10 @@ export function computeAvailability(input) {
   if (outfit === "keep" && sourceIsResult) warnings.push("Drift: das Ergebnis als Vorlage verändert die Frau. Besser das Original als Referenz setzen.");
 
   // ---- Block 4: Szenenliste ----
-  // Nur eine ausdrücklich gewählte Haltung grenzt die Akte ein: die Haltung der
-  // Szene selbst ist ihr Standard und schränkt nichts ein.
-  const herExplicit = hisPose && hisPose !== (scenePose(scene) || posesOf(scene)[0] || "") ? hisPose : "";
-  const himExplicit = himPose && himPose !== sceneHimPose(scene) ? himPose : "";
+  // Akte werden nicht von einer Haltung ausgeblendet: jeder Akt bringt seine
+  // Haltungen mit. Sonst ist ein Akt aus einer anderen Stellung nicht mehr erreichbar.
   for (const entry of scenes) {
-    const reason = sceneHiddenReason(entry, { source, hisHeadMode, herPose: herExplicit, himPose: himExplicit });
+    const reason = sceneHiddenReason(entry, { source, hisHeadMode });
     if (reason) hidden.scene[entry.id] = reason;
   }
 
@@ -448,7 +443,7 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
   // Block 4: erst die Haltungen auf diese Szene ziehen, dann die Szene prüfen.
   // Sonst verdrängt eine Haltung aus der alten Szene die neu gewählte.
   const poseIds = posesOf(scene);
-  if (poseIds.length > 1 && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
+  if (poseIds.length && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
   const himIds = himPosesOf(scene);
   const himFixed = sceneHimPose(scene);
   if (!himIds.length) current.himPose = "";

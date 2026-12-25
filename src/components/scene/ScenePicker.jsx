@@ -6,8 +6,8 @@ import { allowedSources, SCENE_GROUPS } from "@/lib/sceneCatalog";
 export default function ScenePicker({ scenes = [], value, onChange, hidden = {}, source }) {
   const visible = scenes.filter((scene) => !hidden[scene.id]);
   const blocked = scenes.filter((scene) => hidden[scene.id] && !allowedSources(scene).includes(source));
-  // Was nur wegen der gewählten Haltung fehlt, wird gezählt und nicht benannt.
-  const byPose = scenes.filter((scene) => hidden[scene.id] && allowedSources(scene).includes(source)).length;
+  // Was aus einem anderen Grund fehlt (Kopfmodus, Flüssigkeit), wird gezählt und nicht benannt.
+  const byReason = scenes.filter((scene) => hidden[scene.id] && allowedSources(scene).includes(source)).length;
 
   return (
     <div>
@@ -41,9 +41,9 @@ export default function ScenePicker({ scenes = [], value, onChange, hidden = {},
         {!scenes.length && <p className="text-[13px] text-muted-foreground">Szenen werden geladen …</p>}
         {scenes.length > 0 && !visible.length && <p className="text-[13px] text-muted-foreground">Keine Szene passt zu dieser Auswahl.</p>}
       </div>
-      {byPose > 0 && (
+      {byReason > 0 && (
         <p className="mt-1.5 text-[12px] text-muted-foreground">
-          {byPose} {byPose === 1 ? "weiterer Akt passt" : "weitere Akte passen"} nicht zu dieser Auswahl.
+          {byReason} {byReason === 1 ? "weiterer Akt passt" : "weitere Akte passen"} nicht zu dieser Auswahl.
         </p>
       )}
       {blocked.length > 0 && (
