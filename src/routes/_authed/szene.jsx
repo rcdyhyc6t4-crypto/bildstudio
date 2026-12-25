@@ -26,6 +26,7 @@ import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
 import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, IDENTITY_MARKER, LIGHTS, SOURCES, TOYS, himFrame, penContactOf, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
+import { physicsCheck } from "@/lib/physicsRules";
 import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
@@ -521,6 +522,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
       prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
       setPromptEn(prompt);
       toast("Der Identitätsblock fehlte und wurde eingesetzt.");
+    }
+    // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
+    // Was kollidiert, wird sofort blockiert, bevor eine Anfrage rausgeht.
+    const physics = physicsCheck({ selection, scene, prompt });
+    if (physics.blocked) {
+      setError({ status: 0, error: physics.problems.join(" "), problems: physics.problems });
+      return;
     }
     if (runs >= 5 && !confirming) {
       setConfirming(true);

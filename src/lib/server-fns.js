@@ -23,7 +23,8 @@ import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
 import { ANATOMY_ITEMS, LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
-import { computeAvailability, poseProblems, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
+import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
+import { physicsCheck } from "@/lib/physicsRules";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -627,7 +628,8 @@ export const prepareScene = createServerFn({ method: "POST" })
     return {
       ...built,
       resolution,
-      warnings: [...built.warnings, ...availability.warnings, ...slotWarnings, ...poseProblems(data, scene, built.prompt_en)],
+      warnings: [...built.warnings, ...availability.warnings, ...slotWarnings,
+        ...physicsCheck({ selection: data, scene, prompt: built.prompt_en }).problems],
       dropped_roles: [...new Set([...built.dropped_roles, ...dropped])],
       cost_estimate: cost,
       credits_estimate: creditsOf(cost),
@@ -659,6 +661,9 @@ export const runScene = createServerFn({ method: "POST" })
     // Block 12: Reihenfolge Modell → Szene → hidden-Maps → Referenzen → Promptlänge,
     // gesammelt in einer Antwort.
     const problems = validateSceneRequest({ scene, scenes, selection: data, prompt: data.prompt });
+    // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
+    // Das ist verbindlich, auch wenn eine andere Fassung des Prompts ankommt.
+    problems.push(...physicsCheck({ selection: data, scene, prompt: data.prompt }).problems);
     const info = await readEditModelInfo(data.model);
     const hard = hardLimit(info.promptCharacterLimit);
     const tooLong = data.prompt.length > hard;
