@@ -20,7 +20,9 @@ export const BUDGETS = {
 
 // Stufe 16: das Kernset, das nie gestrichen wird.
 export const CORE_ROLES = [
-  "identity", "faceProtect", "action", "intro", "direction", "anatomy", "pubicHair", "anchor", "outfit",
+  // Block 1: der Mann und der Rahmen dürfen nie verschwinden, auch nicht auf der Leiter.
+  "identity", "faceProtect", "male", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
+  "action", "intro", "direction", "anatomy", "pubicHair", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
 

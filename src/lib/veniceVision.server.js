@@ -107,7 +107,7 @@ export async function writePrompt({ targetModel, text, image, mode = "prompt" })
 }
 
 // C5: checks the picture against the scene's assertions with the same vision model.
-const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Zähle Arme, Beine, Finger, Penisse, Brüste und Köpfe. Prüfe Gelenkrichtung, Kontakt, Genitalordnung, Sichtbarkeit und Tiefenebene des Spielzeugs. Prüfe, ob der Hintergrund dem Umfeldbild entspricht. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL. Punkte mit not_visible sind umgekehrt zu prüfen: OK, wenn nichts davon zu sehen ist.";
+const ANATOMY_TAIL = ". Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung. Prüfe Öffnungen genau: Mund, Vulva und Anus sind nicht austauschbar. Zähle Arme, Beine, Finger, Penisse, Brüste und Köpfe. Prüfe Gelenkrichtung, Kontakt, Genitalordnung, Sichtbarkeit und Tiefenebene des Spielzeugs. Prüfe, ob der Hintergrund dem Umfeldbild entspricht. Bei toy_visible muss das Spielzeug mindestens zu einem Drittel sichtbar sein, sonst FAIL. vulva_sharp: scharf, keine Verwischung, Konturen der Labien erkennbar. Punkte mit not_visible sind umgekehrt zu prüfen: OK, wenn nichts davon zu sehen ist.";
 
 const normalize = (text) => String(text ?? "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -120,7 +120,8 @@ export function parseFindings(text, assertions = []) {
   const findings = assertions.map((assertion) => {
     const needle = normalize(assertion);
     const line = lines.find((entry) => normalize(entry).includes(needle));
-    if (!line) return { assertion, result: "unknown", note: "" };
+    // Block 6: bei harten Punkten zählt Schweigen als Fehlschlag.
+    if (!line) return { assertion, result: HARD.test(assertion) ? "fail" : "unknown", note: "" };
     const result = /\bfail\b/i.test(line) ? "fail" : /\bok\b/i.test(line) ? "ok" : "unknown";
     const note = line.split(":").slice(1).join(":").replace(/\b(ok|fail)\b/i, "").trim().split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
     return { assertion, result, note, severity: HARD.test(assertion) ? "hart" : "weich" };

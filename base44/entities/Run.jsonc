@@ -9,11 +9,13 @@
       "type": "string",
       "enum": [
         "mode_scene",
-        "mode_background"
+        "mode_background",
+        "mode_recreate"
       ],
       "enumColors": [
         "blue",
-        "green"
+        "green",
+        "purple"
       ],
       "default": "mode_scene"
     },

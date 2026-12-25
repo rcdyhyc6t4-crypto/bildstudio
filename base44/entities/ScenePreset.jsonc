@@ -9,11 +9,13 @@
       "type": "string",
       "enum": [
         "mode_scene",
-        "mode_background"
+        "mode_background",
+        "mode_recreate"
       ],
       "enumColors": [
         "blue",
-        "green"
+        "green",
+        "purple"
       ],
       "default": "mode_scene"
     },
@@ -38,9 +40,30 @@
     "outfit_color": {
       "type": "string"
     },
-    "him_visible": {
-      "type": "boolean",
-      "default": false
+    "his_head_mode": {
+      "type": "string",
+      "enum": [
+        "as_in_template",
+        "anonymous",
+        "visible"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "green"
+      ],
+      "default": "as_in_template",
+      "description": "Kopfmodus: nicht im Bild, nur K\u00f6rper oder Gesicht sichtbar"
+    },
+    "head_mode": {
+      "type": "string",
+      "description": "Kopfhaltung in der Vorlagen-Nachstellung"
+    },
+    "her_asset_id": {
+      "type": "string"
+    },
+    "template_asset_id": {
+      "type": "string"
     },
     "env_id": {
       "type": "string"
