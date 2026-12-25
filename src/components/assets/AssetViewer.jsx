@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-react";
+import PersonPicker from "@/components/assets/PersonPicker";
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 const KIND_LABEL = { upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug", template: "Vorlage" };
 
 // Das Bild in voller Größe, mit denselben Aktionen wie die Karte.
-export default function AssetViewer({ asset, onClose, onRename, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
+export default function AssetViewer({ asset, sets = [], onPersonChanged, onClose, onRename, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(asset?.name ?? "");
   if (!asset) return null;
@@ -45,6 +46,8 @@ export default function AssetViewer({ asset, onClose, onRename, onBase, onRefere
           {asset.resolution ? ` · ${asset.resolution}` : ""}
           {KIND_LABEL[asset.kind] ? ` · ${KIND_LABEL[asset.kind]}` : ""}
         </p>
+        {/* Auch vorhandene Bilder lassen sich einer Person zuordnen. */}
+        <PersonPicker assetId={asset.id} sets={sets} onChanged={onPersonChanged} />
         {asset.prompt && (
           <p className="max-h-32 overflow-y-auto rounded-lg border bg-secondary/30 p-2.5 text-[12px] text-muted-foreground">{asset.prompt}</p>
         )}

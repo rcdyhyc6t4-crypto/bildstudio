@@ -238,6 +238,11 @@ function LibraryPage() {
       <AssetViewer
         key={viewing?.id ?? "leer"}
         asset={viewing}
+        sets={setsData?.items ?? []}
+        onPersonChanged={() => {
+          queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+          queryClient.invalidateQueries({ queryKey: ["assets"] });
+        }}
         onClose={() => setViewing(null)}
         onRename={(name) => rename(viewing, name)}
         onBase={() => open(viewing)}
