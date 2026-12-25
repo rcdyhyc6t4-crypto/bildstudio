@@ -29,7 +29,11 @@ export const toyProductName = (label) => String(label ?? "")
 
 // Ein Prompt mit ihm braucht zwei Personen, alles andere eine.
 export const personsNeeded = (text) => {
-  const needsHim = /\b(?:penis|glans|shaft|cock|testicles|scrotum|his hand|his hands|his fingers|his arm|his arms|his body|his face|his hips|his torso|his legs|the man|a man|another man)\b/i.test(String(text ?? ""));
+  const raw = String(text ?? "");
+  // Jede Erwähnung eines Mannes – auch "sein Mund" oder "er leckt" – braucht seine Referenz.
+  const needsHim = /\b(?:his|him|he|man|men|male|er|ihm|ihn|seine[mnrs]?)\b/i.test(raw)
+    || /\b(?:penis|glans|shaft|cock|testicles|scrotum|balls)\b/i.test(raw)
+    || /\b(?:two people|both of them|zwei personen)\b/i.test(raw);
   return { count: needsHim ? 2 : 1, needsHim };
 };
 
@@ -42,6 +46,8 @@ const ZONES = [
 const TOY_WORD = /\b(?:dildo|plug|vibrator|bullet|cockring|satisfyer|toy|spielzeug)\b/i;
 const PENETRATES = /\b(?:penetrat\w*|insert\w*|enter\w*|inside|deep|buried|dringt|einführt)\b/i;
 const HAND = /\b(?:hand|hands|fist|fingers?)\b/i;
+// Anilingus ist Mundarbeit an ihrem Anus.
+const ORAL_ANAL = /\b(?:anilingus|rimming|rim ?job|licks? her (?:ass|anus|butt)|tongue (?:in|at|on) her (?:ass|anus))\b/i;
 
 // "keine Hand am Spielzeug" ist kein Widerspruch, sondern eine Ansage.
 const NEGATED = /\b(?:no|without|not|kein\w*|ohne)\b[^.,;]*/gi;
@@ -62,6 +68,16 @@ export const contactProblems = (text) => {
     if (handPenetrates) {
       problems.push("Bei anal dringt ein Penis oder ein Spielzeug ein, keine Hand. Bitte das eindringende Objekt benennen.");
     }
+  }
+
+  // Anilingus ist Mundarbeit von ihm: zwei Personen, keine Hand.
+  if (ORAL_ANAL.test(raw)) {
+    if (!/\b(?:his|him|he|man|er|ihm|ihn)\b/i.test(raw)) {
+      problems.push("Anilingus braucht zwei Personen: benenne ihn und seine Handlung.");
+    }
+    const handActs = sentences.some((sentence) => HAND.test(sentence) && /(?:ass|anus|anal|arsch)/i.test(sentence)
+      && !/\b(?:mouth|tongue|lips|face|mund|zunge)\b/i.test(sentence));
+    if (handActs) problems.push("Anilingus ist Mundarbeit: sein Mund oder seine Zunge, keine Hand.");
   }
 
   // Ein Spielzeug sitzt an genau einer Stelle.

@@ -30,6 +30,7 @@ Aufgaben:
 15. Einführung und Halten immer benennen: welches Objekt, in welche Öffnung, wie tief, und wer es hält (welche Hand) oder dass keine Hand im Spiel ist. Fehlt eine dieser Angaben, ergänze sie so, wie der Prompt die Szene zeigt.
 16. Bei anal dringt immer ein Penis oder ein Spielzeug ein, niemals eine Hand. Steht eine Hand als eindringendes Objekt, korrigiere es zu Penis oder Spielzeug; eine Hand darf nur halten oder führen und muss das sagen.
 17. Ein Spielzeug bleibt dasselbe und sitzt an genau einer Stelle. Trage unter contact das eindringende Objekt, die Öffnung, den Halter und das Spielzeug ein, unter toy_view die Ansicht, in der das Spielzeug zu sehen ist: front, side oder top.
+18. Oral und Anilingus sind Mundarbeit: seine Zunge oder sein Mund an ihrer Vulva bzw. ihrem Anus, niemals eine Hand. Beide Personen bleiben in ihrer Rolle und werden nicht vertauscht; seine Hand darf nur führen oder halten. Nenne beide Personen, damit keine erfunden wird.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 

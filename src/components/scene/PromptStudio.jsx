@@ -150,6 +150,8 @@ export default function PromptStudio() {
 
       // Umfeld und Spielzeug kommen als Bild mit und werden im Prompt benannt.
       const additions = [];
+      // Ist er dabei, muss sein Gesicht aus seiner Referenz kommen, nicht erfunden werden.
+      if (chosen.some((set) => set.kind === "him")) additions.push(BLOCKS.maleIdentity.en);
       if (envAsset[0] && !excluded.includes("env")) {
         references.push(envAsset[0].dataUrl);
         additions.push(BLOCKS.envRef.en.replace("{n}", String(references.length + 1)));
