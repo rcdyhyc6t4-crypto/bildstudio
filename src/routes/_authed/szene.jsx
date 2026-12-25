@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import ActDetails from "@/components/scene/ActDetails";
@@ -12,7 +12,7 @@ import IdentityFeatures from "@/components/scene/IdentityFeatures";
 import IdentityNameField from "@/components/scene/IdentityNameField";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
-import PromptRunDialog from "@/components/scene/PromptRunDialog";
+import PromptStudio from "@/components/scene/PromptStudio";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
@@ -92,8 +92,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [spent, setSpent] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(null);
-  // Prompt aus der Bibliothek statt selbst gebaut.
-  const [snippetOpen, setSnippetOpen] = useState(false);
+  // Selbst generieren oder aus einem gespeicherten Prompt erstellen.
+  const [flow, setFlow] = useState("self");
   const [repeatHint, setRepeatHint] = useState([]);
   const lock = useRef(false);
   const previousFindings = useRef([]);
@@ -1010,13 +1010,26 @@ export function SceneStudio({ mode = "mode_scene" }) {
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
       <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:px-5">
         <h1 className="text-xl md:text-2xl">{MODE_TITLES[mode] ?? "Bildgenerierung"}</h1>
+        {/* Zwei Wege: selbst zusammenstellen oder einen fertigen Prompt nehmen. */}
+        {mode === "mode_scene" && (
+          <div className="flex items-center gap-1 rounded-lg border p-0.5">
+            <Button type="button" size="sm" variant={flow === "self" ? "secondary" : "ghost"} onClick={() => setFlow("self")}>
+              Selbst generieren
+            </Button>
+            <Button type="button" size="sm" variant={flow === "prompt" ? "secondary" : "ghost"} onClick={() => setFlow("prompt")}>
+              Aus Prompt
+            </Button>
+          </div>
+        )}
         <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">{mode}</span>
         {balance?.available && balance.credits < 200 && (
           <span className="rounded-full bg-destructive/10 px-3 py-1 text-[13px] text-destructive">Nur noch {balance.credits} Credits</span>
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
+      {/* Aus Prompt: nur Prompt und Personen, der ganze Szenenaufbau bleibt weg. */}
+      {flow === "prompt" && <PromptStudio />}
+      <div className={flow === "prompt" ? "hidden" : "grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x"}>
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
             {/* N1: zwei Modi, Standard ist die Szene. */}
@@ -1175,14 +1188,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
               onSavePreset={savePreset}
             />
 
-            {/* Entweder selbst bauen oder einen geprüften Prompt aus der Bibliothek nehmen. */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSnippetOpen(true)}>
-                <Bookmark /> Aus Prompt
-              </Button>
-              <span className="text-[12px] text-muted-foreground">gespeicherten Prompt wählen, Person zuordnen und daraus erstellen</span>
-            </div>
-
             <ScenePromptFields
               promptEn={promptEn}
               promptDe={promptDe}
@@ -1271,19 +1276,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
           )}
         </section>
       </div>
-
-      {snippetOpen && (
-        <PromptRunDialog
-          baseAsset={base[0] ?? null}
-          onClose={() => setSnippetOpen(false)}
-          onUseAsBase={async (assetId) => {
-            const asset = await base44.entities.ImageAsset.get(assetId).catch(() => null);
-            if (!asset) return;
-            setBase([await assetForEditor(asset)]);
-            toast.success("Ergebnis ist jetzt das Basisbild.");
-          }}
-        />
-      )}
 
       {picking && (
         <AssetPickDialog
