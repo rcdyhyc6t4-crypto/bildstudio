@@ -1,0 +1,63 @@
+// Prüfregeln für eingefügte Prompts: lokal, ohne Modell, für Client und Server.
+import { BLOCKS, IDENTITY_MARKER } from "@/lib/sceneCatalog";
+
+export const ASPECTS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "5:4", "4:5"];
+
+const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Eine Szene pro Absatz oder klar durch --- getrennt.
+export const splitPrompts = (text) => String(text ?? "")
+  .split(/\n\s*(?:-{3,}|={3,})\s*\n|\n\s*\n/)
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+
+// Das Seitenverhältnis ist eine Einstellung, kein Inhalt: es wird aus dem Text gelöst.
+export const takeAspect = (text) => {
+  let rest = String(text ?? "");
+  let aspect = "";
+  for (const token of ASPECTS) {
+    const hit = new RegExp(`(?:^|[\\s,;(])${escape(token)}(?=[\\s,;.)]|$)`).test(rest);
+    if (!hit) continue;
+    aspect = token;
+    rest = rest
+      .replace(new RegExp(`\\s*(?:(?:--)?(?:ar|aspect[_ ]?ratio)\\s*[:=]?\\s*)?${escape(token)}\\s*`, "gi"), " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    break;
+  }
+  return { aspect, text: rest };
+};
+
+// Was nicht in den Prompt gehört, weil es eine Einstellung oder ein Modellname ist.
+const NOISE = [
+  [/\s--(?:ar|v|s|q|n|seed|style|stylize|chaos|version)\s+\S+/gi, "Startparameter entfernt."],
+  [/\b(?:seedream|flux|venice(?:\.ai)?|nano[ -]?banana|qwen|grok|firered)\b/gi, "Modellname entfernt (das Modell ist eine Einstellung)."],
+  [/\b(?:1k|2k|4k|8k|1080p|2160p|uhd)\b/gi, "Auflösungsangabe entfernt (das ist eine Einstellung)."],
+  [/^(?:prompt|szene|scene|beschreibung|description|text|bild)\s*:\s*/i, "Feldname entfernt."],
+];
+
+// Ein Prompt wird lesbar gemacht und auf die Vorgaben geprüft.
+export const localFix = (raw, { limit = 1500, hard = null } = {}) => {
+  const problems = [];
+  let text = String(raw ?? "").replace(/```[a-z]*/gi, "").trim();
+  text = text.replace(/^["'„“]([\s\S]*)["'“”]$/, "$1").trim();
+
+  const taken = takeAspect(text);
+  text = taken.text;
+  if (taken.aspect) problems.push(`Seitenverhältnis ${taken.aspect} stand im Text und wird als Einstellung übernommen.`);
+
+  for (const [pattern, note] of NOISE) {
+    if (text.search(pattern) < 0) continue;
+    text = text.replace(pattern, " ");
+    problems.push(note);
+  }
+  text = text.replace(/\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
+
+  if (!new RegExp(IDENTITY_MARKER, "i").test(text)) {
+    text = `${BLOCKS.identityCompact.en} ${text}`;
+    problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
+  }
+  const border = hard ?? Math.floor(limit * 0.9);
+  if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
+  return { original: String(raw ?? "").trim(), prompt: text, aspect: taken.aspect, problems };
+};
