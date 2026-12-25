@@ -21,9 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, allowedSources, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
-import { computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
+import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
 import { loadRecentRefs, rememberRef } from "@/lib/sceneRefs";
 import {
@@ -42,11 +42,11 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
+const RESOLVED_KEYS = ["source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode"];
 const DEFAULTS = {
-  sceneId: "", source: "third", cameraId: "cam_third", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
+  sceneId: "", source: "third", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "as_in_template", compact: false,
+  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "anonymous", compact: false,
   faceProtect: true, mode: "mode_scene",
 };
 
@@ -264,8 +264,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const pickSource = (source) => {
     setState((current) => {
       const next = { ...current, source };
-      if (scene && allowedSources(scene).includes(source)) return next;
-      const fallback = scenes.find((entry) => allowedSources(entry).includes(source) && !availability.disabled.scene[entry.id]);
+      if (scene && !availability.hidden.source[source]) return next;
+      const fallback = scenes.find((entry) => !computeAvailability({ ...current, source, scene: entry, scenes, hasHimSet }).hidden.scene[entry.id]);
       return fallback ? { ...next, sceneId: fallback.id, envId: fallback.default_env ?? current.envId } : next;
     });
   };
@@ -277,21 +277,20 @@ export function SceneStudio({ mode = "mode_scene" }) {
   };
 
   const roll = () => {
-    const pool = scenes.filter((entry) => !availability.disabled.scene[entry.id]);
+    const pool = scenes.filter((entry) => !availability.hidden.scene[entry.id]);
     if (!pool.length) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     const seed = { ...state, sceneId: pick.id, envId: pick.default_env ?? "env_bed", toyId: "", holderId: "she", penState: "inside", toyState: "toy_inserted" };
     const { selection: resolved } = resolveSelection({ scene: pick, scenes, selection: seed });
-    const rules = computeAvailability({ ...resolved, scene: pick, scenes });
+    const rules = computeAvailability({ ...resolved, scene: pick, scenes, hasHimSet });
     const random = (list, key) => {
-      const valid = list.filter((option) => !rules.disabled[key][option.id]);
+      const valid = list.filter((option) => !rules.hidden[key][option.id]);
       return valid.length ? valid[Math.floor(Math.random() * valid.length)].id : resolved[key];
     };
     // Block 1: die Quelle wird mitgewürfelt, die Kamera folgt ihr.
-    const sourcePool = SOURCES.filter((entry) => !rules.disabled.source[entry.id]).map((entry) => entry.id);
+    const sourcePool = SOURCES.filter((entry) => !rules.hidden.source[entry.id]).map((entry) => entry.id);
     const pickedSource = sourcePool.length ? sourcePool[Math.floor(Math.random() * sourcePool.length)] : resolved.source;
-    const pickedCamera = (SOURCES.find((entry) => entry.id === pickedSource)?.cameras ?? [])
-      .find((id) => !rules.disabled.camera[id]) ?? resolved.cameraId;
+    const pickedCamera = cameraPool(pick, pickedSource).find((id) => !rules.hidden.camera[id]) ?? resolved.cameraId;
     setState({
       ...resolved,
       source: pickedSource,
@@ -749,8 +748,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       amount: preset.fluid_amount || state.amount,
       outfit: preset.outfit_id || state.outfit,
       outfitColor: preset.outfit_color || state.outfitColor,
-      // Block 4: alte Presets mit him_visible wandern auf den Kopfmodus.
-      hisHeadMode: preset.his_head_mode ?? (preset.him_visible ? "visible" : "as_in_template"),
+      // Block 3: alte Presets wandern auf den neuen Kopfmodus.
+      hisHeadMode: preset.his_head_mode === "visible" || preset.him_visible ? "visible" : "anonymous",
       source: preset.source ?? state.source,
       squirt: preset.squirt ?? "off",
       resolution: preset.resolution || "1K",
@@ -981,45 +980,43 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 value={state.source}
                 onChange={pickSource}
                 options={SOURCES}
-                disabled={availability.disabled.source}
+                hidden={availability.hidden.source}
               />
               <GatedChips
                 label="Ausschnitt"
                 value={state.cameraId}
                 onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))}
-                options={CAMERAS.filter((entry) => DETAIL_CAMERAS.includes(entry.id))}
-                disabled={availability.disabled.camera}
-                hint="Ohne Auswahl bestimmt die Quelle den Ausschnitt."
+                options={CAMERAS}
+                hidden={availability.hidden.camera}
+                hint="Die Quelle bestimmt, welche Kameras bleiben."
               />
-              {scene?.with_man && (
+              {availability.show.headMode && (
                 <>
                   <GatedChips
-                    label="Du"
+                    label="Kopfmodus"
                     value={state.hisHeadMode}
                     onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
                     options={HIS_HEAD_MODES}
-                    disabled={!hasHimSet ? blockAll(HIS_HEAD_MODES) : availability.disabled.hisHead}
-                    hint={!hasHimSet ? "Braucht Referenzen von dir." : undefined}
+                    hidden={availability.hidden.headMode}
                   />
                   {state.hisHeadMode === "visible" && scene?.his_face_possible === false && (
-                    <p className="-mt-2 text-[12px] text-amber-700">
-                      In dieser Position ist dein Gesicht kaum sichtbar. 'Nur Koerper' ist hier stabiler.
-                    </p>
+                    <p className="-mt-2 text-[12px] text-amber-700">Dein Gesicht ist in dieser Position kaum sichtbar.</p>
                   )}
                 </>
               )}
             </>)}
 
-            <ScenePicker
-              scenes={scenes}
-              value={state.sceneId}
-              onChange={pickScene}
-              disabled={background ? blockAll(scenes) : availability.disabled.scene}
-              hiddenCount={background ? 0 : scenes.filter((entry) => !allowedSources(entry).includes(state.source)).length}
-              onSourceHint={() => toast("Quelle wechseln: nicht jede Stellung lässt sich aus jeder Hand aufnehmen.")}
-            />
+            {!background && (
+              <ScenePicker
+                scenes={scenes}
+                value={state.sceneId}
+                onChange={pickScene}
+                hidden={availability.hidden.scene}
+                source={state.source}
+              />
+            )}
 
-            {!background && state.hisHeadMode !== "as_in_template" && hasHimSet && (
+            {!background && hasHimSet && Boolean(himRef) && (
               <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
             )}
 
@@ -1029,7 +1026,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 value={state.penState}
                 onChange={(penState) => setState((current) => ({ ...current, penState }))}
                 options={PEN_STATES}
-                disabled={background ? blockAll(PEN_STATES) : availability.disabled.pen}
+                hidden={background ? blockAll(PEN_STATES) : availability.hidden.pen}
                 hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
               />
             )}
@@ -1039,7 +1036,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               onChange={(outfit) => setState((current) => ({ ...current, outfit }))}
               color={state.outfitColor}
               onColor={(outfitColor) => setState((current) => ({ ...current, outfitColor }))}
-              disabled={background ? blockAll(OUTFITS) : availability.disabled.outfit}
+              hidden={background ? blockAll(OUTFITS) : availability.hidden.outfit}
               showColor={availability.show.clothingColor && !background}
             />
             {!background && state.outfit !== "keep" && (
@@ -1053,40 +1050,47 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </label>
             )}
 
-            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} disabled={background ? blockAll(ENVIRONMENTS) : availability.disabled.env} />
-            <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
-            <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} disabled={availability.disabled.light} />
+            <GatedChips
+              label="Menge"
+              value={state.amount}
+              onChange={(amount) => setState((current) => ({ ...current, amount }))}
+              options={AMOUNTS}
+              hidden={background ? blockAll(AMOUNTS) : availability.hidden.amount}
+            />
 
             {availability.show.toy && (
               <>
-                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} disabled={background ? blockAll(TOYS) : availability.disabled.toy} />
+                <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} hidden={background ? blockAll(TOYS) : availability.hidden.toy} />
                 {availability.show.toyState && (
-                  <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={background ? blockAll(TOY_STATES) : availability.disabled.toyState} />
+                  <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} hidden={background ? blockAll(TOY_STATES) : availability.hidden.toyState} />
                 )}
                 {!background && <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
                 {availability.show.holder && (
-                  <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={background ? blockAll(HOLDERS) : availability.disabled.holder} />
+                  <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} hidden={background ? blockAll(HOLDERS) : availability.hidden.holder} />
                 )}
               </>
             )}
 
-            <GatedChips label="Menge" value={state.amount} onChange={(amount) => setState((current) => ({ ...current, amount }))} options={AMOUNTS} disabled={background ? blockAll(AMOUNTS) : availability.disabled.amount} />
-            {/* Block 8: Squirting ist zuschaltbar. */}
-            {!background && (
-              <GatedChips
-                label="Squirting"
-                value={state.squirt}
-                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
-                options={SQUIRT_MODES}
-                disabled={availability.disabled.squirt}
-              />
-            )}
-            {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
+            <GatedChips label="Umfeld" value={state.envId} onChange={(envId) => setState((current) => ({ ...current, envId }))} options={ENVIRONMENTS} hidden={background ? blockAll(ENVIRONMENTS) : availability.hidden.env} />
+            <AssetSlot label={background ? "Umfeldbild (Pflicht)" : "Umfeldbild (optional)"} value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
+            <GatedChips label="Licht" value={state.lightId} onChange={(lightId) => setState((current) => ({ ...current, lightId }))} options={LIGHTS} hidden={availability.hidden.light} />
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={[["", "Bitte wählen"], ...VENICE_EDIT_MODEL_OPTIONS]} />
               <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
+
+            {/* Block 8: Squirting ist zuschaltbar, nur mit sichtbarer Vulva. */}
+            {!background && availability.show.squirt && (
+              <GatedChips
+                label="Squirting"
+                value={state.squirt}
+                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
+                options={SQUIRT_MODES}
+                hidden={availability.hidden.squirt}
+              />
+            )}
+            {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
             {background && (
               <p className="text-[12px] text-muted-foreground">
                 Firered ändert nur die angewiesene Fläche. Flux und Nano Banana können sie verändern.
@@ -1126,6 +1130,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               limit={limit}
               compact={state.compact}
               onCompact={(compact) => setState((current) => ({ ...current, compact }))}
+              locked={!scene}
             />
 
             <SceneSlots slots={slotChips} />
@@ -1140,7 +1145,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               </p>
             )}
             <p className="text-[13px] text-muted-foreground">
-              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.credits}` : balance?.reason ? ` · ${balance.reason}` : ""}
+              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.credits}` : ""}
             </p>
 
             {warnings.length > 0 && (
@@ -1152,7 +1157,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             {error && (
               <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
                 <p className="font-medium">{errorText(error)}</p>
-                {error.status ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
+                {error.status && !error.error ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
                 {error.creditsRefunded === false && <p className="mt-1 text-[13px]">Hinweis: Dieser Lauf wurde trotz Fehler berechnet.</p>}
                 {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kürzen</Button>}
                 {retryable(error) && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>}
@@ -1174,7 +1179,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || (!background && !scene) || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>          </div>

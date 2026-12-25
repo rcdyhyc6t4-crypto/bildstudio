@@ -73,16 +73,6 @@ export default function ReferenceRows({ her = [], him, recent = [], onPick, onRe
           {her.map((asset) => (
             <Thumb key={asset.id} asset={asset} disabled={disabled} onRemove={() => onRemove(asset.id)} />
           ))}
-          {!full && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onPick("her")}
-              className="h-20 w-20 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
-            >
-              + Bild
-            </button>
-          )}
         </div>
         <p className="text-[12px] text-muted-foreground">
           Zuletzt verwendet. {minRefs > 1 ? "Zwei Bilder sind Pflicht, solange ihr Gesicht im Bild ist." : "Ein Bild genügt in dieser Szene."}
@@ -118,9 +108,6 @@ export default function ReferenceRows({ her = [], him, recent = [], onPick, onRe
                   onChange={(event) => { upload("him", event.target.files); event.target.value = ""; }}
                 />
               </label>
-              <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => onPick("him")}>
-                <Images /> Aus Bibliothek
-              </Button>
             </div>
           </div>
           <div className="flex flex-wrap items-start gap-1.5">
@@ -129,9 +116,10 @@ export default function ReferenceRows({ her = [], him, recent = [], onPick, onRe
                 type="button"
                 disabled={disabled}
                 onClick={() => onPick("him")}
-                className="h-20 w-20 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
+                className="inline-flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-[11px] text-muted-foreground hover:border-primary disabled:opacity-40"
               >
-                + Bild
+                <Images className="h-4 w-4" />
+                Aus Bibliothek
               </button>
             )}
           </div>

@@ -1,8 +1,8 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HOLDERS,
-  IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, OUTFIT_ACCESS, OUTFITS, PEN_STATES, SOURCES, TOYS, TOY_STATES,
-  allowedSources,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES,
+  HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES, SOURCES,
+  THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -34,6 +34,7 @@ const FIXED_PEN_REASON = {
 const FIELD_OPTIONS = {
   cameraId: CAMERAS, lightId: LIGHTS, envId: ENVIRONMENTS, toyId: TOYS, holderId: HOLDERS,
   penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS, source: SOURCES,
+  hisHeadMode: HIS_HEAD_MODES,
 };
 
 // Block 1: die Quelle steht vor der Kamera, sie bestimmt den Ausschnitt.
@@ -41,18 +42,47 @@ const FIELD_KEYS = {
   source: "source",
   cameraId: "camera", lightId: "light", envId: "env", toyId: "toy",
   holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
+  hisHeadMode: "headMode",
 };
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
-// R39: Detailaufnahmen mit ihm im Bild sind gesperrt, Ausnahme guide_in.
-const HIM_DETAIL_OK = ["guide_in"];
+
+// Block 2/5: die Kameras, die eine Szene mit dieser Quelle wirklich hergibt.
+// Ist keine dabei, kommt die erste Kamera der Quelle dazu: die Kamera wird nie leer.
+export function cameraPool(scene, source) {
+  const sceneCams = scene?.cameras ?? [];
+  const sourceCams = SOURCES.find((entry) => entry.id === source)?.cameras ?? [];
+  const own = sourceCams.filter((id) => !DETAIL_CAMERAS.includes(id));
+  const pool = sceneCams.filter((id) => own.includes(id));
+  if (!pool.length && own.length) pool.push(own[0]);
+  for (const id of sceneCams) if (DETAIL_CAMERAS.includes(id) && !pool.includes(id)) pool.push(id);
+  return pool;
+}
+
+// Block 4: Szenen, die mit dieser Quelle gar nicht gehen.
+export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anonymous" } = {}) {
+  const sources = allowedSources(entry);
+  if (!sources.includes(source)) {
+    const noSelf = Boolean(entry.no_self) || NO_SELF.includes(entry.id);
+    return noSelf && source === "her" ? "Sie hat in dieser Stellung keine Hand frei." : "Aus dieser Quelle nicht aufnehmbar.";
+  }
+  // Block 3: mit Gesicht im Bild braucht es eine dritte Perspektive.
+  if (hisHeadMode === "visible" && entry.with_man && !(entry.cameras ?? []).some((id) => THIRD_CAMERAS.includes(id))) {
+    return "Ohne dritt-Perspektive nicht drehbar, solange dein Gesicht im Bild ist.";
+  }
+  if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) return "Squirt braucht eine sichtbare Vulva.";
+  // Pronebone-Regel: auf dem Bauch fließt nichts.
+  if (entry.id === "pronebone" && (entry.fluid ?? "none") !== "none") return "Auf dem Bauch fließt nichts.";
+  const pool = cameraPool(entry, source);
+  const details = (entry.cameras ?? []).some((id) => DETAIL_CAMERAS.includes(id));
+  if (!pool.length && !details) return "Keine Perspektive für diese Quelle.";
+  return "";
+}
 
 // Q11/Q12: wie viele Referenzen gebraucht werden und ob ein Gesicht Pflicht ist.
-export function minReferences(scene, { himIdentified = false, baseUsable = true, baseFrontal = true } = {}) {
-  // Szenen ohne Gesicht: eine untere Referenz, Gesichtsregel aus.
-  if (scene?.her_face_in_frame === false) return 1;
-  if (!baseUsable || !baseFrontal) return 2;
-  return himIdentified || riskOf(scene) === "high" ? 2 : 1;
+export function minReferences(scene) {
+  // Block 12: ohne Gesicht genügt eine Referenz, mit Gesicht sind es zwei.
+  return scene?.her_face_in_frame === false ? 1 : 2;
 }
 
 // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der gewählten Referenzen.
@@ -76,12 +106,17 @@ export function referencePlan({ scene, mode, himIdentified = false, baseUsable =
   };
 }
 
-// Greyed-out options, their reason and the values the scene forces.
+// Block 1: genau eine Wahrheitsquelle. Was hier einen Grund bekommt, wird nicht
+// gerendert, und der Server liest exakt dieselben Maps.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
-  const { outfit = "nude", hasHimSet = false, sourceIsResult = false, hisHeadMode = "as_in_template" } = input;
+  const { outfit = "nude", hasHimSet = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
   const { refCount = 0, faceProtect = true, source = "third", squirt = "off" } = input;
-  const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {}, hisHead: {}, source: {}, squirt: {} };
+
+  const hidden = {
+    source: {}, camera: {}, headMode: {}, scene: {}, pen: {}, outfit: {}, amount: {}, toy: {},
+    holder: {}, light: {}, env: {}, resolution: {}, toyState: {}, squirt: {},
+  };
   const autoSet = {};
   const warnings = [];
   const withMan = Boolean(scene?.with_man);
@@ -89,156 +124,143 @@ export function computeAvailability(input) {
   const toyAllowed = Boolean(scene?.toy_allowed);
   const toyForced = forcedToy(scene);
   const group = scene?.group ?? "";
-  const allowedCameras = scene?.cameras ?? [];
   const allowedEnvs = scene?.env_allowed ?? [];
   const risk = riskOf(scene);
+  const noSelf = Boolean(scene?.no_self) || NO_SELF.includes(scene?.id);
 
-  // Block 1: der Kopfmodus entscheidet, ob und wie du im Bild bist.
-  const himPresent = hisHeadMode !== "as_in_template" && withMan;
-  const himIdentified = hisHeadMode === "visible" && withMan;
-  // Ein Objekt für Sperre und Meldung, damit Seite und Server dasselbe lesen.
-  const hisHead = disabled.hisHead;
+  // Block 3: "Gesicht sichtbar" heißt, er ist im Bild, und POV fällt weg.
+  const headWanted = hisHeadMode === "visible";
+  const himIdentified = headWanted && withMan;
+  const himPresent = withMan && hisHeadMode !== "as_in_template" && Boolean(hisHeadMode);
+  const vulvaVisible = Boolean(scene?.needs_visible_vulva) || /vulva/i.test(String(scene?.frame_anchor ?? ""));
 
-  // Cameras
-  for (const camera of CAMERAS) {
-    if (!allowedCameras.includes(camera.id)) disabled.camera[camera.id] = "Diese Perspektive gibt es in dieser Szene nicht.";
-  }
-  // cam_pov erfordert with_man = true; Soloszenen bleiben bei pov_low.
-  if (!withMan && allowedCameras.includes("cam_pov")) disabled.camera.cam_pov = "POV braucht einen Mann im Bild.";
-  if (envId === "env_shower") {
-    for (const camera of CAMERAS) {
-      if (camera.id !== "cam_pov_low") disabled.camera[camera.id] = "In der Dusche steht kein Dritter.";
-    }
-  }
-
-  // Block 1: nur aufnehmbare Quellen, der Rest wird ausgeblendet.
+  // ---- Block 2: Quellen ----
   const sources = allowedSources(scene);
   for (const entry of SOURCES) {
     if (sources.includes(entry.id)) continue;
-    disabled.source[entry.id] = scene?.with_man === false && entry.id === "him"
-      ? "Soloszene, niemand filmt von aussen."
-      : "Aus dieser Stellung nicht aufnehmbar.";
-  }
-  // Die Kamera muss zur Quelle passen, Detailaufnahmen bleiben frei wählbar.
-  const sourceCameras = SOURCES.find((entry) => entry.id === source)?.cameras ?? [];
-  if (cameraId && !DETAIL_CAMERAS.includes(cameraId) && !sourceCameras.includes(cameraId)) {
-    const first = sourceCameras.find((id) => !disabled.camera[id]);
-    if (first) autoSet.cameraId = first;
+    hidden.source[entry.id] = !withMan && entry.id === "him"
+      ? "Soloszene, niemand filmt von außen."
+      : noSelf && entry.id === "her"
+        ? "Sie hat in dieser Stellung keine Hand frei."
+        : "Aus dieser Stellung nicht aufnehmbar.";
   }
 
-  // Environments (env_allowed ist die einzige Quelle)
+  // ---- Block 3: Kopfmodus ----
+  if (!withMan) {
+    for (const entry of HIS_HEAD_MODES) hidden.headMode[entry.id] = "Ohne Mann kein Kopfmodus.";
+  } else if (!hasHimSet) {
+    for (const entry of HIS_HEAD_MODES) hidden.headMode[entry.id] = "Braucht eine Referenz von dir.";
+  }
+
+  // ---- Kameras: Quelle und Kopfmodus (Block 2, 3, 5) ----
+  const pool = cameraPool(scene, source);
+  for (const camera of CAMERAS) {
+    if (!pool.includes(camera.id)) hidden.camera[camera.id] = "Diese Perspektive gibt es hier nicht.";
+  }
+  if (himIdentified) {
+    hidden.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
+    hidden.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
+  }
+
+  // ---- Umfeld ----
   for (const entry of ENVIRONMENTS) {
-    if (!allowedEnvs.includes(entry.id)) disabled.env[entry.id] = "Dieses Umfeld passt nicht zur Szene.";
+    if (!allowedEnvs.includes(entry.id)) hidden.env[entry.id] = "Dieses Umfeld passt nicht zur Szene.";
   }
 
-  // Lights
+  // ---- Licht ----
   if (envId === "env_balcony") {
-    disabled.light.light_tv = "Auf dem Balkon gibt es keinen Fernseher.";
-    disabled.light.light_lamp = "Auf dem Balkon steht keine Lampe.";
-    disabled.light.light_day = "In der Dämmerung gibt es kein Tageslicht.";
+    hidden.light.light_tv = "Auf dem Balkon gibt es keinen Fernseher.";
+    hidden.light.light_lamp = "Auf dem Balkon steht keine Lampe.";
+    hidden.light.light_day = "In der Dämmerung gibt es kein Tageslicht.";
   }
-  if (envId === "env_shower") disabled.light.light_flash = "In der Dusche blitzt niemand.";
-  if (envId === "env_car") disabled.light.light_tv = "Im Auto gibt es keinen Fernseher.";
-  if (envId === "env_bath") disabled.light.light_tv = "Im Badezimmer gibt es keinen Fernseher.";
+  if (envId === "env_shower") hidden.light.light_flash = "In der Dusche blitzt niemand.";
+  if (envId === "env_car") hidden.light.light_tv = "Im Auto gibt es keinen Fernseher.";
+  if (envId === "env_bath") hidden.light.light_tv = "Im Badezimmer gibt es keinen Fernseher.";
 
-  // Amount
+  // ---- Menge ----
   if (fluid === "none") {
-    for (const entry of AMOUNTS) disabled.amount[entry.id] = "Diese Szene zeigt keine Flüssigkeit.";
+    for (const entry of AMOUNTS) hidden.amount[entry.id] = "Diese Szene zeigt keine Flüssigkeit.";
   }
   if (scene?.id === "cum_face") {
-    disabled.amount.mid = "Ins Gesicht passt nur wenig.";
-    disabled.amount.high = "Ins Gesicht passt nur wenig.";
+    hidden.amount.mid = "Ins Gesicht passt nur wenig.";
+    hidden.amount.high = "Ins Gesicht passt nur wenig.";
   }
-  if (scene?.id === "cum_mouth") disabled.amount.high = "In den Mund passt nur wenig.";
+  if (scene?.id === "cum_mouth") hidden.amount.high = "In den Mund passt nur wenig.";
 
-  // Toys and holder
+  // ---- Spielzeug und Halter (Block 8) ----
   if (!toyAllowed) {
-    for (const toy of TOYS) disabled.toy[toy.id] = "Diese Szene nutzt kein Spielzeug.";
-    for (const holder of HOLDERS) disabled.holder[holder.id] = "Kein Spielzeug im Bild.";
+    for (const toy of TOYS) hidden.toy[toy.id] = "Diese Szene nutzt kein Spielzeug.";
+    for (const holder of HOLDERS) hidden.holder[holder.id] = "Kein Spielzeug im Bild.";
   }
-  // hand_action gilt nur mit Mann, bei Soloszenen ohne Bedeutung.
   const handAction = withMan && (Boolean(scene?.hand_action) || (scene?.id === "both" && holderId === "he"));
-  if (handAction) disabled.toy.toy_him = "Er hält sie, keine Hand frei.";
+  if (handAction) hidden.toy.toy_him = "Er hält sie, keine Hand frei.";
   if (toyForced === "wall") {
     autoSet.toyId = "toy_wall";
-    for (const toy of TOYS) if (toy.id !== "toy_wall") disabled.toy[toy.id] = "Am Kopfteil ist das Spielzeug festgesaugt.";
+    for (const toy of TOYS) if (toy.id !== "toy_wall") hidden.toy[toy.id] = "Am Kopfteil ist das Spielzeug festgesaugt.";
   }
   if (toyForced === "clit") {
     autoSet.toyId = "toy_clit";
-    for (const toy of TOYS) if (toy.id !== "toy_clit") disabled.toy[toy.id] = "Der Kitzler ist hier schon belegt.";
+    for (const toy of TOYS) if (toy.id !== "toy_clit") hidden.toy[toy.id] = "Der Kitzler ist hier schon belegt.";
   }
-  if (group === "anal" && toyAllowed && !toyForced && toyId) {
-    autoSet.toyId = "toy_vag";
-    disabled.toy.toy_anal = "Anal ist hier schon belegt.";
+  // Anal: der vaginale Dildo ist erlaubt, der anale gesperrt.
+  if (group === "anal" && toyAllowed && !toyForced) {
+    hidden.toy.toy_anal = "Anal ist hier schon belegt.";
+    if (toyId && toyId !== "toy_vag") autoSet.toyId = "toy_vag";
+  }
+  // Vaginalsex: umgekehrt.
+  if (scene?.id === "vag_sex" && toyAllowed && !toyForced) {
+    hidden.toy.toy_vag = "Die Scheide ist schon belegt.";
+    if (toyId && toyId !== "toy_anal") autoSet.toyId = "toy_anal";
   }
   // Block 8: bei Anal mit Penetration liegt ihre Hand nicht am Dildo.
   if (group === "anal" && penState === "inside" && !toyForced) {
-    disabled.holder.she = "Bei Anal liegen ihre Haende nicht am Dildo.";
+    hidden.holder.she = "Bei Anal liegen ihre Hände nicht am Dildo.";
     autoSet.holderId = "fixed";
-    disabled.toy.toy_anal = "Der Anus ist durch den Penis belegt.";
+    hidden.toy.toy_anal = "Der Anus ist durch den Penis belegt.";
   }
-  if (scene?.id === "vag_sex" && toyAllowed) {
-    autoSet.toyId = "toy_anal";
-    disabled.toy.toy_vag = "Die Scheide ist schon belegt.";
-  }
-  // "both" hält das Spielzeug an der Wand, darf aber "Er hält" wählen: dann gilt die Handregel.
   if (toyForced && scene?.id !== "both") autoSet.holderId = "fixed";
-  if (!withMan) disabled.holder.he = "Ohne Mann hält niemand anders.";
-  // R48: in pair scenes the dildo needs a holder, she does not hold it.
-  if (withMan && toyAllowed) disabled.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
+  if (!withMan) hidden.holder.he = "Ohne Mann hält niemand anders.";
+  // Paarszenen: sie hält den Dildo nicht.
+  if (withMan && toyAllowed) hidden.holder.she = "Im Paarbild braucht der Dildo einen Halter.";
 
-  // Pen and toy states
-  if (!withMan) {
-    for (const entry of PEN_STATES) disabled.pen[entry.id] = "Ohne Mann keine Einführung.";
+  // ---- Einführung (Block 7) ----
+  const penShown = withMan && group !== "after" && group !== "oral";
+  if (!penShown) {
+    for (const entry of PEN_STATES) hidden.pen[entry.id] = withMan ? "In dieser Szene gibt es keine Einführung." : "Ohne Mann keine Einführung.";
   } else if (scene?.pen_state_fixed) {
     autoSet.penState = scene.pen_state_fixed;
-    for (const entry of PEN_STATES) disabled.pen[entry.id] = FIXED_PEN_REASON[scene.pen_state_fixed] ?? "Diese Szene ist festgelegt.";
+    for (const entry of PEN_STATES) hidden.pen[entry.id] = FIXED_PEN_REASON[scene.pen_state_fixed] ?? "Diese Szene ist festgelegt.";
   }
   if (scene?.toy_state_fixed) {
     autoSet.toyState = scene.toy_state_fixed;
-    for (const entry of TOY_STATES) disabled.toyState[entry.id] = "Diese Szene ist festgelegt.";
+    for (const entry of TOY_STATES) hidden.toyState[entry.id] = "Diese Szene ist festgelegt.";
   }
 
-  // Aussehen (R51–R61)
+  // ---- Aussehen (R51–R61) ----
   if (ACCESS_SCENES.includes(scene?.id)) {
     for (const entry of OUTFITS) {
       if (OUTFIT_ACCESS.includes(entry.id)) continue;
-      disabled.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
+      hidden.outfit[entry.id] = entry.keep ? "Zugang blockiert." : "Diese Szene braucht Zugang.";
     }
   }
   // keep ist gesperrt, wo Flüssigkeit oder Zugang nackte Haut braucht.
-  if (KEEP_LOCKED.includes(scene?.id)) disabled.outfit.keep = "Hier muss die Stelle frei sein.";
-  if (scene?.id === "cum_belly" || scene?.id === "cum_breasts") {
-    disabled.outfit.bodysuit = "Bauch oder Brust muss frei sein.";
-  }
-  if (scene?.id === "cum_breasts") {
-    disabled.outfit.dress_lifted = "Bauch oder Brust muss frei sein.";
-  }
+  if (KEEP_LOCKED.includes(scene?.id)) hidden.outfit.keep = "Hier muss die Stelle frei sein.";
+  if (scene?.id === "cum_belly" || scene?.id === "cum_breasts") hidden.outfit.bodysuit = "Bauch oder Brust muss frei sein.";
+  if (scene?.id === "cum_breasts") hidden.outfit.dress_lifted = "Bauch oder Brust muss frei sein.";
 
-  // Du im Bild (R62–R72)
+  // ---- Du im Bild (Block 3) ----
   if (hisHeadMode !== "as_in_template" && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
-  if (himPresent && !hasHimSet) warnings.push("Referenzen von dir noetig.");
+  if (himPresent && !hasHimSet) warnings.push("Referenzen von dir nötig.");
   if (himIdentified) {
-    disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
-    disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
-    if (!HIM_DETAIL_OK.includes(scene?.id)) {
-      disabled.camera.cam_detail = "Detailaufnahme zeigt dein Gesicht nicht.";
-      disabled.camera.cam_face_detail = "Detailaufnahme zeigt dein Gesicht nicht.";
-    }
-    if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
+    if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position kaum sichtbar.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
+    if (DETAIL_CAMERAS.includes(cameraId)) warnings.push("Detailaufnahme zeigt dein Gesicht nicht.");
   }
   if (hisHeadMode === "anonymous" && (scene?.id === "cum_face" || scene?.id === "face_sitting")) {
-    warnings.push("Torso meist ausserhalb, keine Wiedererkennung.");
-  }
-  if (himIdentified && source === "him" && DETAIL_CAMERAS.includes(cameraId)) {
-    hisHead.visible = "Detailaufnahme aus deiner Hand: dein Gesicht ist hinter dem Handy.";
-  }
-  if (himIdentified && allowedCameras.length && !allowedCameras.some((id) => !disabled.camera[id])) {
-    hisHead.visible = "Diese Szene bietet nur POV. Waehle 'Nur Koerper'.";
+    warnings.push("Torso meist außerhalb, keine Wiedererkennung.");
   }
 
-  // Warnings
+  // ---- Warnungen ----
   if (resolution === "4K") warnings.push("12 Cent pro Lauf.");
   if (penState === "outside" || penState === "at_entrance") {
     if (cameraId === "cam_pov_low") warnings.push("Von unten sieht man die Einführung schlecht.");
@@ -250,7 +272,7 @@ export function computeAvailability(input) {
   if (cameraId === "cam_pov" && scene?.id === "oral_receiving") warnings.push("POV zeigt ihr Gesicht nicht, Detailaufnahme empfohlen.");
   if (lightId === "light_flash" && DAYLIGHT_ENVS.includes(envId)) warnings.push("Blitz am Tag wirkt gestellt.");
   if (DETAIL_CAMERAS.includes(cameraId) && scene?.id === "cum_face") warnings.push("Augen können angeschnitten werden.");
-  if (DETAIL_CAMERAS.includes(cameraId) && allowedCameras.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
+  if (DETAIL_CAMERAS.includes(cameraId) && pool.length > 1) warnings.push("Ausschnitt prüfen: Detailaufnahme einer Ganzkörperszene.");
   if (risk === "high") warnings.push("Risikoszene: rechne mit Ausschuss und mehreren Anläufen.");
 
   // R68/R69: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist.
@@ -266,38 +288,53 @@ export function computeAvailability(input) {
   }
   if (outfit === "keep" && sourceIsResult) warnings.push("Drift: das Ergebnis als Vorlage verändert die Frau. Besser das Original als Referenz setzen.");
 
-  // Scene list
-  if (scene?.id === "pronebone") {
-    for (const entry of scenes) {
-      if ((entry.fluid ?? "none") !== "none") disabled.scene[entry.id] = "Auf dem Bauch fließt nichts.";
-    }
-  }
+  // ---- Block 4: Szenenliste ----
   for (const entry of scenes) {
-    if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) disabled.scene[entry.id] = "Squirt braucht eine sichtbare Vulva.";
+    const reason = sceneHiddenReason(entry, { source, hisHeadMode });
+    if (reason) hidden.scene[entry.id] = reason;
   }
 
-  // Block 8: Squirting ist zuschaltbar, nicht gesperrt.
-  const vulvaVisible = Boolean(scene?.needs_visible_vulva) || /vulva/i.test(String(scene?.frame_anchor ?? ""));
-  if (scene && !withMan) disabled.squirt.on = "Ohne Mann keine Szene zum Zuschalten.";
-  else if (scene && !vulvaVisible) disabled.squirt.on = "Squirting braucht eine sichtbare Vulva.";
-  else if ((scene?.fluid ?? "none") === "squirt") disabled.squirt.on = "Diese Szene squirten ohnehin.";
+  // ---- Block 8: Squirting nur mit sichtbarer Vulva ----
+  if (!vulvaVisible) hidden.squirt.on = "Squirting braucht eine sichtbare Vulva.";
+  else if (fluid === "squirt") hidden.squirt.on = "Diese Szene squirten ohnehin.";
+
+  // Zusatzregel: bleibt genau eine Option übrig, wird sie gesetzt und als Zeile gezeigt.
+  const collapse = (key, field, options) => {
+    const visible = options.filter((option) => !hidden[key][option.id]);
+    if (visible.length === 1 && field) autoSet[field] = visible[0].id;
+    return visible.length;
+  };
+  collapse("source", "source", SOURCES);
+  collapse("camera", "cameraId", CAMERAS);
+  collapse("headMode", "hisHeadMode", HIS_HEAD_MODES);
+  collapse("pen", "penState", PEN_STATES);
+  collapse("toy", "toyId", TOYS);
+  collapse("holder", "holderId", HOLDERS);
+  collapse("light", "lightId", LIGHTS);
+  collapse("env", "envId", ENVIRONMENTS);
+  collapse("amount", "amount", AMOUNTS);
+  collapse("outfit", "outfit", OUTFITS);
 
   // Prüfungen: Gesicht, wenn es im Bild ist, sonst der Körper gegen die Referenz.
   const faceCheck = Boolean(scene) && scene.her_face_in_frame !== false;
   const bodyCheck = Boolean(scene) && scene.her_face_in_frame === false;
 
   return {
-    disabled, autoSet, warnings, risk, hisHead,
+    hidden, autoSet, warnings, risk,
+    // Altname für Aufrufer, die nur den Kopfmodus lesen.
+    disabled: hidden, hisHead: hidden.headMode,
     handAction,
     suggestedResolution: risk === "high" || fluid !== "none" ? "2K" : "1K",
     show: {
-      pen: group !== "after" && withMan,
+      pen: penShown,
       toy: toyAllowed,
       // Block 8: Halter und Spielzeugzustand nur, wenn wirklich ein Spielzeug gewählt ist.
       holder: toyAllowed && Boolean(toyId),
       toyState: toyAllowed && Boolean(toyId),
       amount: fluid !== "none",
       fluidPass: fluid !== "none",
+      headMode: withMan && hasHimSet,
+      squirt: !hidden.squirt.on,
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
     faceCheck,
@@ -312,9 +349,9 @@ export function resolveSelection({ scene, scenes = [], selection }) {
   let current = { ...selection };
   const changes = [];
 
-  const sceneReason = scene ? computeAvailability({ ...current, scene, scenes }).disabled.scene[scene.id] : null;
+  const sceneReason = scene ? computeAvailability({ ...current, scene, scenes }).hidden.scene[scene.id] : null;
   if (scene && sceneReason) {
-    const allowed = scenes.filter((entry) => !computeAvailability({ ...current, scene, scenes }).disabled.scene[entry.id]);
+    const allowed = scenes.filter((entry) => !computeAvailability({ ...current, scene, scenes }).hidden.scene[entry.id]);
     if (allowed.length) {
       changes.push({ field: "Szene", reason: sceneReason });
       current.sceneId = allowed[0].id;
@@ -333,19 +370,18 @@ export function resolveSelection({ scene, scenes = [], selection }) {
     }
 
     for (const [field, key] of Object.entries(FIELD_KEYS)) {
-      const reason = availability.disabled[key][current[field]];
+      const reason = availability.hidden[key][current[field]];
       if (!reason) continue;
-      const options = FIELD_OPTIONS[field].filter((option) => !availability.disabled[key][option.id]);
+      const options = FIELD_OPTIONS[field].filter((option) => !availability.hidden[key][option.id]);
       if (options.length) {
         current[field] = options[0].id;
         changes.push({ field, reason });
         changed = true;
       } else if (field === "cameraId") {
-        // Block 1: erst die Kameras der gewählten Quelle, dann die Detailaufnahmen.
-        const pool = [...(SOURCES.find((entry) => entry.id === current.source)?.cameras ?? []), ...DETAIL_CAMERAS];
-        const fallback = pool.find((id) => !availability.disabled.camera[id] && (scene?.cameras ?? []).includes(id));
-        current.cameraId = fallback ?? "";
-        changes.push({ field, reason: fallback ? "Perspektive gewechselt." : "Keine Perspektive moeglich." });
+        // Block 5: die Kamera wird nie leer.
+        const pool = cameraPool(scene, current.source);
+        current.cameraId = pool[0] ?? "";
+        changes.push({ field, reason: "Perspektive gewechselt." });
         changed = true;
       } else if (current[field]) {
         current[field] = "";
@@ -363,7 +399,9 @@ export function resolveSelection({ scene, scenes = [], selection }) {
   if (!current.amount && finalRules.show.amount) current.amount = "low";
   if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
   if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
-  if (!current.holderId && scene?.toy_allowed) current.holderId = "she";
+  if (!current.holderId && scene?.toy_allowed) {
+    current.holderId = HOLDERS.find((entry) => !finalRules.hidden.holder[entry.id])?.id ?? "";
+  }
 
   const seen = new Set();
   const unique = changes.filter((change) => {
@@ -389,29 +427,32 @@ export function scanPrompt(text) {
 export function validateSceneRequest({ scene, scenes = [], selection, prompt = "" }) {
   if (!scene) return ["Szene nicht gefunden."];
   const availability = computeAvailability({ ...selection, scene, scenes });
-  const disabled = availability.disabled;
+  const hidden = availability.hidden;
   const problems = [];
-  // Block 1: festgelegte Werte sind keine Fehler, auch wenn sie als gesperrt gelten.
+  // Block 1: festgelegte Werte sind keine Fehler, auch wenn sie als verborgen gelten.
   const forced = availability.autoSet;
   const isForced = (field, value) => forced[field] != null && forced[field] === value;
 
-  if (disabled.camera[selection.cameraId]) problems.push(disabled.camera[selection.cameraId]);
-  if (selection.source && disabled.source[selection.source]) problems.push(disabled.source[selection.source]);
-  if (selection.envId && disabled.env[selection.envId]) problems.push(disabled.env[selection.envId]);
-  if (selection.lightId && disabled.light[selection.lightId]) problems.push(disabled.light[selection.lightId]);
-  if (selection.toyId && disabled.toy[selection.toyId]) problems.push(disabled.toy[selection.toyId]);
-  if (selection.holderId && disabled.holder[selection.holderId]) problems.push(disabled.holder[selection.holderId]);
-  if (selection.penState && disabled.pen[selection.penState] && !isForced("penState", selection.penState)) problems.push(disabled.pen[selection.penState]);
-  if (selection.toyState && disabled.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(disabled.toyState[selection.toyState]);
-  if (selection.amount && disabled.amount[selection.amount]) problems.push(disabled.amount[selection.amount]);
-  if (selection.outfit && disabled.outfit[selection.outfit]) problems.push(disabled.outfit[selection.outfit]);
-  if (selection.hisHeadMode !== "as_in_template" && selection.hisHeadMode && !selection.himAssetId) problems.push("Referenzen von dir noetig.");
-  if (availability.disabled.hisHead?.[selection.hisHeadMode]) problems.push(availability.disabled.hisHead[selection.hisHeadMode]);
-  if (!selection.cameraId) problems.push("Keine Perspektive moeglich.");
+  if (hidden.scene[scene.id]) problems.push(hidden.scene[scene.id]);
+  if (selection.source && hidden.source[selection.source]) problems.push(hidden.source[selection.source]);
+  if (selection.cameraId && hidden.camera[selection.cameraId]) problems.push(hidden.camera[selection.cameraId]);
+  // Block 5: 409 nur, wenn die Kamera leer ist und die Quelle gar keine besitzt.
+  const sourceCameras = SOURCES.find((entry) => entry.id === selection.source)?.cameras ?? [];
+  if (!selection.cameraId && !sourceCameras.length) problems.push("Diese Quelle hat in der Szene keine Kamera.");
+  if (selection.envId && hidden.env[selection.envId]) problems.push(hidden.env[selection.envId]);
+  if (selection.lightId && hidden.light[selection.lightId]) problems.push(hidden.light[selection.lightId]);
+  if (selection.toyId && hidden.toy[selection.toyId]) problems.push(hidden.toy[selection.toyId]);
+  if (selection.holderId && hidden.holder[selection.holderId]) problems.push(hidden.holder[selection.holderId]);
+  if (selection.penState && hidden.pen[selection.penState] && !isForced("penState", selection.penState)) problems.push(hidden.pen[selection.penState]);
+  if (selection.toyState && hidden.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(hidden.toyState[selection.toyState]);
+  if (selection.amount && hidden.amount[selection.amount]) problems.push(hidden.amount[selection.amount]);
+  if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
+  if (selection.hisHeadMode && selection.hisHeadMode !== "as_in_template" && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
+  if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
 
   // R67/R72/R73: ohne genug Referenzen startet kein Lauf.
   const refs = (selection.identityAssetIds ?? []).filter(Boolean).length;
-  const needed = minReferences(scene, { himIdentified: selection.hisHeadMode === "visible" });
+  const needed = minReferences(scene);
   if (refs < needed) {
     problems.push(scene.her_face_in_frame === false
       ? "Mindestens eine Referenz nötig."
@@ -424,7 +465,7 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
     if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) problems.push("Der Identitätsblock fehlt.");
   }
 
-  return problems;
+  return [...new Set(problems)];
 }
 
 // R84: an assertion never demands a place the scene hides.

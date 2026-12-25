@@ -6,7 +6,7 @@ import { IDENTITY_MARKER } from "@/lib/sceneCatalog";
 const GREEN = 1000;
 
 // Section 2: characters, a live counter and the short mode switch.
-export default function ScenePromptFields({ promptEn, promptDe, onChangeEn, limit = 1500, compact, onCompact }) {
+export default function ScenePromptFields({ promptEn, promptDe, onChangeEn, limit = 1500, compact, onCompact, locked = false }) {
   const chars = promptEn.length;
   const hard = Math.floor(limit * 0.9);
   const tone = chars > TARGET_CHARS ? "text-destructive" : chars > GREEN ? "text-yellow-600" : "text-green-600";
@@ -19,23 +19,25 @@ export default function ScenePromptFields({ promptEn, promptDe, onChangeEn, limi
           <label htmlFor="scene-prompt" className="text-[13px] text-muted-foreground">Prompt (englisch, editierbar)</label>
           <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
             Kurzmodus
-            <Switch aria-label="Kurzmodus" checked={Boolean(compact)} onCheckedChange={onCompact} />
+            <Switch aria-label="Kurzmodus" checked={Boolean(compact)} onCheckedChange={onCompact} disabled={locked} />
           </label>
         </div>
         <Textarea
           id="scene-prompt"
           value={promptEn}
           onChange={(event) => onChangeEn(event.target.value)}
+          readOnly={locked}
+          disabled={locked}
           className="min-h-40 text-base md:text-sm"
-          placeholder="Erst Szene und Optionen wählen, dann Prompt bauen."
+          placeholder={locked ? "Erst Quelle und Szene wählen" : "Prompt bauen, dann hier prüfen."}
         />
         <p className={`mt-1 text-[12px] ${tone}`}>
           {chars.toLocaleString("de-DE")} / {Number(limit).toLocaleString("de-DE")} Zeichen
           {chars > hard ? " · Senden gesperrt" : chars > TARGET_CHARS ? " · über dem Ziel 1.250" : ""}
         </p>
-        {/* Block 10: der Identitätsblock muss im Prompt stehen. */}
-        <p className={`mt-1 text-[12px] ${hasMarker ? "text-green-600" : "text-destructive"}`}>
-          Identitätsblock: {hasMarker ? "vorhanden" : "fehlt, wird beim Senden eingesetzt"}
+        {/* Block 10: der Identitätsblock wird beim Senden selbstheilend eingesetzt. */}
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          {hasMarker ? "Identitätsblock: vorhanden" : "Identitätsblock wird eingesetzt."}
         </p>
       </div>
       <div>

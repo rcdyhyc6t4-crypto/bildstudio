@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { assetForEditor, uploadFile } from "@/lib/assets";
 
 // Upload field: every picture becomes a private ImageAsset with a 400 px thumbnail.
-export default function AssetPicker({ label, max, value, onChange, hint }) {
+// onLibrary: der Slot öffnet die Bibliothek selbst, dann gibt es hier nur einen Knopf.
+export default function AssetPicker({ label, max, value, onChange, hint, onLibrary }) {
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
 
@@ -76,11 +77,11 @@ export default function AssetPicker({ label, max, value, onChange, hint }) {
           />
         </label>
       )}
-      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy || value.length >= max} onClick={() => setPicking(true)}>
+      <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy || value.length >= max} onClick={() => (onLibrary ? onLibrary() : setPicking(true))}>
         <Images /> Aus Bibliothek
       </Button>
       {hint && <p className="mt-1.5 text-[13px] text-muted-foreground">{hint}</p>}
-      {picking && <AssetPickDialog onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
+      {picking && !onLibrary && <AssetPickDialog onClose={() => setPicking(false)} onPick={takeFromLibrary} />}
     </div>
   );
 }

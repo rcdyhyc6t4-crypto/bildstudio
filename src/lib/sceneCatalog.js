@@ -124,19 +124,43 @@ export const CAMERAS = [
 // Block 1: die Detailaufnahme bleibt eine eigene Ausschnittsart.
 export const DETAIL_CAMERAS = ["cam_detail", "cam_face_detail"];
 
-// Block 1: wer die Aufnahme macht.
+// Block 2: welche Kamera zu welcher Quelle gehört. Die Detailaufnahmen hängen
+// nicht davon ab, wer das Handy hält, und stehen deshalb bei allen drei Quellen.
+export const SOURCE_CAMERAS = {
+  him: ["cam_pov", "cam_pov_low", "cam_detail", "cam_face_detail"],
+  her: ["cam_self", "cam_self_low", "cam_detail", "cam_face_detail"],
+  third: ["cam_third", "cam_third_low", "cam_detail", "cam_face_detail"],
+};
+
 export const SOURCES = [
-  { id: "him", label: "Ich nehme auf", cameras: ["cam_pov", "cam_pov_low"] },
-  { id: "her", label: "Sie nimmt auf", cameras: ["cam_self", "cam_self_low"] },
-  { id: "third", label: "Ein Dritter", cameras: ["cam_third", "cam_third_low"] },
+  { id: "him", label: "Ich nehme auf", cameras: SOURCE_CAMERAS.him },
+  { id: "her", label: "Sie nimmt auf", cameras: SOURCE_CAMERAS.her },
+  { id: "third", label: "Ein Dritter", cameras: SOURCE_CAMERAS.third },
 ];
+
+// Block 3: Szenen ohne dritt-Perspektive lassen sich mit Gesicht nicht drehen.
+export const THIRD_CAMERAS = ["cam_third", "cam_third_low"];
+
+// Block 2: hier hat sie keine Hand frei, "Sie nimmt auf" entfällt.
+export const NO_SELF = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge"];
 
 export const allowedSources = (scene) => {
   if (!scene) return [];
-  if (scene.with_man === false) return ["her", "third"];
   const own = scene.cameras ?? [];
-  if (own.some((id) => DETAIL_CAMERAS.includes(id))) return ["him", "her", "third"];
-  return SOURCES.filter((entry) => entry.cameras.some((id) => own.includes(id))).map((entry) => entry.id);
+  const noSelf = Boolean(scene.no_self) || NO_SELF.includes(scene.id);
+  return SOURCES.filter((entry) => {
+    // Soloszenen: niemand filmt von außen, der Mann ist nicht da.
+    if (entry.id === "him" && scene.with_man === false) return false;
+    if (entry.id === "her" && noSelf) return false;
+    return entry.cameras.some((id) => own.includes(id));
+  }).map((entry) => entry.id);
+};
+
+// Block 6: jede Szene mit Mann bekommt die dritte Perspektive dazu.
+const sceneCameras = (scene) => {
+  const own = scene.cameras ?? [];
+  if (!scene.with_man) return own;
+  return [...new Set([...own, ...THIRD_CAMERAS])];
 };
 
 // Block 8: Squirting ist zuschaltbar, nicht gesperrt.
@@ -244,10 +268,9 @@ export const HEAD_MODES = [
   { id: "looking_at_camera", label: "Blick in die Kamera", en: "Head turned toward the camera, eyes to the lens.", de: "Kopf zur Kamera gedreht, Blick in die Linse." },
 ];
 
-// Block 1: der Mann im Bild ist eine Kopfwahl, kein Schalter.
+// Block 3: der Kopfmodus im Szenenmodus. as_in_template gilt nur für die Vorlage.
 export const HIS_HEAD_MODES = [
-  { id: "as_in_template", label: "Nicht im Bild" },
-  { id: "anonymous", label: "Nur Koerper" },
+  { id: "anonymous", label: "Nur Körper" },
   { id: "visible", label: "Gesicht sichtbar" },
 ];
 
@@ -490,18 +513,24 @@ const OVERRIDES = {
 export const withSlug = (rows = []) =>
   (rows ?? []).map((row) => {
     const slug = row.slug || row.id;
-    return { ...row, id: slug,
+    const merged = { ...row, id: slug, ...(OVERRIDES[slug] ?? {}) };
+    return { ...merged,
       ...(TOY_SCENES.includes(slug) ? { toy_allowed: true } : {}),
-      ...(OVERRIDES[slug] ?? {}),
+      no_self: Boolean(row.no_self || NO_SELF.includes(slug)),
+      cameras: sceneCameras(merged),
       her_face_in_frame: FACE_ANCHOR[slug]?.[0] ?? true,
       frame_anchor: FACE_ANCHOR[slug]?.[1] ?? "",
       dbId: row.id };
   });
 
-export const SCENES = RAW_SCENES.map((scene) => ({
-  ...scene,
-  ...(TOY_SCENES.includes(scene.id) ? { toy_allowed: true } : {}),
-  ...(OVERRIDES[scene.id] ?? {}),
-  her_face_in_frame: FACE_ANCHOR[scene.id]?.[0] ?? true,
-  frame_anchor: FACE_ANCHOR[scene.id]?.[1] ?? "",
-}));
+export const SCENES = RAW_SCENES.map((scene) => {
+  const merged = { ...scene, ...(OVERRIDES[scene.id] ?? {}) };
+  return {
+    ...merged,
+    ...(TOY_SCENES.includes(scene.id) ? { toy_allowed: true } : {}),
+    no_self: NO_SELF.includes(scene.id),
+    cameras: sceneCameras(merged),
+    her_face_in_frame: FACE_ANCHOR[scene.id]?.[0] ?? true,
+    frame_anchor: FACE_ANCHOR[scene.id]?.[1] ?? "",
+  };
+});

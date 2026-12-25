@@ -16,7 +16,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, SCENES, withSlug } from "@/lib/sceneCatalog";
+import { LIGHTS, SCENES, allowedSources, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -61,6 +61,11 @@ export const seedScenes = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     if (context.user?.role !== "admin") return { error: "Nur als Admin." };
+    // Block 6: jede Szene muss mindestens zwei Quellen können.
+    const thin = SCENES.filter((scene) => allowedSources(scene).length < 2);
+    if (thin.length) {
+      return { error: `Szene ohne Kamera für zwei Quellen: ${thin.map((scene) => scene.label_de).join(", ")}.` };
+    }
     const admin = context.getBase44().asServiceRole;
     const existing = await admin.entities.Scene.list({ limit: 200 });
     const bySlug = new Map((existing.items ?? []).map((row) => [row.slug || row.id, row]));
