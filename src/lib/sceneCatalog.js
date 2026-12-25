@@ -344,18 +344,18 @@ const SCENE_POSES = {
   spooning: ["side"],
   pronebone: ["stomach"],
   face_down_ass_up: ["allfours", "stomach"],
-  pull_out: ["back", "back_raised", "allfours", "side"],
-  creampie: ["back", "back_raised", "allfours", "side"],
-  anal_creampie: ["allfours", "side", "back_raised"],
+  pull_out: ["back", "back_raised"],
+  creampie: ["back", "back_raised"],
+  anal_creampie: ["allfours", "side"],
   anal_sex: ["allfours", "stomach", "stand_bent", "side"],
   anal_fingers: ["allfours", "stand_bent"],
   both: ["allfours", "stand_bent"],
-  cum_belly: ["back", "back_raised", "side", "sit_back"],
-  cum_breasts: ["back", "back_raised", "side", "sit_back"],
+  cum_belly: ["back", "back_raised"],
+  cum_breasts: ["back", "back_raised"],
   cum_face: ["back", "back_raised", "side", "kneel"],
   cum_mouth: ["back", "back_raised", "side", "kneel"],
-  cum_back: ["stomach", "allfours", "side"],
-  squirt_fuck: ["allfours", "stand_bent", "back"],
+  cum_back: ["stomach", "allfours"],
+  squirt_fuck: ["allfours", "stand_bent"],
   squirt_riding: ["sit", "sit_back"],
   double_stim: ["allfours", "stand_bent"],
   after_sex: ["back", "side", "stomach"],
@@ -385,9 +385,9 @@ const PAIRS = {
     side: ["head"],
     sit: ["front_sit", "head", "below"],
     sit_back: ["front_sit", "head"],
-    kneel: ["front_stand", "front_sit", "head"],
-    allfours: ["front_sit", "head"],
-    stand_bent: ["head", "front_stand"],
+    kneel: ["front_stand", "front_sit", "head", "below"],
+    allfours: ["front_sit", "head", "below"],
+    stand_bent: ["head", "front_stand", "front_sit"],
   },
   vaginal: {
     back: ["above", "front_stand"],
@@ -396,7 +396,7 @@ const PAIRS = {
     stomach: ["above", "behind"],
     sit: ["below", "front_sit"],
     sit_back: ["below", "front_sit"],
-    kneel: ["front_stand", "behind"],
+    kneel: ["front_stand", "behind", "below"],
     allfours: ["behind", "behind_stand"],
     stand: ["behind_stand", "above"],
     stand_bent: ["behind_stand", "behind"],
@@ -464,9 +464,10 @@ export function scenePose(scene) {
   if (/lies flat on her stomach|lies on her stomach/i.test(action)) return "stomach";
   if (/lies on her side|both lie on their side/i.test(action)) return "side";
   if (/lies on (her|their) back|collapsed on their backs|lies on her back/i.test(action)) return "back";
-  if (/kneels/i.test(action)) return "kneel";
-  if (/sits/i.test(action)) return "sit";
-  if (/stands|bends over/i.test(action)) return "stand_bent";
+  // Nur ihre eigene Haltung zählt: "er kniet" beschreibt nicht sie.
+  if (/she kneels/i.test(action)) return "kneel";
+  if (/she sits/i.test(action)) return "sit";
+  if (/she stands|she bends over/i.test(action)) return "stand_bent";
   return "";
 }
 

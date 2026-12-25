@@ -175,6 +175,14 @@ export function computeAvailability(input) {
       ? "Sie hat in dieser Stellung keine Hand frei."
       : "Diese Szene lässt diese Quelle nicht zu.";
   }
+  // Block 3: mit deinem Gesicht im Bild braucht es eine weite Perspektive.
+  if (himIdentified) {
+    for (const entry of SOURCES) {
+      if (hidden.source[entry.id]) continue;
+      const wide = cameraPool(scene, entry.id).filter((id) => THIRD_CAMERAS.includes(id));
+      if (!wide.length) hidden.source[entry.id] = "Mit deinem Gesicht im Bild fehlt hier eine weite Perspektive.";
+    }
+  }
 
   // ---- Block 3: du im Bild ----
   // In einer Soloszene ist dein Körper nicht Teil des Bildes: nur eine Hand,
@@ -199,7 +207,8 @@ export function computeAvailability(input) {
   const himByHer = (id) => !herChosen || (table[herChosen] ?? []).includes(id);
   // Eine Seite wird nie leer: passt nichts mehr, bleibt die Auswahl stehen.
   const pruneHer = herValid.some(herByHim);
-  const pruneHim = himOptions.some(himByHer);
+  // Deine Haltungen schränkt nur eine ausdrückliche Wahl ihrer Haltung ein.
+  const pruneHim = poses.includes(hisPose) && himOptions.some(himByHer);
   for (const entry of HER_POSES) {
     if (!poses.includes(entry.id)) hidden.pose[entry.id] = "Diese Haltung gibt die Szene nicht her.";
     else if (pruneHer && !herByHim(entry.id)) hidden.pose[entry.id] = "Passt nicht zu deiner Haltung.";
