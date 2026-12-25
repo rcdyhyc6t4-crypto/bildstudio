@@ -17,7 +17,7 @@ import { buildRemovePrompt, subjectOf } from "@/lib/removeOptions";
 import { editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-const ANSWERS = { subject: "object", fill: "background", scope: "exact", detail: "" };
+const ANSWERS = { subject: "object", fill: "background", scope: "exact", detail: "", spot: "none", depth: "", hold: "free" };
 const INSERT = { product: "dildo", place: "vagina", size: "match", detail: "", view: "", depth: "", held: "held" };
 
 // Etwas entfernen oder etwas hinzufügen: Stelle markieren, Fragen beantworten, Bild neu erzeugen.
@@ -85,7 +85,10 @@ export default function RemoveStudio() {
           toy: product, place: insert.place, size: insert.size, detail: insert.detail, depth: insert.depth,
           held: insert.place === "hand" || insert.held !== "alone",
         })
-        : buildRemovePrompt({ subjectId: answers.subject, fillId: answers.fill, scopeId: answers.scope, detail: answers.detail });
+        : buildRemovePrompt({
+          subjectId: answers.subject, fillId: answers.fill, scopeId: answers.scope, detail: answers.detail,
+          spotId: answers.spot, depth: answers.depth, held: answers.hold === "held",
+        });
       const response = await editImage({
         data: {
           model, prompt, base: source.dataUrl, mask,
