@@ -155,8 +155,10 @@ export function computeAvailability(input) {
   const noSelf = Boolean(scene?.no_self) || NO_SELF.includes(scene?.id);
 
   // Block 3: "Gesicht sichtbar" heißt, er ist im Bild, und POV fällt weg.
+  // Ohne verankerte Referenz von dir gibt es kein Gesicht: ein gespeicherter
+  // Kopfmodus zählt dann nicht und erzeugt keine Warnung.
   const headWanted = hisHeadMode === "visible";
-  const himIdentified = headWanted && withMan;
+  const himIdentified = headWanted && withMan && hasHimSet;
   const himPresent = withMan && hisHeadMode !== "as_in_template" && Boolean(hisHeadMode);
   const vulvaVisible = Boolean(scene?.needs_visible_vulva) || /vulva/i.test(String(scene?.frame_anchor ?? ""));
 
@@ -292,9 +294,9 @@ export function computeAvailability(input) {
 
   // ---- Du im Bild (Block 3) ----
   if (hisHeadMode !== "as_in_template" && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
-  if (himPresent && !hasHimSet) warnings.push("Referenzen von dir nötig.");
+  // Ohne Referenz bleibt der Mann anonym: das braucht kein Bild von dir.
   if (himIdentified) {
-    if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position kaum sichtbar.");
+    // Der Hinweis zur Position steht direkt unter dem Kopfmodus, nicht als Warnung davor.
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
     if (DETAIL_CAMERAS.includes(cameraId)) warnings.push("Detailaufnahme zeigt dein Gesicht nicht.");
   }
