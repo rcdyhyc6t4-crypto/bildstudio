@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import ToyImageSlot from "@/components/toys/ToyImageSlot";
-import ToyZoneEditor from "@/components/toys/ToyZoneEditor";
+import ToyMarkerEditor from "@/components/toys/ToyMarkerEditor";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +21,7 @@ const VIEWS = [
   ["back", "Hinten"],
   ["top", "Oben"],
 ];
-const EMPTY = { name: "", kind: "dildo", color: "", material: "", length_cm: "", diameter_cm: "", notes: "", usage: "insert", insertable_cm: "", insert_x: null, insert_y: null, grip_x: null, grip_y: null };
+const EMPTY = { name: "", kind: "dildo", color: "", material: "", length_cm: "", diameter_cm: "", notes: "", usage: "insert", insertable_cm: "", markers: [] };
 
 // Ein Toy anlegen oder ändern: Bilder je Ansicht und die Maße für die richtige Größe.
 export default function ToyForm({ toy, onClose }) {
@@ -52,6 +52,11 @@ export default function ToyForm({ toy, onClose }) {
 
   const set = (key, value) => setFields((current) => ({ ...current, [key]: value }));
 
+  // Nur Ansichten mit Bild lassen sich markieren.
+  const markerViews = VIEWS
+    .map(([view, label]) => ({ id: view, label, asset: assets[view] }))
+    .filter((entry) => entry.asset);
+
   const save = async () => {
     if (!fields.name.trim()) return toast.error("Bitte erst einen Namen eingeben.");
     setBusy(true);
@@ -66,11 +71,8 @@ export default function ToyForm({ toy, onClose }) {
         ...(fields.diameter_cm !== "" && { diameter_cm: Number(fields.diameter_cm) }),
         usage: fields.usage === "place" ? "place" : "insert",
         insertable_cm: fields.usage === "place" || fields.insertable_cm === "" ? null : Number(fields.insertable_cm),
-        // Markierungen liegen als Prozent der Bildfläche am Datensatz.
-        insert_x: fields.insert_x ?? null,
-        insert_y: fields.insert_y ?? null,
-        grip_x: fields.grip_x ?? null,
-        grip_y: fields.grip_y ?? null,
+        // Markierungen liegen als Anteile der Bildfläche am Datensatz.
+        markers: fields.markers ?? [],
       };
       // Was entfernt wurde, wird auch am Datensatz gelöscht.
       VIEWS.forEach(([view]) => {
@@ -136,11 +138,11 @@ export default function ToyForm({ toy, onClose }) {
                 onLibrary={() => setPicking(view)}
               />
             ))}
-            {/* Die Markierungen sitzen auf dem Bild des ganzen Toys. */}
-            {assets.full ? (
-              <ToyZoneEditor image={assets.full} value={fields} onChange={setFields} />
+            {/* Markierungen auf jedem vorhandenen Bild: Einführung und Hand. */}
+            {markerViews.length ? (
+              <ToyMarkerEditor views={markerViews} value={fields} onChange={setFields} />
             ) : (
-              <p className="text-[11px] text-muted-foreground">Mit einem Bild unter „Ganzes Toy" lassen sich Einführung und Hand darauf markieren.</p>
+              <p className="text-[11px] text-muted-foreground">Mit einem Bild lassen sich Einführung und Hand darauf markieren.</p>
             )}
           </div>
 

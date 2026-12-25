@@ -63,7 +63,7 @@ export default function RemoveStudio() {
       sizeText: sizeTextOf(toy),
       usageText: usageTextOf(toy),
       // Die Hand hält es nur, wenn es auch gehalten wird.
-      gripText: insert.place === "hand" ? gripTextOf(toy) : "",
+      gripText: insert.place === "hand" ? gripTextOf(toy, insert.view) : "",
       img: signed_url ?? null,
     };
   };

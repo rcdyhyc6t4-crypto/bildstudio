@@ -57,21 +57,28 @@
       "type": "number",
       "description": "Wie viel davon eingef\u00fchrt wird, in Zentimetern"
     },
-    "insert_x": {
-      "type": "number",
-      "description": "Markierung Einf\u00fchrung, waagerecht, 0 bis 1"
-    },
-    "insert_y": {
-      "type": "number",
-      "description": "Markierung Einf\u00fchrung, senkrecht, 0 bis 1"
-    },
-    "grip_x": {
-      "type": "number",
-      "description": "Markierung Hand, waagerecht, 0 bis 1"
-    },
-    "grip_y": {
-      "type": "number",
-      "description": "Markierung Hand, senkrecht, 0 bis 1"
+    "markers": {
+      "type": "array",
+      "description": "Markierungen auf den Bildern: Ansicht, Art (insert_start, insert_end, grip) und die Lage als Anteil 0 bis 1",
+      "items": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "type": "string",
+            "description": "full, front, side, back oder top"
+          },
+          "kind": {
+            "type": "string",
+            "description": "insert_start, insert_end oder grip"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        }
+      }
     },
     "notes": {
       "type": "string",

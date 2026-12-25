@@ -46,12 +46,30 @@ export const usageTextOf = (toy) => {
   return "";
 };
 
-// Wo die Hand es hält: die Markierung sitzt am Bild des ganzen Toys.
-export const gripTextOf = (toy) => {
-  if (toy?.grip_y == null) return "";
-  if (toy.grip_y < 0.34) return " The hand holds it near the tip end.";
-  if (toy.grip_y > 0.66) return " The hand holds it near the base.";
-  return " The hand holds it in the middle.";
+// Markierungen einer Ansicht, sonst irgendeine vorhandene.
+export const markersFor = (toy, view) => {
+  const all = toy?.markers ?? [];
+  const chosen = view ? all.filter((marker) => marker.view === view) : [];
+  return chosen.length ? chosen : all;
+};
+
+// Wo die Hand es hält: entlang der markierten Strecke des eingeführten Teils.
+export const gripTextOf = (toy, view) => {
+  const markers = markersFor(toy, view);
+  const grip = markers.find((marker) => marker.kind === "grip");
+  if (!grip) return "";
+  const start = markers.find((marker) => marker.kind === "insert_start");
+  const end = markers.find((marker) => marker.kind === "insert_end");
+  if (!start || !end) return " The hand holds it at the marked spot.";
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = dx * dx + dy * dy;
+  if (!length) return " The hand holds it at the marked spot.";
+  // 0 ist der Anfang der Strecke, 1 ihr Ende: davor sitzt der Griff an der Spitze.
+  const ratio = ((grip.x - start.x) * dx + (grip.y - start.y) * dy) / length;
+  if (ratio < 0.35) return " The hand holds it right at the inserted end.";
+  if (ratio > 0.8) return " The hand holds it at the base, away from the inserted end.";
+  return " The hand holds it just outside the body.";
 };
 
 // Wo das Objekt im Bild liegt: die Markierung zeigt die genaue Stelle.
