@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
+import PromptImages from "@/components/scene/PromptImages";
 import ToyPicker from "@/components/scene/ToyPicker";
 import ResultPersons from "@/components/assets/ResultPersons";
 import OptionSelect from "@/components/studio/OptionSelect";
@@ -37,6 +38,9 @@ export default function PromptStudio() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  // Jedes Bild einzeln wählbar: was abgewählt ist, reist nicht mit und kostet nichts.
+  const [personAssets, setPersonAssets] = useState([]);
+  const [excluded, setExcluded] = useState([]);
   const queryClient = useQueryClient();
 
   const { data: snippetData } = useQuery({
@@ -47,7 +51,8 @@ export default function PromptStudio() {
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
-  const sets = setData?.items ?? [];
+  // Stabil halten: sonst lädt die Bildliste bei jedem Rendern neu.
+  const sets = useMemo(() => setData?.items ?? [], [setData]);
   const toyOptions = [{ id: "", label: "Kein Spielzeug" }, ...TOYS];
   const toy = TOYS.find((entry) => entry.id === toyId) ?? null;
 
@@ -78,12 +83,6 @@ export default function PromptStudio() {
     setPersonIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
   };
 
-  const assetsOf = async (setId) => {
-    const set = sets.find((row) => row.id === setId);
-    const list = await Promise.all((set?.asset_ids ?? []).filter(Boolean).map((id) => base44.entities.ImageAsset.get(id).catch(() => null)));
-    return list.filter(Boolean);
-  };
-
   const takeAsset = async (asset) => {
     const prepared = await assetForEditor(asset);
     if (picking === "env") setEnvAsset([prepared]);
@@ -91,35 +90,64 @@ export default function PromptStudio() {
     setPicking(null);
   };
 
+  // Die Bilder der gewählten Personen, damit jedes einzeln wählbar ist.
+  useEffect(() => {
+    let active = true;
+    setExcluded([]);
+    const ids = personIds.flatMap((id) => sets.find((row) => row.id === id)?.asset_ids ?? []).filter(Boolean);
+    if (!ids.length) {
+      setPersonAssets([]);
+      return () => { active = false; };
+    }
+    Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
+      .then((list) => { if (active) setPersonAssets(list.filter(Boolean)); });
+    return () => { active = false; };
+  }, [personIds, sets]);
+
+  const imageItems = [
+    ...personAssets.map((asset) => ({
+      key: asset.id,
+      label: asset.name || "Person",
+      image: { file_uri: asset.thumbnail_url || asset.file_url },
+    })),
+    ...(envAsset[0] ? [{ key: "env", label: "Umfeld", src: envAsset[0].preview ?? envAsset[0].dataUrl }] : []),
+    ...(toyAsset[0]
+      ? [{ key: "toy", label: "Spielzeug", src: toyAsset[0].preview ?? toyAsset[0].dataUrl }]
+      : toy ? [{ key: "toy", label: "Spielzeug", src: toy.img }] : []),
+  ];
+  const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
+  const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
+
   const run = async () => {
     if (!prompt.trim()) return toast.error("Bitte erst einen Prompt wählen.");
     if (!personIds.length) return toast.error("Bitte wählen, wer im Bild sein soll.");
     setBusy(true);
     setError(null);
     try {
-      // Die erste gewählte Person liefert das Basisbild, alle weiteren Bilder reisen als Referenz mit.
-      const lists = [];
-      for (const id of personIds) lists.push(await assetsOf(id));
-      const all = lists.flat();
-      if (!all.length) throw new Error("In diesen Referenz-Sets sind keine Bilder mehr.");
-      const baseAsset = all.find((asset) => (asset.coverage ?? []).includes("full")) ?? all[0];
+      // Nur die ausgewählten Bilder reisen mit: jedes weitere kostet zusätzlich.
+      const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
+      if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
+      const baseAsset = usable.find((asset) => (asset.coverage ?? []).includes("full")) ?? usable[0];
       const base = await assetForEditor(baseAsset);
       const references = [];
-      for (const asset of all.filter((entry) => entry.id !== baseAsset.id).slice(0, 3)) {
+      for (const asset of usable.filter((entry) => entry.id !== baseAsset.id).slice(0, 3)) {
         references.push((await assetForEditor(asset)).dataUrl);
       }
 
       // Umfeld und Spielzeug kommen als Bild mit und werden im Prompt benannt.
       const additions = [];
-      if (envAsset[0]) {
+      if (envAsset[0] && !excluded.includes("env")) {
         references.push(envAsset[0].dataUrl);
         additions.push(BLOCKS.envRef.en.replace("{n}", String(references.length + 1)));
       }
       // Das Spielzeug reist in der Ansicht mit, in der es im Prompt steht.
-      let toySource = toyAsset[0]?.dataUrl ?? null;
-      if (!toySource && toy) {
-        const made = await getToyView({ data: { name: toyProductName(toy.label), view: toyView } }).catch(() => null);
-        toySource = made?.asset ? (await assetForEditor(made.asset)).dataUrl : (toy.img ?? null);
+      let toySource = null;
+      if (!excluded.includes("toy")) {
+        toySource = toyAsset[0]?.dataUrl ?? null;
+        if (!toySource && toy) {
+          const made = await getToyView({ data: { name: toyProductName(toy.label), view: toyView } }).catch(() => null);
+          toySource = made?.asset ? (await assetForEditor(made.asset)).dataUrl : (toy.img ?? null);
+        }
       }
       if (toySource) {
         references.push(toySource);
@@ -226,6 +254,9 @@ export default function PromptStudio() {
             )}
             {toy && <AssetSlot label="Eigenes Spielzeugbild (optional, sonst die gewählte Ansicht)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
 
+            {/* Jedes Bild einzeln: was abgewählt ist, wird nicht gesendet. */}
+            <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />
+
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
@@ -237,9 +268,10 @@ export default function PromptStudio() {
           <div className="sticky bottom-0 border-t bg-background py-3">
             {!personIds.length && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Person.</p>}
             {!snippet && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !personIds.length || !prompt.trim()} onClick={run}>
+            {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !usableCount || !prompt.trim()} onClick={run}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : !personIds.length || !prompt.trim() ? "Bitte auswählen" : "Senden"}
+              {busy ? "Läuft …" : !usableCount || !prompt.trim() ? "Bitte auswählen" : "Senden"}
             </Button>
           </div>
         </section>
