@@ -326,6 +326,7 @@ const SCENE_POSES = {
   deepthroat: ["kneel", "allfours", "stand_bent"],
   oral_receiving: ["back", "back_raised", "sit_back"],
   face_sitting: ["kneel", "sit", "allfours"],
+  deepthroat_edge: ["back"],
   balls_licking: ["kneel", "allfours", "sit"],
   vag_sex: ["back", "side", "allfours", "stomach", "sit_back", "stand_bent"],
   missionary: ["back", "back_raised"],
@@ -363,6 +364,99 @@ const SCENE_POSES = {
 
 export const posesOf = (scene) => SCENE_POSES[scene?.id] ?? [];
 
+// Block 4: deine Haltung. Zusammen mit ihrer Haltung entscheidet sie, was möglich ist.
+export const HIM_POSES = [
+  { id: "above", label: "Über ihr", en: "above her, weight on his arms", de: "über ihr, auf die Arme gestützt" },
+  { id: "behind", label: "Hinter ihr, kniend", en: "behind her, kneeling", de: "hinter ihr kniend" },
+  { id: "behind_stand", label: "Hinter ihr, stehend", en: "behind her, standing", de: "hinter ihr stehend" },
+  { id: "head", label: "An ihrem Kopf", en: "at her head", de: "an ihrem Kopf" },
+  { id: "front_sit", label: "Vor ihr, sitzend", en: "in front of her, sitting", de: "vor ihr sitzend" },
+  { id: "front_stand", label: "Vor ihr, stehend", en: "in front of her, standing", de: "vor ihr stehend" },
+  { id: "below", label: "Unter ihr", en: "under her, lying on his back", de: "unter ihr, auf dem Rücken liegend" },
+  { id: "beside", label: "Neben ihr", en: "beside her, lying on his side", de: "neben ihr auf der Seite liegend" },
+];
+
+// Block 4: welche Haltungen je Akt zusammenpassen. Die Tabelle ist beidseitig:
+// sie schränkt ihre Haltung durch deine ein und deine durch ihre.
+const PAIRS = {
+  oral: {
+    back: ["head", "front_sit", "front_stand"],
+    back_raised: ["head", "front_sit", "front_stand"],
+    side: ["head"],
+    sit: ["front_sit", "head", "below"],
+    sit_back: ["front_sit", "head"],
+    kneel: ["front_stand", "front_sit", "head"],
+    allfours: ["front_sit", "head"],
+    stand_bent: ["head", "front_stand"],
+  },
+  vaginal: {
+    back: ["above", "front_stand"],
+    back_raised: ["above", "front_stand"],
+    side: ["behind", "beside", "above"],
+    stomach: ["above", "behind"],
+    sit: ["below", "front_sit"],
+    sit_back: ["below", "front_sit"],
+    kneel: ["front_stand", "behind"],
+    allfours: ["behind", "behind_stand"],
+    stand: ["behind_stand", "above"],
+    stand_bent: ["behind_stand", "behind"],
+  },
+  anal: {
+    allfours: ["behind", "behind_stand"],
+    stomach: ["above", "behind"],
+    stand_bent: ["behind_stand", "behind"],
+    side: ["behind", "beside"],
+    back: ["above"],
+    back_raised: ["above"],
+  },
+  cum: {
+    back: ["above", "head", "front_stand"],
+    back_raised: ["above", "head", "front_stand"],
+    side: ["head", "beside"],
+    sit_back: ["front_stand", "front_sit"],
+    kneel: ["head", "front_stand"],
+    stomach: ["behind", "above"],
+    allfours: ["behind", "behind_stand"],
+  },
+  after: {
+    back: ["beside", "above"],
+    side: ["beside", "behind"],
+    stomach: ["beside", "above"],
+  },
+};
+
+// Squirtszenen zeigen Vaginal- oder Reithaltungen.
+const GROUP_TABLE = { squirt: "vaginal" };
+
+export const pairTable = (scene) => PAIRS[GROUP_TABLE[scene?.group] ?? scene?.group] ?? {};
+
+// Welche Haltungen du in dieser Szene einnehmen kannst.
+export function himPosesOf(scene) {
+  const table = pairTable(scene);
+  const all = [...new Set(posesOf(scene).flatMap((her) => table[her] ?? []))];
+  const fixed = sceneHimPose(scene);
+  // Steht deine Haltung schon im Szenentext, bleibt genau diese übrig.
+  return fixed ? all.filter((id) => id === fixed) : all;
+}
+
+// Die Haltung, die im Szenentext steht: sie wird nicht doppelt beschrieben.
+export function sceneHimPose(scene) {
+  const action = String(scene?.action_en ?? "");
+  if (/carries her|holds her up/.test(action)) return "above";
+  if (/he stands behind her/.test(action)) return "behind_stand";
+  if (/he kneels behind her/.test(action)) return "behind";
+  if (/takes her from behind/.test(action)) return "behind";
+  if (/she sits on him|she rides him|sits above his face/.test(action)) return "below";
+  if (/he lies between her legs/.test(action)) return "head";
+  if (/he sits or leans back/.test(action)) return "front_sit";
+  if (/he kneels between her legs|he stands between her legs|he stands above/.test(action)) return "front_stand";
+  if (/kneels at her head|he at her head/.test(action)) return "head";
+  if (/kneels above her|he above her|he lies on top/.test(action)) return "above";
+  if (/both lie collapsed/.test(action)) return "beside";
+  if (/he behind her/.test(action)) return "behind";
+  return "";
+}
+
 // Die Haltung, die in der Szene ohnehin steht: sie wird nicht doppelt beschrieben.
 export function scenePose(scene) {
   const action = String(scene?.action_en ?? "");
@@ -379,13 +473,13 @@ export function scenePose(scene) {
 // Block 5: ihre Füße. Eigene Achse, weil sie im Bild viel kaputt machen.
 export const FEET = [
   { id: "none", label: "Nicht im Bild" },
-  { id: "flat", label: "Flach auf der Unterlage", en: "both feet flat on the surface", de: "beide Füße flach auf der Unterlage" },
+  { id: "flat", label: "Flach auf der Unterlage", en: "flat on the surface", de: "flach auf der Unterlage" },
   { id: "soles", label: "Sohlen zur Kamera", en: "soles turned toward the camera, toes relaxed", de: "Sohlen zur Kamera gedreht, Zehen entspannt" },
   { id: "toes", label: "Zehen gestreckt", en: "toes pointed, tops of the feet stretched", de: "Zehen gestreckt, Fußrücken gespannt" },
-  { id: "air", label: "In der Luft", en: "both feet lifted in the air", de: "beide Füße in der Luft" },
+  { id: "air", label: "In der Luft", en: "lifted in the air", de: "in der Luft" },
   { id: "cross", label: "Übereinander", en: "ankles crossed", de: "Fußgelenke übereinander" },
-  { id: "spread", label: "Weit auseinander", en: "feet wide apart", de: "Füße weit auseinander" },
-  { id: "on_him", label: "Auf seiner Brust", en: "her feet resting on his chest", de: "ihre Füße auf seiner Brust" },
+  { id: "spread", label: "Weit auseinander", en: "wide apart", de: "weit auseinander" },
+  { id: "on_him", label: "Auf seiner Brust", en: "resting on his chest", de: "auf seiner Brust liegend" },
 ];
 
 // X4: Pflichtphrase, sobald ein Kopf gefordert ist.

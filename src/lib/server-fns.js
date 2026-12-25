@@ -219,6 +219,7 @@ const SelectionInput = {
   hisHeadMode: z.enum(["off", "anonymous", "visible"]).default("anonymous"),
   // Block 4/5: ihre Körperhaltung und ihre Füße.
   hisPose: z.string().max(20).nullish(),
+  himPose: z.string().max(20).nullish(),
   feet: z.string().max(20).default("none"),
   himAssetId: z.string().max(64).nullish(),
   // Eigenes Nahbild deines Gesichts, zusätzlich zur Ganzkörper-Referenz.

@@ -43,11 +43,11 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "hisPose", "feet", "squirt"];
+const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "hisPose", "himPose", "feet", "squirt"];
 const DEFAULTS = {
   sceneId: "", source: "third", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "", hisPose: "", feet: "none", compact: false,
+  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "", hisPose: "", himPose: "", feet: "none", compact: false,
   faceProtect: true, mode: "mode_scene",
 };
 
@@ -303,7 +303,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
     // Block 3: du im Bild. Ohne Wahl gilt: Paarszene nur Körper, Soloszene nicht im Bild.
     hisHeadMode: state.hisHeadMode || (scene?.with_man ? "anonymous" : "off"),
-    hisPose: state.hisPose || null, feet: state.feet || "none",
+    hisPose: state.hisPose || null, himPose: state.himPose || null, feet: state.feet || "none",
     himAssetId: himRef?.id ?? null,
     himFaceAssetId: himFaceRef?.id ?? null,
     faceProtect: state.faceProtect !== false,

@@ -1,8 +1,9 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
   ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, FEET, HER_POSES,
-  HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES,
-  SOURCES, SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources, himFrame, posesOf, scenePose,
+  HIS_HEAD_MODES, HIM_POSES, HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES,
+  SOURCES, SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources, himFrame, himPosesOf, pairTable, posesOf,
+  sceneHimPose, scenePose,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -134,14 +135,14 @@ export function referencePlan({ scene, mode, himIdentified = false, baseUsable =
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
   const { outfit = "nude", hasHimSet: hasHimFlag = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
-  const { refCount = 0, faceProtect = true, source = "third", squirt = "off", hisPose = "" } = input;
+  const { refCount = 0, faceProtect = true, source = "third", squirt = "off", hisPose = "", himPose = "" } = input;
   // Die Du-Referenz kommt als Flag oder als Bild-id: beides zählt,
   // ein eigenes Gesichtsbild genauso.
   const hasHimSet = Boolean(hasHimFlag || input.himAssetId || input.himFaceAssetId);
 
   const hidden = {
     source: {}, camera: {}, headMode: {}, scene: {}, pen: {}, outfit: {}, amount: {}, toy: {},
-    holder: {}, light: {}, env: {}, resolution: {}, toyState: {}, squirt: {}, pose: {}, feet: {},
+    holder: {}, light: {}, env: {}, resolution: {}, toyState: {}, squirt: {}, pose: {}, feet: {}, himPose: {},
   };
   const autoSet = {};
   const warnings = [];
@@ -183,19 +184,43 @@ export function computeAvailability(input) {
     if (!hasHimSet) hidden.headMode.visible = "Braucht eine Referenz von dir.";
   }
 
-  // ---- Block 4: ihre Körperhaltung ----
+  // ---- Block 4: ihre Haltung und deine, sie schränken sich gegenseitig ein ----
   const poses = posesOf(scene);
+  const table = pairTable(scene);
+  const himOptions = himPosesOf(scene);
+  const himFixed = sceneHimPose(scene);
+  // Ihre Haltung führt: sie ist immer gesetzt, deine nur, wenn du sie wählst.
+  const herValid = poses.filter((id) => table[id]);
+  const herChosen = poses.includes(pose) ? pose : (herValid[0] ?? "");
+  const himChosen = himOptions.includes(himPose) ? himPose : himFixed;
+  const herByHim = (id) => !himChosen || (table[id] ?? []).includes(himChosen);
+  const himByHer = (id) => !herChosen || (table[herChosen] ?? []).includes(id);
+  // Eine Seite wird nie leer: passt nichts mehr, bleibt die Auswahl stehen.
+  const pruneHer = herValid.some(herByHim);
+  const pruneHim = himOptions.some(himByHer);
   for (const entry of HER_POSES) {
     if (!poses.includes(entry.id)) hidden.pose[entry.id] = "Diese Haltung gibt die Szene nicht her.";
+    else if (pruneHer && !herByHim(entry.id)) hidden.pose[entry.id] = "Passt nicht zu deiner Haltung.";
+  }
+  for (const entry of HIM_POSES) {
+    if (!himOptions.includes(entry.id)) {
+      hidden.himPose[entry.id] = himFixed ? "Diese Szene legt deine Haltung fest." : "Diese Haltung gibt der Akt nicht her.";
+    } else if (pruneHim && !himByHer(entry.id)) {
+      hidden.himPose[entry.id] = "Passt nicht zu ihrer Haltung.";
+    }
   }
 
   // ---- Block 5: ihre Füße ----
   const feetAllowed = !DETAIL_CAMERAS.includes(cameraId);
+  const feetUp = ["stand", "stand_bent"].includes(herChosen);
+  const himNear = ["above", "head", "front_stand"].includes(himChosen || himFixed);
+  const feetOnHim = ["back", "back_raised", "side"].includes(herChosen) && himNear;
   for (const entry of FEET) {
     if (entry.id === "none") continue;
     if (!feetAllowed) hidden.feet[entry.id] = "Eine Detailaufnahme zeigt keine Füße.";
-    else if (entry.id === "on_him" && !withMan) hidden.feet[entry.id] = "Ohne Mann liegt niemand darunter.";
-    else if (entry.id === "air" && ["stand", "stand_bent"].includes(pose)) hidden.feet[entry.id] = "Im Stehen schweben die Füße nicht.";
+    else if (entry.id === "on_him" && !(withMan && feetOnHim)) hidden.feet[entry.id] = withMan ? "Deine Brust ist hier nicht in Reichweite." : "Ohne Mann liegt niemand darunter.";
+    else if (entry.id === "air" && ["stand", "stand_bent", "kneel"].includes(herChosen)) hidden.feet[entry.id] = "Im Stehen und Knien heben sich die Füße nicht.";
+    else if (entry.id === "soles" && feetUp) hidden.feet[entry.id] = "Im Stehen stehen die Füße auf dem Boden.";
   }
 
   // ---- Kameras: Quelle und Kopfmodus (Block 2, 3, 5) ----
@@ -398,6 +423,7 @@ export function computeAvailability(input) {
       fluidPass: fluid !== "none",
       headMode: Boolean(scene),
       pose: poses.length > 1,
+      himPose: himOptions.length > 0,
       feet: feetAllowed,
       squirt: !hidden.squirt.on,
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
@@ -471,6 +497,12 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
   // Block 4: die Haltung startet auf der der Szene, nicht auf der ersten Option.
   const poseIds = posesOf(scene);
   if (poseIds.length > 1 && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
+  // Block 4: deine Haltung steht nur dort fest, wo die Szene sie vorgibt.
+  const himIds = himPosesOf(scene);
+  const himFixed = sceneHimPose(scene);
+  if (!himIds.length) current.himPose = "";
+  else if (himFixed) current.himPose = himFixed;
+  else if (current.himPose && !himIds.includes(current.himPose)) current.himPose = "";
   // Block 5: was der Ausschnitt nicht zeigt, fällt still auf "nicht im Bild" zurück.
   if (!current.feet || finalRules.hidden.feet[current.feet]) current.feet = "none";
   if (!current.amount && finalRules.show.amount) current.amount = "low";
@@ -530,6 +562,7 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
   if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
   if (show.pose && selection.hisPose && hidden.pose[selection.hisPose]) problems.push(hidden.pose[selection.hisPose]);
+  if (show.himPose && selection.himPose && hidden.himPose[selection.himPose]) problems.push(hidden.himPose[selection.himPose]);
   if (selection.feet && hidden.feet[selection.feet]) problems.push(hidden.feet[selection.feet]);
 
   // R67/R72/R73: ohne genug Referenzen startet kein Lauf. Ein Prompt lässt sich

@@ -1,7 +1,8 @@
 // Assembles the prompt from the fixed blocks. Pure: the page shows it, the server sends it.
 import {
-  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET, FEET_OK, HEAD_MODES, HEAD_PHRASE, HER_POSES, HOLDERS, LIGHTS,
-  OUTFIT_COLORS, OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, himFrame, scenePose,
+  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET, FEET_OK, HEAD_MODES, HEAD_PHRASE, HER_POSES, HIM_POSES, HOLDERS,
+  LIGHTS, OUTFIT_COLORS, OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, himFrame, himPosesOf,
+  sceneHimPose, scenePose,
 } from "@/lib/sceneCatalog";
 
 // Abschnitt 2: gezählt wird in Zeichen, nie in Wörtern.
@@ -23,7 +24,7 @@ export const CORE_ROLES = [
   // Block 1: der Mann und der Rahmen dürfen nie verschwinden, auch nicht auf der Leiter.
   "identity", "faceProtect", "male", "maleRef", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
   // Block 4/5: eine gewählte Haltung und gewählte Füße sind Inhalt, keine Zutat.
-  "action", "poseBody", "feet", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
+  "action", "poseBody", "himBody", "feet", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
 
@@ -304,7 +305,7 @@ export function buildScenePrompt(input) {
   const { source = "third", squirt = "off" } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
   const { outfit = "nude", outfitColor = "black", sourceClothed = false, hisHeadMode = "anonymous" } = input;
-  const { hisPose = "", feet = "none" } = input;
+  const { hisPose = "", himPose = "", feet = "none" } = input;
   const { faceProtect = true, slotRoles = null } = input;
   // Q13: ohne Detail-Referenz entfällt Detailwissen.
   const { detailRef = false } = input;
@@ -441,6 +442,12 @@ export function buildScenePrompt(input) {
   // Ohne bekannten Satzanfang steht die Haltung als eigener Satz dahinter.
   if (poseFromText && !poseSwap) {
     push("poseBody", `her body position: ${poseEntry.en}`, `ihre Körperhaltung: ${poseEntry.de}`);
+  }
+
+  // Block 4: deine Haltung, wenn du eine andere wählst als die Szene vorgibt.
+  const himPoseEntry = find(HIM_POSES, himPose);
+  if (himPoseEntry && himPosesOf(scene).length > 1 && himPoseEntry.id !== sceneHimPose(scene)) {
+    push("himBody", `his position: ${himPoseEntry.en}`, `deine Haltung: ${himPoseEntry.de}`);
   }
 
   // Block 5: gewählte Füße. Ohne Wahl bleiben sie draußen, wo die Szene sie nicht braucht.

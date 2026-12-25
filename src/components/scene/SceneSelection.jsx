@@ -1,8 +1,8 @@
 import GatedChips from "@/components/scene/GatedChips";
-import { CAMERAS, FEET, HER_POSES, HIS_HEAD_MODES, SOURCES } from "@/lib/sceneCatalog";
+import { CAMERAS, FEET, HER_POSES, HIM_POSES, HIS_HEAD_MODES, SOURCES } from "@/lib/sceneCatalog";
 
-// Block 1 bis 5: Quelle, Ausschnitt, du im Bild, ihre Haltung, ihre Füße.
-// Alles hängt an derselben hidden-Map aus den Regeln.
+// Block 1 bis 5: Quelle, Ausschnitt, du im Bild, ihre Haltung, deine Haltung, Füße.
+// Alles hängt an derselben hidden-Map aus den Regeln: was nicht zusammenpasst, fehlt.
 export default function SceneSelection({ state, availability, cameraHint, scene, hasPoseRef = false, onChange, onSource }) {
   return (
     <>
@@ -39,12 +39,22 @@ export default function SceneSelection({ state, availability, cameraHint, scene,
       )}
       {availability.show.pose && !hasPoseRef && (
         <GatedChips
-          label="Körperhaltung"
+          label="Ihre Haltung"
           value={state.hisPose}
           onChange={(hisPose) => onChange("hisPose", hisPose)}
           options={HER_POSES}
           hidden={availability.hidden.pose}
-          hint="Die Haltung der Szene steht im Prompt, eine andere wird ausdrücklich darüber gestellt."
+          hint="Die Haltung der Szene steht im Prompt, eine andere wird ausdrücklich darüber gestellt. Sie schränkt deine Haltung darunter ein."
+        />
+      )}
+      {availability.show.himPose && (
+        <GatedChips
+          label="Deine Haltung"
+          value={state.himPose}
+          onChange={(himPose) => onChange("himPose", himPose)}
+          options={HIM_POSES}
+          hidden={availability.hidden.himPose}
+          hint="Was zu ihrer Haltung nicht passt, fällt hier weg."
         />
       )}
       {availability.show.feet && (
