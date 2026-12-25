@@ -27,14 +27,72 @@ export const toyProductName = (label) => String(label ?? "")
   .replace(/\s+/g, " ")
   .trim();
 
+// Was der Prompt verbietet, zählt nicht als Person: "no penis in her" ist kein Mann.
+const WITHOUT_NEGATIVE = (text) => String(text ?? "")
+  .replace(/\bnegative\s*:\s*[\s\S]*$/i, " ")
+  .replace(/\b(?:no|without|not|kein\w*|ohne)\b[^.,;]*/gi, " ");
+
 // Ein Prompt mit ihm braucht zwei Personen, alles andere eine.
 export const personsNeeded = (text) => {
-  const raw = String(text ?? "");
+  const raw = WITHOUT_NEGATIVE(text);
   // Jede Erwähnung eines Mannes – auch "sein Mund" oder "er leckt" – braucht seine Referenz.
-  const needsHim = /\b(?:his|him|he|man|men|male|er|ihm|ihn|seine[mnrs]?)\b/i.test(raw)
-    || /\b(?:penis|glans|shaft|cock|testicles|scrotum|balls)\b/i.test(raw)
-    || /\b(?:two people|both of them|zwei personen)\b/i.test(raw);
+  const pronoun = /\b(?:his|him|he|man|men|male|er|ihm|ihn|seine[mnrs]?)\b/i.test(raw);
+  // "shaft" und "glans" gehören auch zum Dildo: ohne Spielzeug im Text ist es ein Mann.
+  const toy = /\b(?:dildo|plug|vibrator|bullet|cockring|satisfyer|toy|spielzeug)\b/i.test(raw);
+  const bodyPart = !toy && /\b(?:penis|glans|shaft|cock|testicles|scrotum|balls)\b/i.test(raw);
+  const needsHim = pronoun || bodyPart || /\b(?:two people|both of them|zwei personen)\b/i.test(raw);
   return { count: needsHim ? 2 : 1, needsHim };
+};
+
+const MALE_WORD = /\b(?:his|him|he|man|men|male)\b/i;
+// Nur eine Handlung zählt: ein genannter Mann ohne Aufgabe steht im Bild und tut nichts.
+const MALE_ACTION = /\b(?:his (?:hands?|fists?|fingers?|mouth|tongue|hips|penis|shaft|cock|body|torso|arms|thighs|knees|chest|head)|he (?:holds|grips|grasps|kneels|stands|lies|sits|leans|presses|inserts|pushes|fucks|licks|sucks|moves|watches|pulls|guides))\b/i;
+// Ihre Hand: genannt oder als Tätigkeit, je Satz zählt die Handlung einmal.
+// Nur gezählte Hände zählen: "her fist" kann dieselbe Hand sein.
+const HER_HAND = /\b(?:her (?:left|right|other|free|own) (?:hands?|fists?|fingers?)|one (?:hand|fist)|another hand|the other hand)\b/gi;
+const SHE_ACTS = /\bshe (?:holds|grips|grasps|presses|reaches|guides|inserts|pushes|rubs|strokes|slides|touches|supports)\b/gi;
+
+// Wie viele Hände der Prompt ihr gibt: mehr als zwei kann kein Bild zeigen.
+const herHands = (text) => String(text ?? "")
+  .split(/(?<=[.!?])\s+|,\s+/)
+  .reduce((units, sentence) => {
+    const named = (sentence.match(HER_HAND) ?? []).length;
+    const acts = (sentence.match(SHE_ACTS) ?? []).length;
+    return units + Math.max(named, acts);
+  }, 0);
+
+// Personen-Fehler: vertauschte Rollen, zu viele Hände, doppeldeutige Lippen.
+export const personProblems = (text) => {
+  const problems = [];
+  const raw = String(text ?? "").trim();
+  if (!raw) return problems;
+
+  // Sie hat zwei Hände, er zwei: eine dritte Handaufgabe wird zur Hand des anderen.
+  if (herHands(raw) > 2) {
+    problems.push("Sie hat mehr als zwei Hände: eine Handaufgabe gehört ihm, oder eine fällt weg.");
+  }
+
+  // "lips" heißt Mund. Für die Schamlippen immer labia schreiben.
+  for (const sentence of raw.split(/(?<=[.!?])\s+/)) {
+    // "vaginal lips" und "labia" sind richtig und zählen nicht als Mund.
+    const cleaned = sentence.replace(/\b(?:vaginal|labia|labial|pussy|inner|outer)\s+lips\b/gi, "labia");
+    if (!/\blips\b/i.test(cleaned) || !/\b(?:shaft|dildo|toy|plug|vibrator)\b/i.test(cleaned)) continue;
+    if (/\b(?:mouth|tongue|throat|oral|kiss)\b/i.test(cleaned)) continue;
+    problems.push("lips ist doppeldeutig: für die Schamlippen labia oder vaginal lips schreiben, lips nur für den Mund.");
+    break;
+  }
+
+  // Ein Mann, der nur genannt wird, steht im Bild und tut nichts.
+  if (MALE_WORD.test(WITHOUT_NEGATIVE(raw)) && !MALE_ACTION.test(WITHOUT_NEGATIVE(raw))) {
+    problems.push("Der Mann wird genannt, hat aber keine Handlung. Entweder bekommt er eine Aufgabe oder er kommt nicht vor.");
+  }
+
+  // "no additional people" schließt den Mann aus, der im Bild stehen soll.
+  if (MALE_WORD.test(WITHOUT_NEGATIVE(raw)) && /\bno additional people\b/i.test(raw)) {
+    problems.push("Das Negativ verbietet jede weitere Person, obwohl ein Mann im Bild ist. Bei zwei Personen heißt es no third person.");
+  }
+
+  return problems;
 };
 
 const ZONES = [

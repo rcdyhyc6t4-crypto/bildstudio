@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { contactProblems, personsNeeded } from "@/lib/contactRules";
+import { contactProblems, personProblems, personsNeeded } from "@/lib/contactRules";
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
@@ -163,7 +163,13 @@ export const checkPrompts = createServerFn({ method: "POST" })
     for (const raw of data.prompts) {
       const hard = hardLimit(limit);
       const local = localFix(raw, { limit, hard, setting: data.aspect });
-      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect });
+      // Was schon lokal auffällt, bekommt das Modell als Auftrag mit.
+      const known = [...new Set([
+        ...local.problems,
+        ...contactProblems(local.prompt),
+        ...personProblems(local.prompt),
+      ])];
+      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect, problems: known });
       const merged = checked
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
         : local;
@@ -174,6 +180,7 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ...merged.problems,
         ...normalized.problems,
         ...contactProblems(normalized.prompt),
+        ...personProblems(normalized.prompt),
       ])];
       if (normalized.prompt.length > hard) {
         finalProblems.push(`Der Prompt ist ${normalized.prompt.length} Zeichen lang, erlaubt sind ${hard}.`);

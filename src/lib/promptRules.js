@@ -1,5 +1,5 @@
 // Prüfregeln für eingefügte Prompts: lokal, ohne Modell, für Client und Server.
-import { contactProblems } from "@/lib/contactRules";
+import { contactProblems, personsNeeded } from "@/lib/contactRules";
 import { BLOCKS, IDENTITY_MARKER } from "@/lib/sceneCatalog";
 
 export const ASPECTS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "5:4", "4:5"];
@@ -117,8 +117,12 @@ export const normalizePrompt = (text, { negative = null } = {}) => {
     prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
     problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
   }
+  // Bei zwei Personen wäre "no additional people" ein Widerspruch: dort heißt es "no third person".
+  const swap = (list) => (personsNeeded(prompt).needsHim
+    ? list.map((entry) => (/^no additional people$/i.test(entry) ? "no third person" : entry))
+    : list);
   // Die festen Punkte gehören dazu, doppelt steht keiner.
-  const negativeList = unique([...split.negative, ...fromBody, ...FIXED_NEGATIVE]);
+  const negativeList = unique([...swap(split.negative), ...swap(fromBody), ...swap(FIXED_NEGATIVE)]);
   if (fromBody.length) problems.push("Verneinungen aus dem Text wurden in den Negativ-Teil verschoben.");
   if (negativeList.length) prompt = `${prompt} Negative: ${negativeList.join(", ")}.`;
   return { prompt: prompt.replace(/\s{2,}/g, " ").trim(), negative: negativeList, problems };

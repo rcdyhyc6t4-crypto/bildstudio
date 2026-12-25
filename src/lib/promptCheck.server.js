@@ -7,7 +7,7 @@ Feste Vorgaben (müssen im Prompt stehen, fehlendes ergänzen):
 - Anatomie: korrekt und vollständig, ein Kopf, zwei Arme, zwei Beine, fünf Finger je Hand, keine erfundenen oder doppelten Gliedmaßen.
 - Schamhaar: komplett rasiert und glatt.
 - Look: amateur photo, natural light, sharp focus, photorealistic, no text, no watermark.
-- Negativ: no extra limbs, no deformed hands, no text, no watermark, no additional people.
+- Negativ: no extra limbs, no deformed hands, no text, no watermark. Dazu "no additional people" bei einer Person und "no third person" bei zwei Personen.
 
 Diese Angaben dürfen NICHT im Prompt-Text bleiben, sie sind Einstellungen:
 - Seitenverhältnis (9:16, 3:4, 1:1, 16:9 …), Auflösung (1K, 2K, 4K, 1080p), Modellnamen (Seedream, Flux, Venice, Nano Banana, Qwen, FireRed), Dateinamen, "Prompt:", Anführungszeichen, Markdown.
@@ -27,10 +27,16 @@ Aufgaben:
 12. Der Prompt enthält keine Bezeichnung und keine Überschrift, nur den Bildinhalt.
 13. Keine Doppelungen: kein Satz, kein Teilsatz und kein Merkmal steht zweimal im Prompt. Der Identitätsblock steht genau einmal am Anfang.
 14. Der Negativ-Teil steht genau einmal am Ende, eingeleitet mit "Negative:", jeder Punkt nur einmal. Nichts aus dem Negativ-Teil steht als Bildinhalt im Prompt.
-15. Einführung und Halten immer benennen: welches Objekt, in welche Öffnung, wie tief, und wer es hält (welche Hand) oder dass keine Hand im Spiel ist. Fehlt eine dieser Angaben, ergänze sie so, wie der Prompt die Szene zeigt.
+15. Einführung und Halten immer benennen: welches Objekt, in welche Öffnung, wie tief, und wer es hält (welche Hand) oder dass keine Hand im Spiel ist. Fehlt eine dieser Angaben, ergänze sie so, wie der Prompt die Szene zeigt. Sie hat zwei Hände, mehr nicht.
 16. Bei anal dringt immer ein Penis oder ein Spielzeug ein, niemals eine Hand. Steht eine Hand als eindringendes Objekt, korrigiere es zu Penis oder Spielzeug; eine Hand darf nur halten oder führen und muss das sagen.
 17. Ein Spielzeug bleibt dasselbe und sitzt an genau einer Stelle. Trage unter contact das eindringende Objekt, die Öffnung, den Halter und das Spielzeug ein, unter toy_view die Ansicht, in der das Spielzeug zu sehen ist: front, side oder top.
-18. Oral und Anilingus sind Mundarbeit: seine Zunge oder sein Mund an ihrer Vulva bzw. ihrem Anus, niemals eine Hand. Beide Personen bleiben in ihrer Rolle und werden nicht vertauscht; seine Hand darf nur führen oder halten. Nenne beide Personen, damit keine erfunden wird.
+18. Oral und Anilingus sind Mundarbeit: seine Zunge oder sein Mund an ihrer Vulva bzw. ihrem Anus, niemals eine Hand. Seine Hand darf nur führen oder halten.
+19. Wer eine Handlung ausführt, behält sie: "his hand" wird nie zu "her hand" und "her hand" nie zu "his hand". Ein Umbau der Person ist der häufigste Fehler und macht aus einer Handlung drei Hände.
+20. Hände zählen: sie hat zwei, er hat zwei. Steht bei ihr eine dritte Handaufgabe, gehört sie ihm oder fällt weg.
+21. "lips" heißt Mund. Für die Schamlippen immer "labia" oder "vaginal lips". "Her lips around the shaft" bei vaginaler Einführung ist falsch und schickt das Spielzeug zum Gesicht.
+22. Ein genannter Mann ohne Handlung wird entweder in die Handlung eingesetzt, die der Prompt zeigt, oder gestrichen.
+23. Nur wenn ein Mann im Prompt vorkommt, wird er genannt. Ein Prompt mit einer Frau bleibt bei einer Frau: kein his, he, man, penis, shaft, keine zweite Person, im Negativ "no additional people".
+24. Pose und Kamera widersprechen sich nicht: "chest down" und "feet planted" schließen sich aus, wenn sie liegt. Die Kameraphrase steht genau einmal und am Anfang des Textes.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 
@@ -74,10 +80,13 @@ const SCHEMA = {
   required: ["corrected", "problems", "title", "tags"],
 };
 
-export async function checkPrompt(base44, { prompt, limit, aspect, format }) {
+export async function checkPrompt(base44, { prompt, limit, aspect, format, problems = [] }) {
+  const known = problems.length
+    ? `\nBekannte Fehler, die du in diesem Prompt beheben musst:\n${problems.map((entry) => `- ${entry}`).join("\n")}\n`
+    : "";
   const answer = await base44.integrations.Core.InvokeLLM({
     prompt: `${rules(limit, format || aspect || "automatisch")}
-
+${known}
 Erkanntes Seitenverhältnis: ${aspect || "keins"}
 
 PROMPT:
