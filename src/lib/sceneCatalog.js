@@ -24,6 +24,15 @@ export const BLOCKS = {
     en: "Also the SAME MAN as in the male reference images: identical face, same beard stubble, same hair, same body. Ordinary male body, soft belly, natural body hair, not muscular. Do not beautify.",
     de: "Auch derselbe Mann wie auf den männlichen Referenzbildern: Gesicht, Bartstoppeln, Haare, Körper identisch. Normaler Männerkörper, weicher Bauch, natürliche Körperbehaarung, nicht muskulös. Nicht verschönern.",
   },
+  // Soloszene: du bist nur mit einer Hand im Bild, dein Körper bleibt draußen.
+  maleHandsOnly: {
+    en: "Only his hand and forearm visible at the edge of the frame, his body out of frame, no male face.",
+    de: "Nur seine Hand und sein Unterarm am Bildrand sichtbar, sein Körper außerhalb des Bildes, kein Männergesicht.",
+  },
+  maleHandsOnlyCompact: {
+    en: "Only his hand and forearm at the edge of the frame, no male face.",
+    de: "Nur seine Hand und sein Unterarm am Bildrand, kein Männergesicht.",
+  },
   penis: {
     en: "His penis is cleanly shaved, erect, anatomically correct, one to one and a half hand widths long, glans and shaft clearly visible, natural veins, foreskin retracted behind the glans.",
     de: "Sein Penis ist rasiert, erigiert, anatomisch korrekt, ein bis eineinhalb Handbreit lang, Eichel und Schaft deutlich sichtbar, natürliche Venen, Vorhaut hinter der Eichel zurückgezogen.",
@@ -143,15 +152,14 @@ export const SOURCES = [
 export const THIRD_CAMERAS = ["cam_third", "cam_third_low"];
 
 // Block 2: hier hat sie keine Hand frei, "Sie nimmt auf" entfällt.
-export const NO_SELF = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge"];
+export const NO_SELF = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge", "oral_self"];
 
 export const allowedSources = (scene) => {
   if (!scene) return [];
   const own = scene.cameras ?? [];
   const noSelf = Boolean(scene.no_self) || NO_SELF.includes(scene.id);
   return SOURCES.filter((entry) => {
-    // Soloszenen: niemand filmt von außen, der Mann ist nicht da.
-    if (entry.id === "him" && scene.with_man === false) return false;
+    // Block 3: auch in einer Soloszene darfst du filmen, mit oder ohne Hand im Bild.
     if (entry.id === "her" && noSelf) return false;
     return entry.cameras.some((id) => own.includes(id));
   }).map((entry) => entry.id);
@@ -269,10 +277,114 @@ export const HEAD_MODES = [
   { id: "looking_at_camera", label: "Blick in die Kamera", en: "Head turned toward the camera, eyes to the lens.", de: "Kopf zur Kamera gedreht, Blick in die Linse." },
 ];
 
-// Block 3: der Kopfmodus im Szenenmodus. as_in_template gilt nur für die Vorlage.
+// Block 3: du im Bild. "off" gibt es nur ohne Mann, "visible" nur mit ihm.
 export const HIS_HEAD_MODES = [
+  { id: "off", label: "Nicht im Bild" },
   { id: "anonymous", label: "Nur Körper" },
   { id: "visible", label: "Gesicht sichtbar" },
+];
+
+// Block 3: wer im Bild ist. Eine Wahrheitsquelle für Regeln und Prompt.
+export function himFrame(scene, hisHeadMode = "anonymous") {
+  const withMan = Boolean(scene?.with_man);
+  const known = HIS_HEAD_MODES.some((entry) => entry.id === hisHeadMode);
+  const mode = known ? hisHeadMode : (withMan ? "anonymous" : "off");
+  return {
+    withMan,
+    mode,
+    // Nur Körper: in der Soloszene ist das eine Hand, in der Paarszene der Torso.
+    present: mode === "anonymous" || (mode === "visible" && withMan),
+    identified: mode === "visible" && withMan,
+  };
+}
+
+// Block 4: ihre Körperhaltung. Eigene Achse, damit der Prompt nicht doppelt beschreibt.
+export const HER_POSES = [
+  { id: "back", label: "Auf dem Rücken", en: "lying on her back", de: "auf dem Rücken liegend" },
+  { id: "back_raised", label: "Rücken, Beine hoch", en: "lying on her back, knees pulled up and legs apart", de: "auf dem Rücken liegend, Knie angezogen, Beine gespreizt" },
+  { id: "stomach", label: "Auf dem Bauch", en: "lying on her stomach", de: "auf dem Bauch liegend" },
+  { id: "side", label: "Auf der Seite", en: "lying on her side, top leg bent forward", de: "auf der Seite liegend, oberes Bein angewinkelt" },
+  { id: "sit", label: "Sitzend", en: "sitting upright", de: "aufrecht sitzend" },
+  { id: "sit_back", label: "Zurückgelehnt", en: "sitting leaning back, supported on her hands", de: "zurückgelehnt sitzend, auf die Hände gestützt" },
+  { id: "kneel", label: "Kniend", en: "kneeling upright", de: "aufrecht kniend" },
+  { id: "allfours", label: "Auf allen vieren", en: "on all fours, back slightly arched", de: "auf allen vieren, Rücken leicht durchgedrückt" },
+  { id: "stand", label: "Stehend", en: "standing upright", de: "aufrecht stehend" },
+  { id: "stand_bent", label: "Stehend, gebeugt", en: "standing bent forward at the hips", de: "stehend, in der Hüfte nach vorn gebeugt" },
+];
+
+// Block 4: welche Haltung eine Szene hergibt. Ohne Eintrag bleibt die Haltung der Szene.
+const SCENE_POSES = {
+  solo_toy_vag: ["back", "back_raised", "side", "sit_back", "allfours"],
+  solo_toy_anal: ["side", "allfours", "back_raised", "stomach"],
+  solo_toy_squirt: ["back", "back_raised", "sit_back"],
+  solo_clit: ["back", "back_raised", "side", "sit_back"],
+  solo_fingers: ["back", "back_raised", "side", "sit_back", "stomach"],
+  oral_giving: ["allfours", "side", "kneel", "stand_bent"],
+  oral_kneeling: ["kneel", "allfours", "sit"],
+  oral_self: ["back", "side", "back_raised"],
+  deepthroat: ["kneel", "allfours", "stand_bent"],
+  oral_receiving: ["back", "back_raised", "sit_back"],
+  face_sitting: ["kneel", "sit", "allfours"],
+  balls_licking: ["kneel", "allfours", "sit"],
+  vag_sex: ["back", "side", "allfours", "stomach", "sit_back", "stand_bent"],
+  missionary: ["back", "back_raised"],
+  pile_driver: ["back", "back_raised"],
+  edge_of_bed: ["back", "back_raised"],
+  legs_shoulders: ["back"],
+  guide_in: ["back", "back_raised"],
+  bent_over_furniture: ["stand_bent", "allfours"],
+  cowgirl: ["sit", "sit_back"],
+  reverse_cowgirl: ["sit", "sit_back", "kneel"],
+  grinding_pov: ["sit", "sit_back"],
+  standing_behind: ["stand_bent", "stand"],
+  wall_fuck: ["stand"],
+  carry_fuck: ["stand"],
+  spooning: ["side"],
+  pronebone: ["stomach"],
+  face_down_ass_up: ["allfours", "stomach"],
+  pull_out: ["back", "back_raised", "allfours", "side"],
+  creampie: ["back", "back_raised", "allfours", "side"],
+  anal_creampie: ["allfours", "side", "back_raised"],
+  anal_sex: ["allfours", "stomach", "stand_bent", "side"],
+  anal_fingers: ["allfours", "stand_bent"],
+  both: ["allfours", "stand_bent"],
+  cum_belly: ["back", "back_raised", "side", "sit_back"],
+  cum_breasts: ["back", "back_raised", "side", "sit_back"],
+  cum_face: ["back", "back_raised", "side", "kneel"],
+  cum_mouth: ["back", "back_raised", "side", "kneel"],
+  cum_back: ["stomach", "allfours", "side"],
+  squirt_fuck: ["allfours", "stand_bent", "back"],
+  squirt_riding: ["sit", "sit_back"],
+  double_stim: ["allfours", "stand_bent"],
+  after_sex: ["back", "side", "stomach"],
+  after_squirt: ["back", "side"],
+};
+
+export const posesOf = (scene) => SCENE_POSES[scene?.id] ?? [];
+
+// Die Haltung, die in der Szene ohnehin steht: sie wird nicht doppelt beschrieben.
+export function scenePose(scene) {
+  const action = String(scene?.action_en ?? "");
+  if (/on all fours|face down, ass up/i.test(action)) return "allfours";
+  if (/lies flat on her stomach|lies on her stomach/i.test(action)) return "stomach";
+  if (/lies on her side|both lie on their side/i.test(action)) return "side";
+  if (/lies on (her|their) back|collapsed on their backs|lies on her back/i.test(action)) return "back";
+  if (/kneels/i.test(action)) return "kneel";
+  if (/sits/i.test(action)) return "sit";
+  if (/stands|bends over/i.test(action)) return "stand_bent";
+  return "";
+}
+
+// Block 5: ihre Füße. Eigene Achse, weil sie im Bild viel kaputt machen.
+export const FEET = [
+  { id: "none", label: "Nicht im Bild" },
+  { id: "flat", label: "Flach auf der Unterlage", en: "both feet flat on the surface", de: "beide Füße flach auf der Unterlage" },
+  { id: "soles", label: "Sohlen zur Kamera", en: "soles turned toward the camera, toes relaxed", de: "Sohlen zur Kamera gedreht, Zehen entspannt" },
+  { id: "toes", label: "Zehen gestreckt", en: "toes pointed, tops of the feet stretched", de: "Zehen gestreckt, Fußrücken gespannt" },
+  { id: "air", label: "In der Luft", en: "both feet lifted in the air", de: "beide Füße in der Luft" },
+  { id: "cross", label: "Übereinander", en: "ankles crossed", de: "Fußgelenke übereinander" },
+  { id: "spread", label: "Weit auseinander", en: "feet wide apart", de: "Füße weit auseinander" },
+  { id: "on_him", label: "Auf seiner Brust", en: "her feet resting on his chest", de: "ihre Füße auf seiner Brust" },
 ];
 
 // X4: Pflichtphrase, sobald ein Kopf gefordert ist.
@@ -407,6 +519,8 @@ const RAW_SCENES = [
   { id: "deepthroat", group: "oral", label_de: "Deepthroat", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: false, hand_action: true, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR, cameras: ["cam_pov", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "he sits or leans back, she leans over his lap, his hand on the back of her head", action_de: "Er sitzt oder lehnt zurück, sie beugt sich über seinen Schoß, seine Hand am Hinterkopf", anatomy_en: "shaft deep in her mouth, neck stretched", anatomy_de: "Schaft tief im Mund, Hals gestreckt", default_env: "env_bed", sort: 10 },
   { id: "deepthroat_edge", group: "oral", label_de: "Deepthroat an der Bettkante", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: false, hand_action: true, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR, cameras: ["cam_pov_low", "cam_third"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back at the bed edge, head tilted back, he stands above", action_de: "Sie liegt auf dem Rücken an der Bettkante, Kopf zurück, er steht davor", anatomy_en: "shaft deep in her mouth", anatomy_de: "Schaft tief im Mund", default_env: "env_bed", sort: 11 },
   { id: "balls_licking", group: "oral", label_de: "Sie leckt Hoden und Schaft", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: false, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR, cameras: ["cam_pov", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she kneels beside his hips, head down", action_de: "Sie kniet neben seinen Hüften, Kopf gesenkt", anatomy_en: "tongue on shaft and balls", anatomy_de: "Zunge an Schaft und Hoden", default_env: "env_bed", sort: 12 },
+  // Block 3: sie liegt, masturbiert und hat ihn gleichzeitig im Mund.
+  { id: "oral_self", group: "oral", label_de: "Sie bläst ihm einen und masturbiert dabei", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: true, hand_action: true, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_pov", "cam_pov_low", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, head tipped back, his shaft in her mouth, one hand between her legs", action_de: "Sie liegt auf dem Rücken, Kopf zurückgelegt, sein Schaft im Mund, eine Hand zwischen den Beinen", anatomy_en: "his shaft between her lips, her vulva and her fingers visible, wrist of her free hand on the sheet", anatomy_de: "Sein Schaft zwischen ihren Lippen, ihre Vulva und ihre Finger sichtbar, Handgelenk der freien Hand auf dem Laken", default_env: "env_bed", sort: 12.5 },
 
   { id: "vag_sex", group: "vaginal", label_de: "Vaginalsex", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: true, env_allowed: ALL_ENVS, cameras: ["cam_pov", "cam_pov_low", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "he takes her, her legs apart", action_de: "Er nimmt sie, ihre Beine gespreizt", anatomy_en: "genitals visible", anatomy_de: "Genitalien sichtbar", default_env: "env_bed", sort: 13 },
   { id: "missionary", group: "vaginal", label_de: "Missionar", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: true, env_allowed: ALL_ENVS, cameras: ["cam_pov", "cam_pov_low", "cam_third"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs up, he above her", action_de: "Sie liegt auf dem Rücken, Beine hoch, er über ihr", anatomy_en: "genitals visible", anatomy_de: "Genitalien sichtbar", default_env: "env_bed", sort: 14 },
@@ -460,6 +574,7 @@ const FACE_ANCHOR = {
   deepthroat: [true, "shaft from the top edge"],
   deepthroat_edge: [true, "shaft from above"],
   balls_licking: [true, "shaft upper right, tongue lower left"],
+  oral_self: [true, "shaft from above, hand lower center"],
   vag_sex: [true, "penis from below, vulva centered"],
   missionary: [true, "penis from above"],
   legs_shoulders: [true, "penis from above"],

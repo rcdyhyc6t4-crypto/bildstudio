@@ -16,7 +16,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, SCENES, allowedSources, withSlug } from "@/lib/sceneCatalog";
+import { LIGHTS, SCENES, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -216,7 +216,10 @@ const SelectionInput = {
   outfit: z.string().max(20).default("nude"),
   outfitColor: z.string().max(20).default("black"),
   sourceClothed: z.boolean().default(false),
-  hisHeadMode: z.enum(["as_in_template", "anonymous", "visible"]).default("as_in_template"),
+  hisHeadMode: z.enum(["off", "anonymous", "visible"]).default("anonymous"),
+  // Block 4/5: ihre Körperhaltung und ihre Füße.
+  hisPose: z.string().max(20).nullish(),
+  feet: z.string().max(20).default("none"),
   himAssetId: z.string().max(64).nullish(),
   // Eigenes Nahbild deines Gesichts, zusätzlich zur Ganzkörper-Referenz.
   himFaceAssetId: z.string().max(64).nullish(),
@@ -451,12 +454,17 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     envAssetId: z.string().max(64).nullish(),
     squirt: z.enum(["off", "on"]).default("off"),
     toyId: z.string().max(30).nullish(),
+    hisHeadMode: z.enum(["off", "anonymous", "visible"]).default("anonymous"),
+    feet: z.string().max(20).default("none"),
   }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const { scene } = await loadScenes(base44, data.sceneId);
     // R88: mit Umfeldbild prüft dieselbe Runde den Hintergrund mit.
-    const assertions = sceneAssertions(scene, data.cameraId, { envRef: Boolean(data.envAssetId), squirt: data.squirt, toyId: data.toyId });
+    const frame = himFrame(scene, data.hisHeadMode);
+    const assertions = sceneAssertions(scene, data.cameraId, {
+      envRef: Boolean(data.envAssetId), squirt: data.squirt, toyId: data.toyId, himInFrame: frame.present, feet: data.feet,
+    });
     if (!assertions.length) return { verdict_anatomy: "ok", findings: [], assertions };
     const [resultImage, envImage] = await Promise.all([
       loadAssetImage(base44, data.resultAssetId),

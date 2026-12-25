@@ -1,8 +1,8 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES,
-  HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES, SOURCES,
-  SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, FEET, HER_POSES,
+  HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES,
+  SOURCES, SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources, himFrame, posesOf, scenePose,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -134,14 +134,14 @@ export function referencePlan({ scene, mode, himIdentified = false, baseUsable =
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
   const { outfit = "nude", hasHimSet: hasHimFlag = false, sourceIsResult = false, hisHeadMode = "anonymous" } = input;
-  const { refCount = 0, faceProtect = true, source = "third", squirt = "off" } = input;
+  const { refCount = 0, faceProtect = true, source = "third", squirt = "off", hisPose = "" } = input;
   // Die Du-Referenz kommt als Flag oder als Bild-id: beides zählt,
   // ein eigenes Gesichtsbild genauso.
   const hasHimSet = Boolean(hasHimFlag || input.himAssetId || input.himFaceAssetId);
 
   const hidden = {
     source: {}, camera: {}, headMode: {}, scene: {}, pen: {}, outfit: {}, amount: {}, toy: {},
-    holder: {}, light: {}, env: {}, resolution: {}, toyState: {}, squirt: {},
+    holder: {}, light: {}, env: {}, resolution: {}, toyState: {}, squirt: {}, pose: {}, feet: {},
   };
   const autoSet = {};
   const warnings = [];
@@ -154,12 +154,12 @@ export function computeAvailability(input) {
   const risk = riskOf(scene);
   const noSelf = Boolean(scene?.no_self) || NO_SELF.includes(scene?.id);
 
-  // Block 3: "Gesicht sichtbar" heißt, er ist im Bild, und POV fällt weg.
-  // Ohne verankerte Referenz von dir gibt es kein Gesicht: ein gespeicherter
-  // Kopfmodus zählt dann nicht und erzeugt keine Warnung.
-  const headWanted = hisHeadMode === "visible";
-  const himIdentified = headWanted && withMan && hasHimSet;
-  const himPresent = withMan && hisHeadMode !== "as_in_template" && Boolean(hisHeadMode);
+  // Block 3: du im Bild. Ohne verankerte Referenz gibt es kein Gesicht: dann
+  // zählt nur "nur Körper" und es entsteht keine falsche Warnung.
+  const frame = himFrame(scene, hisHeadMode);
+  const himIdentified = frame.identified && hasHimSet;
+  const himPresent = frame.present;
+  const pose = hisPose || scenePose(scene);
   const vulvaVisible = Boolean(scene?.needs_visible_vulva) || /vulva/i.test(String(scene?.frame_anchor ?? ""));
 
   // ---- Block 2: Quellen ----
@@ -173,11 +173,29 @@ export function computeAvailability(input) {
         : "Diese Szene lässt diese Quelle nicht zu.";
   }
 
-  // ---- Block 3: Kopfmodus ----
+  // ---- Block 3: du im Bild ----
+  // In einer Soloszene ist dein Körper nicht Teil des Bildes: nur eine Hand,
+  // die die Kamera hält, ist möglich. In einer Paarszene ist er es immer.
   if (!withMan) {
-    for (const entry of HIS_HEAD_MODES) hidden.headMode[entry.id] = "Ohne Mann kein Kopfmodus.";
-  } else if (!hasHimSet) {
-    for (const entry of HIS_HEAD_MODES) hidden.headMode[entry.id] = "Braucht eine Referenz von dir.";
+    hidden.headMode.visible = "Soloszene: dein Gesicht ist nicht Teil des Bildes.";
+  } else {
+    hidden.headMode.off = "In dieser Szene ist dein Körper Teil des Bildes.";
+    if (!hasHimSet) hidden.headMode.visible = "Braucht eine Referenz von dir.";
+  }
+
+  // ---- Block 4: ihre Körperhaltung ----
+  const poses = posesOf(scene);
+  for (const entry of HER_POSES) {
+    if (!poses.includes(entry.id)) hidden.pose[entry.id] = "Diese Haltung gibt die Szene nicht her.";
+  }
+
+  // ---- Block 5: ihre Füße ----
+  const feetAllowed = !DETAIL_CAMERAS.includes(cameraId);
+  for (const entry of FEET) {
+    if (entry.id === "none") continue;
+    if (!feetAllowed) hidden.feet[entry.id] = "Eine Detailaufnahme zeigt keine Füße.";
+    else if (entry.id === "on_him" && !withMan) hidden.feet[entry.id] = "Ohne Mann liegt niemand darunter.";
+    else if (entry.id === "air" && ["stand", "stand_bent"].includes(pose)) hidden.feet[entry.id] = "Im Stehen schweben die Füße nicht.";
   }
 
   // ---- Kameras: Quelle und Kopfmodus (Block 2, 3, 5) ----
@@ -293,7 +311,6 @@ export function computeAvailability(input) {
   if (scene?.id === "cum_breasts") hidden.outfit.dress_lifted = "Bauch oder Brust muss frei sein.";
 
   // ---- Du im Bild (Block 3) ----
-  if (hisHeadMode !== "as_in_template" && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
   // Ohne Referenz bleibt der Mann anonym: das braucht kein Bild von dir.
   if (himIdentified) {
     // Der Hinweis zur Position steht direkt unter dem Kopfmodus, nicht als Warnung davor.
@@ -379,7 +396,9 @@ export function computeAvailability(input) {
       toyState: toyAllowed && Boolean(toyId),
       amount: fluid !== "none",
       fluidPass: fluid !== "none",
-      headMode: withMan && hasHimSet,
+      headMode: Boolean(scene),
+      pose: poses.length > 1,
+      feet: feetAllowed,
       squirt: !hidden.squirt.on,
       clothingColor: Boolean(outfit && outfit !== "nude" && outfit !== "keep"),
     },
@@ -448,7 +467,12 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
     current.cameraId = cameraPool(scene, current.source).find((id) => !finalRules.hidden.camera[id]) ?? "";
   }
   if (!current.outfit) current.outfit = "nude";
-  if (!current.hisHeadMode && finalRules.show.headMode) current.hisHeadMode = "anonymous";
+  if (!current.hisHeadMode && finalRules.show.headMode) current.hisHeadMode = scene?.with_man ? "anonymous" : "off";
+  // Block 4: die Haltung startet auf der der Szene, nicht auf der ersten Option.
+  const poseIds = posesOf(scene);
+  if (poseIds.length > 1 && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
+  // Block 5: was der Ausschnitt nicht zeigt, fällt still auf "nicht im Bild" zurück.
+  if (!current.feet || finalRules.hidden.feet[current.feet]) current.feet = "none";
   if (!current.amount && finalRules.show.amount) current.amount = "low";
   if (!current.penState && finalRules.show.pen) current.penState = scene?.pen_state_fixed || "inside";
   if (!current.toyState && scene?.toy_allowed) current.toyState = scene?.toy_state_fixed || "toy_inserted";
@@ -505,6 +529,8 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (show.amount && selection.amount && hidden.amount[selection.amount]) problems.push(hidden.amount[selection.amount]);
   if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
   if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
+  if (show.pose && selection.hisPose && hidden.pose[selection.hisPose]) problems.push(hidden.pose[selection.hisPose]);
+  if (selection.feet && hidden.feet[selection.feet]) problems.push(hidden.feet[selection.feet]);
 
   // R67/R72/R73: ohne genug Referenzen startet kein Lauf. Ein Prompt lässt sich
   // trotzdem bauen: die Referenzen entscheiden erst beim Senden.
@@ -531,9 +557,13 @@ const PRESENCE_FACTS = [
   "open_vulva", "semen_from_vulva", "vulva_on_mouth",
 ];
 
-export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off", toyId = null } = {}) {
+export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off", toyId = null, himInFrame = null, feet = "none" } = {}) {
   if (!scene) return [];
-  const base = ["exactly_one_woman", scene.with_man ? "one_man" : "no_man_in_frame", "fingers_counted"];
+  // Block 3: in einer Soloszene ist deine Hand im Bild, aber kein Mann.
+  const manInFrame = himInFrame == null ? Boolean(scene.with_man) : Boolean(himInFrame);
+  const base = ["exactly_one_woman", manInFrame ? "one_man" : "no_man_in_frame", "fingers_counted"];
+  // Block 5: gewählte Füße werden gezählt.
+  if (feet && feet !== "none") base.push("exactly_two_feet");
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
   // R88: mit Umfeldbild wird der Hintergrund mitgeprüft.
   if (envRef) base.push("background_matches_env_ref");

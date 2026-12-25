@@ -15,13 +15,14 @@ import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
 import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
+import SceneSelection from "@/components/scene/SceneSelection";
 import SceneSlots from "@/components/scene/SceneSlots";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, FEET, HER_POSES, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -42,11 +43,11 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "squirt"];
+const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "hisPose", "feet", "squirt"];
 const DEFAULTS = {
   sceneId: "", source: "third", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
-  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "anonymous", compact: false,
+  outfit: "nude", outfitColor: "black", sourceClothed: false, hisHeadMode: "", hisPose: "", feet: "none", compact: false,
   faceProtect: true, mode: "mode_scene",
 };
 
@@ -300,7 +301,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
     toyState: state.toyState || null, amount: state.amount || null, squirt: state.squirt || "off",
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
-    hisHeadMode: hasHimSet && state.hisHeadMode ? state.hisHeadMode : "as_in_template", himAssetId: himRef?.id ?? null,
+    // Block 3: du im Bild. Ohne Wahl gilt: Paarszene nur Körper, Soloszene nicht im Bild.
+    hisHeadMode: state.hisHeadMode || (scene?.with_man ? "anonymous" : "off"),
+    hisPose: state.hisPose || null, feet: state.feet || "none",
+    himAssetId: himRef?.id ?? null,
     himFaceAssetId: himFaceRef?.id ?? null,
     faceProtect: state.faceProtect !== false,
   };
@@ -1063,40 +1067,17 @@ export function SceneStudio({ mode = "mode_scene" }) {
               )}
             </>)}
 
-            {/* Block 1: Quelle, Ausschnitt, Kopfmodus, dann die Szene. */}
-            {!background && (<>
-              <GatedChips
-                label="Quelle"
-                value={state.source}
-                onChange={pickSource}
-                options={SOURCES}
-                hidden={availability.hidden.source}
-                hint="Wer das Handy hält. Das bestimmt, welche Ausschnitte darunter übrig bleiben."
+            {/* Block 1 bis 5: Quelle, Ausschnitt, du im Bild, Haltung, Füße. */}
+            {!background && (
+              <SceneSelection
+                state={state}
+                availability={availability}
+                cameraHint={cameraHint}
+                scene={scene}
+                onChange={(key, value) => setState((current) => ({ ...current, [key]: value }))}
+                onSource={pickSource}
               />
-              <GatedChips
-                label="Ausschnitt"
-                value={state.cameraId}
-                onChange={(cameraId) => setState((current) => ({ ...current, cameraId }))}
-                options={CAMERAS}
-                hidden={availability.hidden.camera}
-                hint={cameraHint}
-              />
-              {availability.show.headMode && (
-                <>
-                  <GatedChips
-                    label="Kopfmodus"
-                    value={state.hisHeadMode}
-                    onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
-                    options={HIS_HEAD_MODES}
-                    hidden={availability.hidden.headMode}
-                    hint="Nur Körper: dein Gesicht bleibt außen vor. Gesicht sichtbar: dein Gesicht ist im Bild, dann fällt POV weg."
-                  />
-                  {state.hisHeadMode === "visible" && scene?.his_face_possible === false && (
-                    <p className="-mt-2 text-[12px] text-amber-700">Dein Gesicht ist in dieser Position kaum sichtbar.</p>
-                  )}
-                </>
-              )}
-            </>)}
+            )}
 
             {!background && (
               <ScenePicker
@@ -1110,6 +1091,28 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && hasHimSet && Boolean(himRef) && (
               <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+            )}
+
+            {/* Block 4/5: ihre Körperhaltung und ihre Füße. */}
+            {!background && availability.show.pose && (
+              <GatedChips
+                label="Körperhaltung"
+                value={state.hisPose}
+                onChange={(hisPose) => setState((current) => ({ ...current, hisPose }))}
+                options={HER_POSES}
+                hidden={availability.hidden.pose}
+                hint="Die Haltung der Szene steht im Prompt, eine andere wird ausdrücklich darüber gestellt."
+              />
+            )}
+            {!background && availability.show.feet && (
+              <GatedChips
+                label="Füße"
+                value={state.feet}
+                onChange={(feet) => setState((current) => ({ ...current, feet }))}
+                options={FEET}
+                hidden={availability.hidden.feet}
+                hint="Ohne Wahl bleiben die Füße draußen, wo die Szene sie nicht braucht."
+              />
             )}
 
             {availability.show.pen && (

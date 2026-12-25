@@ -1,7 +1,7 @@
 // Assembles the prompt from the fixed blocks. Pure: the page shows it, the server sends it.
 import {
-  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET_OK, HEAD_MODES, HEAD_PHRASE, HOLDERS, LIGHTS, OUTFIT_COLORS,
-  OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES,
+  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET, FEET_OK, HEAD_MODES, HEAD_PHRASE, HER_POSES, HOLDERS, LIGHTS,
+  OUTFIT_COLORS, OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, himFrame, scenePose,
 } from "@/lib/sceneCatalog";
 
 // Abschnitt 2: gezählt wird in Zeichen, nie in Wörtern.
@@ -22,7 +22,8 @@ export const BUDGETS = {
 export const CORE_ROLES = [
   // Block 1: der Mann und der Rahmen dürfen nie verschwinden, auch nicht auf der Leiter.
   "identity", "faceProtect", "male", "maleRef", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
-  "action", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
+  // Block 4/5: eine gewählte Haltung und gewählte Füße sind Inhalt, keine Zutat.
+  "action", "poseBody", "feet", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
 
@@ -59,7 +60,7 @@ const cut = (text, max) => {
 
 const SHEET_ENVS = ["env_bed", "env_sofa", "env_hotel"];
 const WET_ENVS = ["env_bath", "env_shower"];
-const ORAL_BLOW = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge"];
+const ORAL_BLOW = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge", "oral_self"];
 const STANDING = ["wall_fuck", "carry_fuck"];
 const BODIES = ["carry_fuck", "wall_fuck", "both", "spooning"];
 const VAGINAL_PEN = [
@@ -278,7 +279,8 @@ export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { source = "third", squirt = "off" } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
-  const { outfit = "nude", outfitColor = "black", sourceClothed = false, hisHeadMode = "as_in_template" } = input;
+  const { outfit = "nude", outfitColor = "black", sourceClothed = false, hisHeadMode = "anonymous" } = input;
+  const { hisPose = "", feet = "none" } = input;
   const { faceProtect = true, slotRoles = null } = input;
   // Q13: ohne Detail-Referenz entfällt Detailwissen.
   const { detailRef = false } = input;
@@ -302,9 +304,10 @@ export function buildScenePrompt(input) {
   const withMan = Boolean(scene.with_man);
   const group = scene.group;
   const fluid = scene.fluid ?? "none";
-  // Block 1: der Kopfmodus trennt "nur Körper" von "Gesicht sichtbar".
-  const himPresent = hisHeadMode !== "as_in_template" && withMan;
-  const himIdentified = hisHeadMode === "visible";
+  // Block 3: du im Bild. In der Soloszene zählt nur deine Hand, in der Paarszene der Körper.
+  const frame = himFrame(scene, hisHeadMode);
+  const himPresent = frame.present;
+  const himIdentified = frame.identified;
   const pov = cameraId === "cam_pov" || cameraId === "cam_pov_low";
   const supine = /on (her|their) back|collapsed on their backs/.test(scene.action_en);
   // Ein gewähltes Spielzeug ist Kerninhalt: es darf nicht stillschweigend verschwinden.
@@ -360,8 +363,8 @@ export function buildScenePrompt(input) {
     push("faceProtect", BLOCKS.faceProtect.en, BLOCKS.faceProtect.de, { budget: 150 });
   }
 
-  // 2 MALE_ANON oder MALE_IDENTITY (R63)
-  if (withMan) {
+  // 2 MALE_ANON oder MALE_IDENTITY (R63) — in der Soloszene nur deine Hand.
+  if (himPresent) {
     if (himIdentified) {
       push("male", compact ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleIdentity.en,
         compact ? BLOCKS.maleIdentityCompact.de : BLOCKS.maleIdentity.de,
@@ -373,16 +376,21 @@ export function buildScenePrompt(input) {
         push("maleRef", `his face is identical to the face in image ${himPos}, same beard, same hair`,
           `sein Gesicht ist identisch mit dem Gesicht auf Bild ${himPos}, gleicher Bart, gleiche Haare`);
       }
-    } else {
+    } else if (withMan) {
       push("male", compact ? BLOCKS.maleAnonCompact.en : BLOCKS.maleAnon.en,
         compact ? BLOCKS.maleAnonCompact.de : BLOCKS.maleAnon.de,
         { budget: compact ? BUDGETS.maleAnonCompact : BUDGETS.maleAnon });
+    } else {
+      push("male", compact ? BLOCKS.maleHandsOnlyCompact.en : BLOCKS.maleHandsOnly.en,
+        compact ? BLOCKS.maleHandsOnlyCompact.de : BLOCKS.maleHandsOnly.de,
+        { budget: compact ? BUDGETS.maleAnonCompact : BUDGETS.maleAnon });
     }
     // Block 1: die Hände gelten in beiden Modi, sobald du im Bild bist.
-    if (himPresent) push("maleHands", "his hands and arms visible, one arm visible, at most one hand fully in frame", "seine Hände und Arme sichtbar, ein Arm sichtbar, höchstens eine Hand vollständig im Bild"); // R66
-    push("bodies", compact ? "two clearly separate bodies" : "two clearly separate bodies, camera slightly to the side", "zwei klar getrennte Körper, Kamera leicht seitlich"); // R44, R90
-    // R47 gilt nur mit Mann: bei Soloszenen zeigt POV keine Körperteile von ihm.
-    if (pov && himPresent && !himIdentified) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild");
+    if (withMan) push("maleHands", "his hands and arms visible, one arm visible, at most one hand fully in frame", "seine Hände und Arme sichtbar, ein Arm sichtbar, höchstens eine Hand vollständig im Bild"); // R66
+    // Zwei Körper gibt es nur, wenn er auch mit dem Körper im Bild ist.
+    if (withMan) push("bodies", compact ? "two clearly separate bodies" : "two clearly separate bodies, camera slightly to the side", "zwei klar getrennte Körper, Kamera leicht seitlich"); // R44, R90
+    // R47: in der Soloszene zeigt POV nur deine Hand, keinen Körper.
+    if (pov && !himIdentified) push("povFrame", withMan ? "his thighs and one hand in frame" : "his hand and forearm at the edge of the frame", withMan ? "seine Oberschenkel und eine Hand im Bild" : "seine Hand und sein Unterarm am Bildrand");
   }
 
   // 3 PENIS (not for the after group: there it may be visible but soft)
@@ -400,6 +408,17 @@ export function buildScenePrompt(input) {
 
   // 5 action
   push("action", scene.action_en, scene.action_de, { budget: BUDGETS.action });
+
+  // Block 4: eine andere Körperhaltung wird ausdrücklich über die Szene gestellt.
+  const poseEntry = find(HER_POSES, hisPose);
+  const defaultPose = scenePose(scene);
+  if (poseEntry && poseEntry.id !== defaultPose) {
+    push("poseBody", `her body position: ${poseEntry.en}`, `ihre Körperhaltung: ${poseEntry.de}`);
+  }
+
+  // Block 5: gewählte Füße. Ohne Wahl bleiben sie draußen, wo die Szene sie nicht braucht.
+  const feetEntry = find(FEET, feet);
+  const feetShown = Boolean(feetEntry && feetEntry.id !== "none");
 
   // 6 Einführungsphrase (Block 7: bei einem Blowjob gibt es keine Einführung)
   const pen = withMan && group !== "after" && group !== "oral" ? penPhrase(scene, penState) : null;
@@ -434,11 +453,15 @@ export function buildScenePrompt(input) {
     : "vulva below the pubic hair, above the anus");
   if (supine) anatomyBits.push("breasts falling to the sides, not round");
   if (showsOpenings || supine) anatomyBits.push("both breasts visible, nipples visible");
-  if (!FEET_OK.includes(scene.id)) anatomyBits.push("feet out of frame");
+  if (!FEET_OK.includes(scene.id) && !feetShown) anatomyBits.push("feet out of frame");
   // R38: höchstens eine Hand vollständig im Bild, Hüfte und Unterarm zählen nicht als Hand.
   if (scene.id !== "anal_fingers") anatomyBits.push("at most one hand fully in frame, hips and forearms do not count");
   if (withMan && scene.id !== "anal_fingers") {
-    anatomyBits.push(`${ORAL_BLOW.includes(scene.id) ? "his hand gripping the back of her head" : "his hand gripping her hip, fingers wrapped around it"}, one penis, one torso per person`);
+    // Block 3: in oral_self liegen seine Hände neben ihrem Kopf, nicht an ihrer Hüfte.
+    const grip = scene.id === "oral_self"
+      ? "his hands beside her head on the sheet"
+      : ORAL_BLOW.includes(scene.id) ? "his hand gripping the back of her head" : "his hand gripping her hip, fingers wrapped around it";
+    anatomyBits.push(`${grip}, one penis, one torso per person`);
   } else if (!withMan) {
     anatomyBits.push("one torso per person");
   }
@@ -449,6 +472,9 @@ export function buildScenePrompt(input) {
 
   // Block 2: Rasur steht fest, direkt nach der Anatomie, vor dem Anker.
   push("pubicHair", BLOCKS.shaved.en, BLOCKS.shaved.de, { budget: 70 });
+
+  // Block 5: die gewählten Füße, kurz und direkt hinter der Anatomie.
+  if (feetShown) push("feet", `her feet: ${feetEntry.en}`, `ihre Füße: ${feetEntry.de}`);
 
   // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
   // Mit deinem Gesicht im Bild gilt der weite Rahmen: sonst schneidet der Anker
@@ -590,8 +616,9 @@ export function buildScenePrompt(input) {
   if (himIdentified) negativeBits.push("no stranger's face, no model look");
   else if (himPresent) negativeBits.push("no male face");
   if (fluid !== "none") negativeBits.push("no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount");
-  negativeBits.push(withMan ? "one man, never more than two people" : "no man in frame");
+  negativeBits.push(himPresent ? "one man, never more than two people" : "no man in frame");
   negativeBits.push("no body part without a person, no oversized hands, no oversized heads");
+  if (feetShown) negativeBits.push("exactly two feet, no extra feet");
   if (pov && group !== "after") negativeBits.push("no phone in frame");
   push("negativeExtra", negativeBits.join(", "), "", { raw: true });
 
@@ -668,6 +695,8 @@ export function buildScenePrompt(input) {
 
   const stateBits = [
     outfitEntry && !outfitEntry.keep ? outfitEntry.label : "",
+    poseEntry && poseEntry.id !== defaultPose ? poseEntry.label : "",
+    feetShown ? feetEntry.label : "",
     pen ? PEN_STATES.find((entry) => entry.id === penState)?.label ?? pen.de : "",
     scene.toy_allowed && toyStateEntry ? toyStateEntry.label : "",
     amountEntry && fluid !== "none" ? `Menge ${amountEntry.label}` : "",
