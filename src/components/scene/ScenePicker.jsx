@@ -43,7 +43,7 @@ export default function ScenePicker({ scenes = [], value, onChange, hidden = {},
       </div>
       {byPose > 0 && (
         <p className="mt-1.5 text-[12px] text-muted-foreground">
-          {byPose} {byPose === 1 ? "Akt fällt" : "Akte fallen"} wegen der gewählten Haltung weg.
+          {byPose} {byPose === 1 ? "weiterer Akt passt" : "weitere Akte passen"} nicht zu dieser Auswahl.
         </p>
       )}
       {blocked.length > 0 && (

@@ -2,7 +2,7 @@
 import {
   AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET, FEET_OK, HEAD_MODES, HEAD_PHRASE, HER_POSES, HIM_POSES, HOLDERS,
   LIGHTS, OUTFIT_COLORS, OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, himFrame, himPosesOf,
-  sceneHimPose, scenePose,
+  sceneHimPose, scenePose, posesOf,
 } from "@/lib/sceneCatalog";
 
 // Abschnitt 2: gezählt wird in Zeichen, nie in Wörtern.
@@ -433,9 +433,12 @@ export function buildScenePrompt(input) {
 
   // 5 action — mit einer anderen Haltung tauscht sie die Lage der Szene aus.
   const poseEntry = find(HER_POSES, hisPose);
-  const defaultPose = scenePose(scene);
+  const poseList = posesOf(scene);
+  // Die Haltung der Szene gilt als Standard: sie steht nicht doppelt im Prompt.
+  const defaultPose = scenePose(scene) || poseList[0] || "";
   // Eine Posereferenz ist genauer als Text: dann steht die Haltung nicht doppelt im Prompt.
-  const poseFromText = Boolean(poseEntry) && poseEntry.id !== defaultPose && !poseAssetId;
+  const poseFromText = Boolean(poseEntry) && poseList.includes(poseEntry.id)
+    && poseEntry.id !== defaultPose && !poseAssetId;
   const poseSwap = poseFromText ? swapPose(scene.action_en, scene.action_de, defaultPose, poseEntry) : null;
   push("action", poseSwap ? poseSwap.en : scene.action_en, poseSwap ? poseSwap.de : scene.action_de, { budget: BUDGETS.action });
 
@@ -446,13 +449,15 @@ export function buildScenePrompt(input) {
 
   // Block 4: deine Haltung, wenn du eine andere wählst als die Szene vorgibt.
   const himPoseEntry = find(HIM_POSES, himPose);
-  if (himPoseEntry && himPosesOf(scene).length > 1 && himPoseEntry.id !== sceneHimPose(scene)) {
+  const himList = himPosesOf(scene);
+  if (himPoseEntry && himList.includes(himPoseEntry.id) && himList.length > 1 && himPoseEntry.id !== sceneHimPose(scene)) {
     push("himBody", `his position: ${himPoseEntry.en}`, `deine Haltung: ${himPoseEntry.de}`);
   }
 
   // Block 5: gewählte Füße. Ohne Wahl bleiben sie draußen, wo die Szene sie nicht braucht.
   const feetEntry = find(FEET, feet);
-  const feetShown = Boolean(feetEntry && feetEntry.id !== "none");
+  // Eine Detailaufnahme zeigt keine Füße: dort zählt die Wahl nicht.
+  const feetShown = Boolean(feetEntry && feetEntry.id !== "none") && !["cam_detail", "cam_face_detail"].includes(cameraId);
 
   // 6 Einführungsphrase (Block 7: bei einem Blowjob gibt es keine Einführung)
   const pen = withMan && group !== "after" && group !== "oral" ? penPhrase(scene, penState) : null;
@@ -650,7 +655,7 @@ export function buildScenePrompt(input) {
   if (himIdentified) negativeBits.push("no stranger's face, no model look");
   else if (himPresent) negativeBits.push("no male face");
   if (fluid !== "none") negativeBits.push("no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount");
-  negativeBits.push(himPresent ? "one man, never more than two people" : "no man in frame");
+  negativeBits.push(withMan ? "one man, never more than two people" : himPresent ? "no second man, no man's face" : "no man in frame");
   negativeBits.push("no body part without a person, no oversized hands, no oversized heads");
   if (feetShown) negativeBits.push("exactly two feet, no extra feet");
   if (pov && group !== "after") negativeBits.push("no phone in frame");

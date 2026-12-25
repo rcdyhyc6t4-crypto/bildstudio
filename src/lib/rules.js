@@ -170,11 +170,9 @@ export function computeAvailability(input) {
   const sources = allowedSources(scene);
   for (const entry of SOURCES) {
     if (sources.includes(entry.id)) continue;
-    hidden.source[entry.id] = !withMan && entry.id === "him"
-      ? "Soloszene: du bist nicht dabei."
-      : noSelf && entry.id === "her"
-        ? "Sie hat in dieser Stellung keine Hand frei."
-        : "Diese Szene lässt diese Quelle nicht zu.";
+    hidden.source[entry.id] = noSelf && entry.id === "her"
+      ? "Sie hat in dieser Stellung keine Hand frei."
+      : "Diese Szene lässt diese Quelle nicht zu.";
   }
 
   // ---- Block 3: du im Bild ----
@@ -447,6 +445,16 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
   let current = { ...selection };
   const changes = [];
 
+  // Block 4: erst die Haltungen auf diese Szene ziehen, dann die Szene prüfen.
+  // Sonst verdrängt eine Haltung aus der alten Szene die neu gewählte.
+  const poseIds = posesOf(scene);
+  if (poseIds.length > 1 && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
+  const himIds = himPosesOf(scene);
+  const himFixed = sceneHimPose(scene);
+  if (!himIds.length) current.himPose = "";
+  else if (himFixed) current.himPose = himFixed;
+  else if (current.himPose && !himIds.includes(current.himPose)) current.himPose = "";
+
   const sceneReason = scene ? computeAvailability({ ...current, scene, scenes, hasHimSet }).hidden.scene[scene.id] : null;
   if (scene && sceneReason) {
     const allowed = scenes.filter((entry) => !computeAvailability({ ...current, scene, scenes, hasHimSet }).hidden.scene[entry.id]);
@@ -501,15 +509,6 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
   }
   if (!current.outfit) current.outfit = "nude";
   if (!current.hisHeadMode && finalRules.show.headMode) current.hisHeadMode = scene?.with_man ? "anonymous" : "off";
-  // Block 4: die Haltung startet auf der der Szene, nicht auf der ersten Option.
-  const poseIds = posesOf(scene);
-  if (poseIds.length > 1 && !poseIds.includes(current.hisPose)) current.hisPose = scenePose(scene) || poseIds[0];
-  // Block 4: deine Haltung steht nur dort fest, wo die Szene sie vorgibt.
-  const himIds = himPosesOf(scene);
-  const himFixed = sceneHimPose(scene);
-  if (!himIds.length) current.himPose = "";
-  else if (himFixed) current.himPose = himFixed;
-  else if (current.himPose && !himIds.includes(current.himPose)) current.himPose = "";
   // Block 5: was der Ausschnitt nicht zeigt, fällt still auf "nicht im Bild" zurück.
   if (!current.feet || finalRules.hidden.feet[current.feet]) current.feet = "none";
   if (!current.amount && finalRules.show.amount) current.amount = "low";
