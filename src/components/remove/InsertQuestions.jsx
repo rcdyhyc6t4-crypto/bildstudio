@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import ToyViewPicker from "@/components/remove/ToyViewPicker";
-import { HOLD, PLACES, PRODUCTS, SIZES, placeOf } from "@/lib/insertOptions";
+import { HOLD, PLACES, PRODUCTS, SIZES, placeOf, productOf } from "@/lib/insertOptions";
 
 const Chip = ({ active, children, onClick }) => (
   <button
@@ -67,10 +67,13 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
         )}
       </div>
 
-      {/* Ein eigenes Toy hat mehrere Bilder: die Ansicht bestimmt die Vorlage. */}
-      {custom && (
-        <ToyViewPicker toy={custom} value={value.view} onChange={(view) => onChange({ ...value, view })} />
-      )}
+      {/* Welches Bild reist als Vorlage mit: bei einem eigenen Toy jede Ansicht. */}
+      <ToyViewPicker
+        toy={custom}
+        fallbackImg={custom ? null : productOf(value.product).img}
+        value={value.view}
+        onChange={(view) => onChange({ ...value, view })}
+      />
 
       <div>
         <p className="mb-1.5 text-[13px] text-muted-foreground">2. Wohin damit?</p>
