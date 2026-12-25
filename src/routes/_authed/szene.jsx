@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Send } from "lucide-react";
+import { Bookmark, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import ActDetails from "@/components/scene/ActDetails";
@@ -13,6 +13,7 @@ import IdentityNameField from "@/components/scene/IdentityNameField";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
+import SnippetPickerDialog from "@/components/prompts/SnippetPickerDialog";
 import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
 import SceneSelection from "@/components/scene/SceneSelection";
@@ -34,7 +35,7 @@ import {
 import {
   MODE_TITLES, countFail, cutOutMask, errorText, readBaseId, readFails, retryable, sleep, thrownError, writeBaseId,
 } from "@/lib/scenePageUtils";
-import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
@@ -91,6 +92,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [spent, setSpent] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(null);
+  // Prompt aus der Bibliothek statt selbst gebaut.
+  const [snippetOpen, setSnippetOpen] = useState(false);
   const [repeatHint, setRepeatHint] = useState([]);
   const lock = useRef(false);
   const previousFindings = useRef([]);
@@ -1172,6 +1175,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
               onSavePreset={savePreset}
             />
 
+            {/* Entweder selbst bauen oder einen geprüften Prompt aus der Bibliothek nehmen. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSnippetOpen(true)}>
+                <Bookmark /> Aus Prompt
+              </Button>
+              <span className="text-[12px] text-muted-foreground">übernimmt einen gespeicherten Prompt aus der Bibliothek</span>
+            </div>
+
             <ScenePromptFields
               promptEn={promptEn}
               promptDe={promptDe}
@@ -1260,6 +1271,20 @@ export function SceneStudio({ mode = "mode_scene" }) {
           )}
         </section>
       </div>
+
+      {snippetOpen && (
+        <SnippetPickerDialog
+          onClose={() => setSnippetOpen(false)}
+          onPick={(snippet) => {
+            setPromptEn(snippet.text ?? "");
+            setPromptDe("");
+            if (VENICE_EDIT_MODELS[snippet.target_model]) setModel(snippet.target_model);
+            setSnippetOpen(false);
+            markPending(true);
+            toast.success(`„${snippet.title}" geladen.`);
+          }}
+        />
+      )}
 
       {picking && (
         <AssetPickDialog

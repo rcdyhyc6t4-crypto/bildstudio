@@ -65,7 +65,7 @@ export default function PromptListStudio() {
     if (all.length > prompts.length) toast(`Es werden die ersten ${prompts.length} von ${all.length} Prompts geprüft.`);
     setChecking(true);
     const draft = prompts.map((prompt, index) => ({
-      key: `${Date.now()}-${index}`, original: prompt, prompt, problems: [], aspect: "", status: "checking", image: null, assetId: null, error: null,
+      key: `${Date.now()}-${index}`, original: prompt, prompt, title: "", problems: [], aspect: "", status: "checking", image: null, assetId: null, error: null, saved: false, saving: false,
     }));
     setItems(draft);
     try {
@@ -81,7 +81,7 @@ export default function PromptListStudio() {
         setItems((current) => current.map((item, index) => {
           const hit = result?.items?.[index - start];
           if (index < start || index >= start + CHUNK || !hit) return item;
-          return { ...item, prompt: hit.prompt, problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
+          return { ...item, prompt: hit.prompt, title: hit.title ?? item.title, problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
         }));
       }
     } catch {
@@ -100,6 +100,27 @@ export default function PromptListStudio() {
   };
 
   const patch = (key, data) => setItems((current) => current.map((item) => (item.key === key ? { ...item, ...data } : item)));
+
+  // Der geprüfte Prompt landet mit seiner Bezeichnung in der Prompt-Bibliothek.
+  const saveSnippet = async (item, index) => {
+    patch(item.key, { saving: true });
+    try {
+      await base44.entities.PromptSnippet.create({
+        title: (item.title || `Prompt ${index + 1}`).slice(0, 60),
+        text: item.prompt,
+        target_model: model,
+        tags: [],
+        is_favorite: false,
+        usage_count: 0,
+      });
+      patch(item.key, { saving: false, saved: true });
+      queryClient.invalidateQueries({ queryKey: ["snippets"] });
+      toast.success("In der Prompt-Bibliothek gespeichert.");
+    } catch {
+      patch(item.key, { saving: false });
+      toast.error("Speichern hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
 
   const generate = async (item) => {
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
@@ -189,8 +210,10 @@ export default function PromptListStudio() {
               canGenerate={Boolean(base[0])}
               busy={busyKey === item.key}
               onPrompt={(prompt) => patch(item.key, { prompt })}
+              onTitle={(title) => patch(item.key, { title })}
               onAspect={(aspect) => patch(item.key, { aspect })}
               onGenerate={() => generate(item)}
+              onSave={() => saveSnippet(item, index)}
             />
           ))}
         </section>

@@ -1,13 +1,14 @@
-import { ImagePlus, Loader2 } from "lucide-react";
+import { Bookmark, ImagePlus, Loader2 } from "lucide-react";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ASPECTS } from "@/lib/promptRules";
 
 const ASPECT_OPTIONS = [["auto", "Automatisch"], ...ASPECTS.map((token) => [token, token])];
 
-// Ein geprüfter Prompt: Befunde, korrigierter Text, Format und der Lauf daraus.
-export default function PromptCard({ item, index, hard, canGenerate, busy, onPrompt, onAspect, onGenerate }) {
+// Ein geprüfter Prompt: Bezeichnung, Befunde, korrigierter Text, Format und der Lauf daraus.
+export default function PromptCard({ item, index, hard, canGenerate, busy, onPrompt, onTitle, onAspect, onGenerate, onSave }) {
   const chars = item.prompt.length;
   return (
     <div className="space-y-2 rounded-xl border p-3">
@@ -20,6 +21,14 @@ export default function PromptCard({ item, index, hard, canGenerate, busy, onPro
           {chars} / {hard}
         </span>
       </div>
+
+      <Input
+        value={item.title ?? ""}
+        maxLength={60}
+        placeholder="Bezeichnung für die Bibliothek"
+        onChange={(event) => onTitle(event.target.value)}
+        className="h-9"
+      />
 
       {item.problems.length > 0 && (
         <ul className="space-y-0.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-[12px]">
@@ -48,7 +57,11 @@ export default function PromptCard({ item, index, hard, canGenerate, busy, onPro
         >
           {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} Bild erstellen
         </Button>
-        {item.assetId && <span className="text-[12px] text-green-700">In der Bibliothek gespeichert</span>}
+        <Button type="button" size="sm" variant="outline" className="h-9" disabled={item.saving || item.saved || !item.prompt.trim()} onClick={onSave}>
+          {item.saving ? <Loader2 className="animate-spin" /> : <Bookmark />}
+          {item.saved ? "In der Bibliothek" : "In Prompt-Bibliothek speichern"}
+        </Button>
+        {item.assetId && <span className="text-[12px] text-green-700">Bild in der Bibliothek gespeichert</span>}
       </div>
 
       {item.error && <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-[12px]">{item.error}</p>}

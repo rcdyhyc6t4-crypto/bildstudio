@@ -8,8 +8,28 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Eine Szene pro Absatz, durch --- getrennt oder als nummerierte Liste.
 export const splitPrompts = (text) => String(text ?? "")
   .split(/\n\s*(?:-{3,}|={3,})\s*\n|\n\s*\n|\n(?=\s*\d{1,3}[.)]\s+)/)
-  .map((entry) => entry.trim())
+  .map((entry) => entry.replace(/^[-*•]\s+/, "").trim())
   .filter(Boolean);
+
+// Platzhalter für Eingabebilder: @Image1, @Image2 … werden zu Worten.
+export const takeReferences = (text) => {
+  const numbers = new Set();
+  const cleaned = String(text ?? "").replace(/@\s*(?:image|img|ref|bild)\s*(\d{1,2})/gi, (match, number) => {
+    numbers.add(Number(number));
+    // Bild 1 ist die Frau selbst: das sagt der Identitätsblock schon.
+    return Number(number) === 1 ? " " : `the person from reference image ${number}`;
+  });
+  return { count: numbers.size, numbers: [...numbers].sort((a, b) => a - b), text: cleaned.replace(/\s{2,}/g, " ").trim() };
+};
+
+// Eine EXCLUDE-Liste ist der Negativ-Teil, kein Bildinhalt.
+export const takeExclude = (text) => {
+  const raw = String(text ?? "");
+  const match = raw.match(/\b(?:exclude|excluded|avoid|negative)\s*:\s*([\s\S]*)$/i);
+  if (!match) return { body: raw.trim(), negative: "" };
+  const negative = match[1].replace(/\s+/g, " ").replace(/[.;]\s*$/, "").trim();
+  return { body: raw.slice(0, match.index).trim(), negative };
+};
 
 // Das Seitenverhältnis ist eine Einstellung, kein Inhalt: es wird aus dem Text gelöst.
 export const takeAspect = (text) => {
@@ -69,6 +89,18 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
     problems.push(`Seitenverhältnis ${taken.aspect} stand im Text und wird als Einstellung übernommen.`);
   }
 
+  // Die EXCLUDE-Liste gehört nicht in den Bildtext, sie wird zum Negativ-Teil.
+  const excluded = takeExclude(text);
+  text = excluded.body;
+  if (excluded.negative) problems.push("Die EXCLUDE-Liste wurde als Negativ-Teil übernommen.");
+
+  // @Image1 und @Image2 werden zu Worten: die Bilder reisen als Referenzen mit.
+  const references = takeReferences(text);
+  text = references.text;
+  if (references.count) {
+    problems.push(`Der Prompt nennt ${references.count} Referenzbild(er) – dafür werden Basisbild und Referenzen mitgesendet.`);
+  }
+
   // Beschreibt der Text eine andere Lage als das Format, wird das angemerkt.
   const wanted = orientationOf(aspect);
   if (wanted) {
@@ -87,6 +119,7 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
     text = `${BLOCKS.identityCompact.en} ${text}`;
     problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
   }
+  if (excluded.negative) text = `${text} Negative: ${excluded.negative}.`;
   const border = hard ?? Math.floor(limit * 0.9);
   if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
   return { original: String(raw ?? "").trim(), prompt: text, aspect, problems };
