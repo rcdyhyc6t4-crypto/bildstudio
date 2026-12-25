@@ -112,6 +112,8 @@ export default function PromptListStudio() {
       await base44.entities.PromptSnippet.create({
         title: (item.title || `Prompt ${index + 1}`).slice(0, 60),
         text: item.prompt,
+        // Der Negativ-Teil kommt getrennt mit in die Bibliothek.
+        negative: item.negative ?? "",
         target_model: model,
         tags: item.tags ?? [],
         is_favorite: false,

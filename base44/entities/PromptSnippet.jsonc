@@ -6,7 +6,12 @@
       "type": "string"
     },
     "text": {
-      "type": "string"
+      "type": "string",
+      "description": "Positiv-Teil des Prompts"
+    },
+    "negative": {
+      "type": "string",
+      "description": "Negativ-Teil des Prompts, getrennt vom Positiv-Teil"
     },
     "target_model": {
       "type": "string"

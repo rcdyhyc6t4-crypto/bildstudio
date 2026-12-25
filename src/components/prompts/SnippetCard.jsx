@@ -2,10 +2,14 @@ import { Copy, Heart, PencilLine, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { personsNeeded } from "@/lib/contactRules";
+import { splitParts } from "@/lib/promptRules";
 
 export default function SnippetCard({ snippet, onLoad, onDuplicate, onFavorite, onDelete }) {
   // Jeder Prompt sagt selbst, ob eine oder zwei Personen gebraucht werden.
   const persons = personsNeeded(snippet.text);
+  // Ältere Einträge tragen den Negativ-Teil noch im Text.
+  const parts = splitParts(snippet.text);
+  const negative = (snippet.negative || parts.negative || "").trim();
   return (
     <div className="rounded-xl border bg-card p-4">
       <div className="flex items-start justify-between gap-2">
@@ -14,7 +18,10 @@ export default function SnippetCard({ snippet, onLoad, onDuplicate, onFavorite, 
             {snippet.is_favorite ? <Heart className="h-4 w-4 shrink-0 fill-current text-primary" /> : null}
             <span className="truncate">{snippet.title}</span>
           </p>
-          <p className="mt-1 line-clamp-3 text-[13px] text-muted-foreground">{snippet.text}</p>
+          <p className="mt-1 line-clamp-3 text-[13px] text-muted-foreground">{parts.positive || snippet.text}</p>
+          {negative ? (
+            <p className="mt-1 line-clamp-2 text-[12px] text-muted-foreground"><span className="font-medium">Negativ:</span> {negative}</p>
+          ) : null}
         </div>
         <span className="shrink-0 rounded-full bg-secondary px-2 py-1 text-[13px] text-primary">{snippet.usage_count ?? 0}×</span>
       </div>

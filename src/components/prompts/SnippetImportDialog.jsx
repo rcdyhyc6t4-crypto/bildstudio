@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { splitPrompts } from "@/lib/splitPrompts";
-import { localFix } from "@/lib/promptRules";
+import { localFix, splitParts } from "@/lib/promptRules";
 import { checkPrompts } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
@@ -68,9 +68,12 @@ export default function SnippetImportDialog({ onClose }) {
         const hits = result?.error ? [] : (result?.items ?? []);
         slice.forEach((item, index) => {
           const ready = hits[index] ?? localFix(item.text, { limit: 1500 });
+          // Positiv und Negativ getrennt ablegen.
+          const parts = splitParts(ready.prompt);
           rows.push({
             title: (ready.title || item.title || "").slice(0, 60) || `Prompt ${rows.length + 1}`,
-            text: ready.prompt,
+            text: parts.positive,
+            negative: ready.negative || parts.negative,
             target_model: model,
             tags: [...new Set([...tagList, ...(hits[index]?.tags ?? [])])].slice(0, 8),
             is_favorite: false,

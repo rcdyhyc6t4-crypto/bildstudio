@@ -7,7 +7,7 @@ import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
 import { withNegative } from "@/lib/negativePrompt";
-import { localFix, normalizePrompt } from "@/lib/promptRules";
+import { localFix, normalizePrompt, splitParts } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { DEFAULT_EDIT_MODEL, GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
@@ -188,6 +188,11 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ...contactProblems(normalized.prompt),
         ...personProblems(normalized.prompt),
       ])];
+      // Der Negativ-Teil wird getrennt geführt und mitgeprüft.
+      const negative = splitParts(local.original).negative || splitParts(normalized.prompt).negative;
+      const positiveBody = splitParts(normalized.prompt).positive.toLowerCase();
+      const clashes = negative.split(", ").filter((term) => term.length > 3 && positiveBody.includes(term.toLowerCase()));
+      if (clashes.length) finalProblems.push(`Steht im Positiv- und im Negativ-Teil: ${clashes.slice(0, 3).join(", ")}.`);
       if (normalized.prompt.length > hard) {
         finalProblems.push(`Der Prompt ist ${normalized.prompt.length} Zeichen lang, erlaubt sind ${hard}.`);
       }
@@ -208,6 +213,7 @@ export const checkPrompts = createServerFn({ method: "POST" })
         problems: finalProblems.slice(0, 8),
         // Damit die Anzeige weiß, ob eine oder zwei Personen gebraucht werden.
         needsTwoPersons: personsNeeded(normalized.prompt).count === 2,
+        negative,
         toys,
         title: local.title || merged.title,
         aspect: data.aspect !== "auto" ? data.aspect : merged.aspect,

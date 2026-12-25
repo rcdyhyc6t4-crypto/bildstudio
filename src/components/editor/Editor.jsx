@@ -63,6 +63,8 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
     const handed = takePrompt();
     if (!handed?.text) return;
     setPrompt(handed.text);
+    // Der Negativ-Teil kommt getrennt mit und füllt sein eigenes Feld.
+    if (handed.negative) setNegative(handed.negative);
     if (handed.model) setModel(handed.model);
   }, []);
 
@@ -277,6 +279,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
           onClose={() => setPicking(false)}
           onPick={(snippet) => {
             setPrompt(snippet.text);
+            if (snippet.negative) setNegative(snippet.negative);
             if (snippet.target_model) setModel(snippet.target_model);
             setPicking(false);
           }}

@@ -85,7 +85,9 @@ export default function PromptStudio() {
 
   const take = (row) => {
     setSnippet(row);
+    // Positiv in das Prompt-Feld, Negativ in sein eigenes Feld.
     setPrompt(row.text ?? "");
+    setNegative(row.negative ?? "");
     setResult(null);
     setError(null);
     const count = personsNeeded(row.text ?? "").count;
@@ -220,7 +222,9 @@ export default function PromptStudio() {
 
       // Der gespeicherte Prompt wird noch einmal auf die Vorgaben gebracht.
       const split = takeNegative(prompt);
-      const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: split.negative });
+      // Der Negativ-Prompt aus dem eigenen Feld zählt mit.
+      const extraNegative = negative.split(/[,;\n]/).map((entry) => entry.trim()).filter(Boolean);
+      const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: [...split.negative, ...extraNegative] });
       // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
       // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
       const check = await checkBeforeSend({ model, prompt: ready.prompt });

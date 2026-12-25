@@ -113,6 +113,12 @@ export const takeNegative = (text) => {
   return { body: raw.slice(0, cuts[0].start).trim(), negative };
 };
 
+// Positiv und Negativ getrennt: für Anzeige, Speichern und Prüfung.
+export const splitParts = (text) => {
+  const { body, negative } = takeNegative(text);
+  return { positive: body.trim(), negative: negative.join(", ") };
+};
+
 // Doppelungen fliegen raus: ein Satz, ein Identitätsblock, ein Negativ-Teil.
 export const normalizePrompt = (text, { negative = null } = {}) => {
   const problems = [];
@@ -293,5 +299,5 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   problems.push(...normalized.problems);
   const border = hard ?? Math.floor(limit * 0.9);
   if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
-  return { original: String(raw ?? "").trim(), prompt: text, aspect, problems, title: suggested };
+  return { original: String(raw ?? "").trim(), prompt: text, aspect, problems, title: suggested, negative: excluded.negative.join(", ") };
 };
