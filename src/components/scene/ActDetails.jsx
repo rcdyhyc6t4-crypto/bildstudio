@@ -61,7 +61,7 @@ export default function ActDetails({
             onChange={set("penState")}
             options={PEN_STATES}
             hidden={hide("pen", PEN_STATES)}
-            hint={scene?.pen_state_fixed || scene?.group === "oral" ? "Diese Szene legt die Einführung fest." : undefined}
+            hint={scene?.pen_state_fixed || scene?.group === "oral" ? "Vorschlag dieser Szene: jede Tiefe bleibt wählbar." : undefined}
           />
           {!background && <PenisContactMap penState={state.penState} anal={scene?.group === "anal"} />}
         </>

@@ -345,24 +345,17 @@ export function computeAvailability(input) {
   const penShown = withMan && group !== "after" && !PEN_OFF_SCENES.includes(scene?.id);
   if (!penShown) {
     for (const entry of PEN_STATES) hidden.pen[entry.id] = withMan ? "In dieser Szene gibt es keine Einführung." : "Ohne Mann keine Einführung.";
-  } else if (scene?.pen_state_fixed) {
-    autoSet.penState = scene.pen_state_fixed;
-    for (const entry of PEN_STATES) hidden.pen[entry.id] = FIXED_PEN_REASON[scene.pen_state_fixed] ?? "Diese Szene ist festgelegt.";
-  } else if (ORAL_PEN_STATE[scene?.id]) {
-    // Oral: die Handlung der Szene sagt die Stellung schon, sie wird gesetzt.
-    autoSet.penState = ORAL_PEN_STATE[scene.id];
-    for (const entry of PEN_STATES) {
-      if (entry.id === autoSet.penState) continue;
-      hidden.pen[entry.id] = "Diese Szene legt die Stellung im Mund fest.";
-    }
   } else {
-    // Mund und Öffnung schließen sich aus.
+    // Mund und Öffnung schließen sich aus: das gilt in jeder Szene.
     const oral = group === "oral";
     for (const entry of PEN_STATES) {
       const mouth = MOUTH_PEN.includes(entry.id);
       if (oral && !mouth) hidden.pen[entry.id] = "In dieser Szene ist der Penis im Mund, nicht zwischen den Beinen.";
       if (!oral && mouth) hidden.pen[entry.id] = "In dieser Szene ist der Penis nicht im Mund.";
     }
+    // Die Stellung der Szene ist ein Vorschlag, keine Sperre: die Tiefe bleibt wählbar.
+    if (scene?.pen_state_fixed) autoSet.penState = scene.pen_state_fixed;
+    else if (ORAL_PEN_STATE[scene?.id]) autoSet.penState = ORAL_PEN_STATE[scene.id];
   }
   // Ein Spielzeug mit eigener Lage (Wand, Bullet) schlägt die Lage der Szene.
   if (scene?.toy_state_fixed && !chosenToy?.state) {
@@ -400,6 +393,12 @@ export function computeAvailability(input) {
     else if (cameraId !== "cam_detail") warnings.push("Detailaufnahme empfohlen.");
   }
   if (fluid !== "none" && resolution === "1K") warnings.push("2K ist bei Flüssigkeit empfohlen.");
+  // Die Szene schlägt eine Tiefe vor; eine andere Wahl ist erlaubt und wird nur benannt.
+  if (scene?.pen_state_fixed && penState && penState !== scene.pen_state_fixed) {
+    const fixed = PEN_STATES.find((entry) => entry.id === scene.pen_state_fixed);
+    const reason = FIXED_PEN_REASON[scene.pen_state_fixed];
+    warnings.push(`Die Szene ist für „${fixed?.label ?? scene.pen_state_fixed}" gedacht.${reason ? ` ${reason}` : ""}`);
+  }
   // R5: Blitz bei Flüssigkeit ist erlaubt, die Kantenphrase wandert in den Prompt.
   if (fluid !== "none" && lightId === "light_flash") warnings.push("Blitz bei Flüssigkeit: die Kanten können ausbrennen.");
   if (cameraId === "cam_pov" && scene?.id === "oral_receiving") warnings.push("POV zeigt ihr Gesicht nicht, Detailaufnahme empfohlen.");

@@ -344,7 +344,7 @@ const PEN_CONTACT = {
   at_entrance: { zone: "vulva", en: "his glans touches only the vulva opening, nothing goes inside", de: "die Eichel berührt nur den Scheideneingang, nichts dringt ein" },
   outside: { zone: "vulva", en: "his shaft lies against the vulva outside, nothing goes inside", de: "der Schaft liegt außen an der Vulva an, nichts dringt ein" },
   half: { zone: "vulva", en: "only his glans is inside the vagina, the shaft stays outside her", de: "nur die Eichel ist in der Scheide, der Schaft bleibt außerhalb" },
-  inside: { zone: "vulva", en: "his shaft goes only into the vagina, her anus and her mouth stay untouched", de: "der Schaft geht nur in die Scheide, Anus und Mund bleiben frei" },
+  inside: { zone: "vulva", en: "his shaft goes only into the vagina, nothing else of her body is touched", de: "der Schaft geht nur in die Scheide, sonst berührt er sie nicht" },
   just_out: { zone: "vulva", en: "his shaft is outside the vulva, nothing is inside her", de: "der Schaft ist außerhalb der Vulva, nichts ist eingeführt" },
 };
 
@@ -353,7 +353,7 @@ const ANAL_CONTACT = {
   at_entrance: { en: "his glans touches only her anus, nothing goes inside", de: "die Eichel berührt nur ihren Anus, nichts dringt ein" },
   outside: { en: "his shaft lies against her anus outside, nothing goes inside", de: "der Schaft liegt außen an ihrem Anus an, nichts dringt ein" },
   half: { en: "only his glans is inside her anus, the shaft stays outside", de: "nur die Eichel ist in ihrem Anus, der Schaft bleibt draußen" },
-  inside: { en: "his shaft goes only into her anus, her vulva and her mouth stay untouched", de: "der Schaft geht nur in ihren Anus, Vulva und Mund bleiben frei" },
+  inside: { en: "his shaft goes only into her anus, her vulva stays untouched", de: "der Schaft geht nur in ihren Anus, ihre Vulva bleibt frei" },
   just_out: { en: "his shaft is outside her anus, nothing is inside her", de: "der Schaft ist außerhalb ihres Anus, nichts ist eingeführt" },
 };
 
