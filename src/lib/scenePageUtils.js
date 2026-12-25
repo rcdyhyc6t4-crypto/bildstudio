@@ -51,11 +51,16 @@ export const writeBaseId = (id) => {
   try { if (id) localStorage.setItem(BASE_KEY, id); else localStorage.removeItem(BASE_KEY); } catch { /* Speicher gesperrt */ }
 };
 
+// Antwortet die Plattform mit einer Seite statt mit Daten, ist die Anfrage abgebrochen.
+const INTERRUPTED = "Die Anfrage wurde unterbrochen, bevor ein Bild zurückkam. Bitte nochmal senden; dauert es wieder so lange, ein schnelleres Modell wählen (Seedream 5.5).";
+const looksLikeHtml = (text) => /^\s*<(?:!doctype|html)/i.test(text) || /<html[\s>]/i.test(text);
+
 // Ein geworfener Fehler wird benannt, sonst sucht man ihn im Dunkeln.
 export const thrownError = (thrown, step) => {
   const status = thrown?.status ?? thrown?.response?.status ?? 0;
   const raw = thrown?.data?.error || thrown?.data?.message || thrown?.message || thrown;
   const message = typeof raw === "string" ? raw : JSON.stringify(raw);
+  if (looksLikeHtml(String(message))) return { status, error: `${step}: ${INTERRUPTED}`, retryable: true, interrupted: true };
   return { status, error: `${step}: ${String(message).slice(0, 300)}`, retryable: status === 0 || status >= 500 };
 };
 

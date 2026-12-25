@@ -8,7 +8,7 @@ import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
-  editWithVenice, estimateEditCost, fetchImageAsDataUrl, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage,
+  editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage, loadAssetUrl,
   orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
 import {
@@ -414,7 +414,8 @@ export const runScene = createServerFn({ method: "POST" })
     try {
       for (const [role, id] of sceneSlots({ ...data, toyWanted, toyImageUrl })) {
         if (!id) continue;
-        urls[role] = String(id).startsWith("http") ? await fetchImageAsDataUrl(id) : await loadAssetImage(base44, id);
+        // Bilder reisen als Link: das spart Megabytes im Speicher und in der Anfrage.
+        urls[role] = String(id).startsWith("http") ? id : await loadAssetUrl(base44, id);
       }
     } catch (error) {
       // Ein fehlendes oder gesperrtes Bild wird benannt, nicht verschluckt.
@@ -557,7 +558,7 @@ export const runBackground = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     const info = await readEditModelInfo(data.model);
     // N5: das Umfeldbild wird nie Basis, immer zweites Bild.
-    const images = await Promise.all([loadAssetImage(base44, data.baseAssetId), loadAssetImage(base44, data.envAssetId)])
+    const images = await Promise.all([loadAssetUrl(base44, data.baseAssetId), loadAssetUrl(base44, data.envAssetId)])
       .catch((error) => ({ failed: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}).` }));
     if (images.failed) return { status: 0, error: images.failed };
     if (data.mask) images.splice(1, 0, data.mask);
@@ -701,8 +702,8 @@ export const renderReference = createServerFn({ method: "POST" })
       data.instruction.slice(0, 600),
       REFERENCE_LOOK,
     ].filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
-    const images = [await loadAssetImage(base44, baseId)];
-    for (const id of refIds) images.push(await loadAssetImage(base44, id));
+    const images = [await loadAssetUrl(base44, baseId)];
+    for (const id of refIds) images.push(await loadAssetUrl(base44, id));
 
     const result = await runEdit({
       model: data.model, prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
@@ -855,7 +856,7 @@ export const runRecreate = createServerFn({ method: "POST" })
     }
     const images = [];
     try {
-      for (const id of ids) images.push(await loadAssetImage(base44, id));
+      for (const id of ids) images.push(await loadAssetUrl(base44, id));
     } catch (error) {
       return { status: 0, error: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}).` };
     }

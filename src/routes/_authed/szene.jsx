@@ -493,13 +493,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
     build(true);
   };
 
-  const send = async () => {
+  // Ein zweiter Anlauf darf ein anderes Modell nehmen, ohne auf die Auswahl zu warten.
+  const send = async (modelOverride) => {
     if (background) return sendBackground();
     if (lock.current) return;
+    const usedModel = modelOverride ?? model;
     if (!scene) return toast.error("Bitte erst eine Szene wählen.");
     if (missing.length) return toast.error(`Es fehlt noch: ${missing.join(", ")}.`);
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
-    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    if (!usedModel) return toast.error("Bitte erst ein Modell wählen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
     if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
     // Block 10: fehlt der Identitätsblock, wird er vorangestellt.
@@ -522,7 +524,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })
       : null;
     const payload = {
-      model, prompt, aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      model: usedModel, prompt, aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
     };
     try {
@@ -544,10 +546,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
       try {
         asset = await uploadAsset({
           dataUrl: response.image, width, height, kind: "result",
-          extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
+          extra: { prompt: payload.prompt, model: usedModel, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
         });
         run = await base44.entities.Run.create({
-          scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
+          scene_id: scene.id, prompt_en: payload.prompt, model: usedModel, resolution: state.resolution,
           asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
           source: state.source,
           identity_asset_id: herRefs[0]?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
@@ -1207,7 +1209,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 {error.status && !error.error ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
                 {error.creditsRefunded === false && <p className="mt-1 text-[13px]">Hinweis: Dieser Lauf wurde trotz Fehler berechnet.</p>}
                 {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kürzen</Button>}
-                {retryable(error) && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>}
+                {/* Bricht die Anfrage ab, hilft ein schnelleres Modell weiter. */}
+                {error.interrupted && !background && model !== "seedream-v5-5-edit" && (
+                  <Button
+                    type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy}
+                    onClick={() => { setModel("seedream-v5-5-edit"); send("seedream-v5-5-edit"); }}
+                  >
+                    Mit Seedream 5.5 senden
+                  </Button>
+                )}
+                {retryable(error) && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => send()}>Wiederholen</Button>}
               </div>
             )}
 
@@ -1229,7 +1240,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             {missing.length > 0 && (
               <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(", ")}.</p>
             )}
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || missing.length > 0 || promptEn.length > hardChars || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || missing.length > 0 || promptEn.length > hardChars || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={() => send()}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : missing.length ? "Bitte auswählen" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>

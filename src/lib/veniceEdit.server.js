@@ -32,6 +32,13 @@ export async function estimateEditCost(model, imageCount, resolution = "1K") {
   return Number((base + Math.max(0, imageCount - included) * extra).toFixed(4));
 }
 
+// Ein gespeichertes Bild als kurzer Link: kein Base64 im Speicher, kleine Anfrage.
+export async function loadAssetUrl(base44, assetId) {
+  const asset = await base44.entities.ImageAsset.get(assetId);
+  const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 900 });
+  return signed_url;
+}
+
 // Loads a saved asset as data URL for the Venice request.
 export async function loadAssetImage(base44, assetId) {
   const asset = await base44.entities.ImageAsset.get(assetId);
