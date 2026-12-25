@@ -25,7 +25,7 @@ export default function PromptField({ tool, toolId, value, onChange }) {
 
   return (
     <div>
-      <label htmlFor="prompt" className="mb-1.5 block text-[13px] text-muted-foreground">{tool.promptLabel}</label>
+      <label htmlFor="prompt" className="mb-1.5 block text-[13px] text-muted-foreground">Positiv-Prompt</label>
       <Textarea id="prompt" value={value} maxLength={3500} readOnly={busy} placeholder={tool.placeholder} className="min-h-36 text-base md:text-sm"
         onChange={(event) => { setPrevious(null); onChange(event.target.value); }} />
       {tool.improve && (

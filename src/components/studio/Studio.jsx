@@ -8,6 +8,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import PromptField from "@/components/studio/PromptField";
 import SourcePicker from "@/components/studio/SourcePicker";
 import AssistantPanel from "@/components/studio/AssistantPanel";
+import NegativeField from "@/components/prompt/NegativeField";
 import {
   DEFAULT_EDIT_MODEL, estimateCostSimple, GENERATION_RESOLUTIONS, MAX_SOURCES, nearestRatio, PROVIDERS, RATIO_LABELS, RATIOS, STYLES,
   TOOLS, VENICE_EDIT_MODEL_OPTIONS, VENICE_MODEL_OPTIONS, VENICE_MODELS, withStyle,
@@ -19,6 +20,7 @@ const COUNTS = ["1", "2", "3", "4"].map((n) => [n, n]);
 export default function Studio({ toolId, initialSources = [] }) {
   const tool = TOOLS[toolId];
   const [text, setText] = useState("");
+  const [negative, setNegative] = useState("");
   const [sources, setSources] = useState(initialSources);
   const [background, setBackground] = useState([]);
   const [aspect, setAspect] = useState(tool.needsImage ? "original" : "1:1");
@@ -55,6 +57,7 @@ export default function Studio({ toolId, initialSources = [] }) {
     };
     generate({
       prompt: withStyle(build(), tool.style ? nextStyle : "none"),
+      negative: overrides.negative ?? negative,
       note: nextText.trim() || tool.title, tool: toolId, resolution: nextResolution, provider: nextProvider, model: nextModel, editModel,
       aspect: nextAspect === "original" ? nearestRatio(sources[0].width, sources[0].height) : nextAspect,
       transparent: Boolean(tool.transparent),
@@ -131,6 +134,7 @@ export default function Studio({ toolId, initialSources = [] }) {
               />
             )}
             {tool.promptLabel && <PromptField tool={tool} toolId={toolId} value={text} onChange={setText} />}
+            {tool.promptLabel && <NegativeField value={negative} onChange={setNegative} />}
             <div className={provider === "venice" ? "grid grid-cols-2 gap-2 md:gap-3" : ""}>
               <OptionSelect label="Anbieter" value={provider} onChange={setProvider} options={PROVIDERS} />
               {provider === "venice" && editMode && <OptionSelect label="Modell" value={editModel} onChange={setEditModel} options={VENICE_EDIT_MODEL_OPTIONS} />}

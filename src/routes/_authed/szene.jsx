@@ -79,6 +79,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [promptEn, setPromptEn] = useState("");
   const [promptDe, setPromptDe] = useState("");
+  // Negativ-Prompt: steht getrennt und wird beim Senden angehängt.
+  const [negative, setNegative] = useState("");
   const [aspect, setAspect] = useState("9:16");
   const [cost, setCost] = useState(null);
   const [credits, setCredits] = useState(null);
@@ -355,7 +357,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       // N6: Maske invertiert, alles außer der Person.
       const mask = await cutOutMask(base[0]).catch(() => null);
       const payload = {
-        model, prompt: finalPrompt, resolution: state.resolution,
+        model, prompt: finalPrompt, negative, resolution: state.resolution,
         baseAssetId: base[0].id, envAssetId: envAsset[0].id, ...(mask ? { mask } : {}),
       };
       let response = await runBackground({ data: payload });
@@ -555,7 +557,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })
       : null;
     const payload = {
-      model: usedModel, prompt, aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      model: usedModel, prompt, negative, aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
     };
     try {
@@ -1247,6 +1249,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
               compact={state.compact}
               onCompact={(compact) => setState((current) => ({ ...current, compact }))}
               locked={!background && !scene}
+              negative={negative}
+              onChangeNegative={setNegative}
             />
 
             {(cost != null || credits != null || trimmed.length > 0 || dropped.length > 0) && (

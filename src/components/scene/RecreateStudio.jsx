@@ -17,7 +17,7 @@ import { HEAD_MODES } from "@/lib/sceneCatalog";
 import { checkRecreate, prepareRecreate, runRecreate } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-const DEFAULTS = { model: DEFAULT_EDIT_MODEL, resolution: "2K", headMode: "as_in_template", extras: "" };
+const DEFAULTS = { model: DEFAULT_EDIT_MODEL, resolution: "2K", headMode: "as_in_template", extras: "", negative: "" };
 
 // V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
 export default function RecreateStudio() {
@@ -76,7 +76,7 @@ export default function RecreateStudio() {
       if (gate.problems.length) toast(gate.problems[0]);
       const finalPrompt = gate.prompt;
       const response = await runRecreate({
-        data: { model: settings.model, prompt: finalPrompt, resolution: settings.resolution, hasMan, ...ids },
+        data: { model: settings.model, prompt: finalPrompt, negative: settings.negative, resolution: settings.resolution, hasMan, ...ids },
       });
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
@@ -195,12 +195,19 @@ export default function RecreateStudio() {
 
             {promptEn && (
               <div className="space-y-1">
-                <p className="text-[13px] text-muted-foreground">Prompt englisch</p>
+                <p className="text-[13px] text-muted-foreground">Positiv-Prompt englisch</p>
                 <Textarea value={promptEn} onChange={(event) => setPromptEn(event.target.value)} className="min-h-28 text-base md:text-sm" />
                 <p className="text-[12px] text-muted-foreground">{promptEn.length} Zeichen</p>
                 <p className="text-[12px] text-muted-foreground">{promptDe}</p>
               </div>
             )}
+
+            <NegativeField
+              id="recreate-negative"
+              value={settings.negative}
+              onChange={(value) => setSettings((current) => ({ ...current, negative: value }))}
+              disabled={busy}
+            />
 
             {credits != null && <p className="text-[13px] text-muted-foreground">Geschätzt: ≈ {credits} Credits</p>}
 

@@ -6,6 +6,7 @@ import { contactProblems, personProblems, personsNeeded } from "@/lib/contactRul
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
+import { withNegative } from "@/lib/negativePrompt";
 import { localFix, normalizePrompt } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { DEFAULT_EDIT_MODEL, GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
@@ -33,6 +34,8 @@ const Source = z.union([
 
 const GenerateInput = z.object({
   prompt: z.string().trim().min(1).max(4000),
+  // Positiv und negativ getrennt: der Negativ-Teil wird beim Senden angehängt.
+  negative: z.string().max(2000).default(""),
   note: z.string().max(4000),
   tool: z.string().max(30),
   aspect: z.enum(["auto", ...RATIOS]),
@@ -128,9 +131,10 @@ export const generateImage = createServerFn({ method: "POST" })
       return signed_url;
     }));
 
+    const prompt = withNegative(data.prompt, data.negative);
     const result = data.provider === "venice"
-      ? await callVenice({ ...data, model: VENICE_MODELS[data.model] ? data.model : "seedream-v5-5", references })
-      : await callSeedream({ ...data, references });
+      ? await callVenice({ ...data, prompt, model: VENICE_MODELS[data.model] ? data.model : "seedream-v5-5", references })
+      : await callSeedream({ ...data, prompt, references });
     if (result.error) return { error: result.error };
 
     const extension = result.mediaType === "image/png" ? "png" : result.mediaType === "image/webp" ? "webp" : "jpg";
@@ -423,6 +427,7 @@ export const editImage = createServerFn({ method: "POST" })
   .validator(z.object({
     model: z.string().max(60),
     prompt: z.string().max(33000),
+    negative: z.string().max(2000).default(""),
     base: Picture,
     mask: Picture.nullish(),
     references: z.array(Picture).max(12),
@@ -431,7 +436,7 @@ export const editImage = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data }) => {
     // The text reaches Venice exactly as typed, only outer whitespace is trimmed.
-    const prompt = data.prompt.trim();
+    const prompt = withNegative(data.prompt.trim(), data.negative);
     const result = await editWithVenice({ ...data, prompt });
     return result.error ? result : { image: result.image, mediaType: result.mediaType };
   });
@@ -644,6 +649,7 @@ export const runScene = createServerFn({ method: "POST" })
   .validator(z.object({
     model: z.string().max(60),
     prompt: z.string().min(1).max(33000),
+    negative: z.string().max(2000).default(""),
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
     mask: Picture.nullish(),
@@ -711,7 +717,7 @@ export const runScene = createServerFn({ method: "POST" })
     if (!images.length) return { status: 400, error: "Kein Basisbild vorhanden." };
 
     const result = await runEdit({
-      model: data.model, prompt: data.prompt, images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
+      model: data.model, prompt: withNegative(data.prompt, data.negative), images, aspect: data.aspect, resolution: data.resolution, resolutions: info.resolutions,
     });
     const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, dropped_roles: dropped, credits_estimate: creditsOf(cost) };
@@ -820,6 +826,7 @@ export const runBackground = createServerFn({ method: "POST" })
   .validator(z.object({
     model: z.string().max(60),
     prompt: z.string().min(1).max(33000),
+    negative: z.string().max(2000).default(""),
     resolution: z.enum(["1K", "2K", "4K"]),
     mask: Picture.nullish(),
     ...BackgroundInput,
@@ -838,7 +845,7 @@ export const runBackground = createServerFn({ method: "POST" })
     }
     // N8: das Seitenverhältnis des Basisbildes bleibt erhalten.
     const result = await runEdit({
-      model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
+      model: data.model, prompt: withNegative(data.prompt, data.negative), images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
     });
     const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };
@@ -935,6 +942,7 @@ export const renderReference = createServerFn({ method: "POST" })
     index: z.number().int().min(0).max(3).default(0),
     name: z.string().trim().max(60).default(""),
     instruction: z.string().trim().max(1500).default(""),
+    negative: z.string().max(600).default(""),
     // Referenzen sind immer nackt, das Schamhaar ist wählbar.
     kind: z.enum(["her", "him"]).default("her"),
     pubic: z.string().max(20).default("shaved"),
@@ -962,7 +970,7 @@ export const renderReference = createServerFn({ method: "POST" })
     const pubic = PUBIC_HAIR.find((entry) => entry.id === data.pubic) ?? PUBIC_HAIR[0];
     // Anatomie, Format und die gesperrte Identität zuerst: was hinten abgeschnitten wird,
     // ist die Beschreibung des Nutzers.
-    const prompt = [
+    const prompt = withNegative([
       REFERENCE_SHOTS[data.shot][data.index % 4],
       body ? REFERENCE_FORMAT : "",
       body ? REFERENCE_ANATOMY : REFERENCE_FACE,
@@ -972,7 +980,7 @@ export const renderReference = createServerFn({ method: "POST" })
       body && data.kind === "her" ? `${pubic.en}. ${pubic.negative}.` : "",
       data.instruction.slice(0, 600),
       REFERENCE_LOOK,
-    ].filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
+    ].filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500), data.negative);
     const images = [await loadAssetUrl(base44, baseId)];
     for (const id of refIds) images.push(await loadAssetUrl(base44, id));
 
@@ -1109,6 +1117,7 @@ export const runRecreate = createServerFn({ method: "POST" })
   .validator(z.object({
     model: z.string().max(60),
     prompt: z.string().min(1).max(33000),
+    negative: z.string().max(2000).default(""),
     resolution: z.enum(["1K", "2K", "4K"]),
     hasMan: z.boolean().default(true),
     ...RecreateInput,
@@ -1132,7 +1141,7 @@ export const runRecreate = createServerFn({ method: "POST" })
       return { status: 0, error: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}).` };
     }
     const result = await runEdit({
-      model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
+      model: data.model, prompt: withNegative(data.prompt, data.negative), images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
     });
     const cost = await estimateEditCost(data.model, images.length, data.resolution);
     return result.error ? result : { image: result.image, credits_estimate: creditsOf(cost) };

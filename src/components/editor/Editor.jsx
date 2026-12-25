@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Library, Save, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
 import AssetPicker from "@/components/editor/AssetPicker";
+import NegativeField from "@/components/prompt/NegativeField";
 import MaskEditor from "@/components/editor/MaskEditor";
 import PromptWriter from "@/components/editor/PromptWriter";
 import ResultView from "@/components/editor/ResultView";
@@ -37,6 +38,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
   const [refs, setRefs] = useState([]);
   const [mask, setMask] = useState(null);
   const [prompt, setPrompt] = useState("");
+  const [negative, setNegative] = useState("");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [aspect, setAspect] = useState("auto");
   const [resolution, setResolution] = useState("2K");
@@ -94,6 +96,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
     const payload = {
       model,
       prompt: gate.prompt,
+      negative,
       base: pictureOf(baseAsset),
       mask: mask ?? null,
       references: refs.map(pictureOf),
@@ -214,7 +217,7 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
             />
 
             <div>
-              <label htmlFor="edit-prompt" className="mb-1.5 block text-[13px] text-muted-foreground">Was soll geändert werden?</label>
+              <label htmlFor="edit-prompt" className="mb-1.5 block text-[13px] text-muted-foreground">Positiv-Prompt · was soll geändert werden?</label>
               <Textarea
                 id="edit-prompt"
                 value={prompt}
@@ -228,6 +231,8 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
               </div>
               {prompt.length > limitChars && <p className="text-[13px] text-destructive">Der Text ist länger als das Modell erlaubt. Er wird nicht gekürzt, Venice kann ihn aber ablehnen.</p>}
             </div>
+
+            <NegativeField id="edit-negative" value={negative} onChange={setNegative} disabled={busy} />
 
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-secondary/40 px-3 py-2">
               <div>
