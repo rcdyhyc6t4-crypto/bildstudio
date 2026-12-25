@@ -38,6 +38,8 @@ Aufgaben:
 23. Nur wenn ein Mann im Prompt vorkommt, wird er genannt. Ein Prompt mit einer Frau bleibt bei einer Frau: kein his, he, man, penis, shaft, keine zweite Person, im Negativ "no additional people".
 24. Pose und Kamera widersprechen sich nicht: "chest down" und "feet planted" schließen sich aus, wenn sie liegt. Die Kameraphrase steht genau einmal und am Anfang des Textes.
 25. Das Aussehen der Person steht in den Referenzbildern und wird nicht beschrieben: Haarfarbe, Haarlänge, Frisur, Brüste, Figur, Hautton, Augenfarbe, Alter, Tattoos, Piercings und jede Anweisung, das Aussehen zu ändern, werden aus dem Text entfernt, auch wenn sie im eingefügten Prompt stehen. Es bleibt bei "SAME WOMAN as in all reference images": dieselbe Person wie auf dem Bild.
+26. Die Auflage passt zur Haltung: wer auf dem Rücken, auf dem Bauch oder auf der Seite liegt, hat Schultern und Hüften in der Matratze, niemals die Knie. Knie drücken nur in die Matratze, wenn sie kniet oder hockt. Widerspricht eine Auflage der Haltung, formuliere sie passend um oder streiche sie.
+27. Anatomie bleibt vollständig, auch beim Kürzen: "one penis" bei einem Mann, ein Kopf, zwei Arme, zwei Beine. Diese Punkte fallen nie dem Zeichenlimit zum Opfer, und kein zweiter Penis, kein zweiter Kopf, keine dritte Hand kommt hinzu.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 

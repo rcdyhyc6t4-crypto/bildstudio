@@ -134,13 +134,28 @@ export function fluidSurface(envId) {
   return "";
 }
 
-// R45: knees and support follow the room.
-export function supportPhrase(envId) {
-  if (SHEET_ENVS.includes(envId)) return "knees on the mattress, mattress sinks under her weight";
-  if (WET_ENVS.includes(envId)) return "knees on the wet tiles";
-  if (envId === "env_car") return "on the seat";
-  if (envId === "env_kitchen") return "on the counter edge";
-  if (envId === "env_balcony") return "on the floor";
+// R45: die Auflage folgt der Haltung, nicht nur dem Raum.
+export function supportPhrase(envId, actionEn = "") {
+  const action = String(actionEn ?? "");
+  // Auf dem Rücken liegen Schultern und Hüften in der Matratze, nicht die Knie.
+  const onBack = /on (her|their) back|collapsed/i.test(action);
+  const onSide = /on (her|his) side|sideways/i.test(action);
+  const onStomach = /on (her|their) stomach|face down|prone/i.test(action);
+  const kneeling = /kneel|all fours|bent over|sits|sitting|straddl|crouch|rides|riding/i.test(action);
+  const lying = onBack || onSide || onStomach;
+  if (SHEET_ENVS.includes(envId)) {
+    if (kneeling && !lying) return "knees on the mattress, mattress sinks under her weight";
+    if (onSide) return "her hip and shoulder sinking into the mattress";
+    if (lying) return "her back and hips sinking into the mattress, the sheet creasing under her";
+    return "";
+  }
+  if (WET_ENVS.includes(envId)) {
+    if (kneeling && !lying) return "knees on the wet tiles";
+    return lying ? "her back on the wet tiles" : "";
+  }
+  if (envId === "env_car") return kneeling && !lying ? "on the seat" : "";
+  if (envId === "env_kitchen") return kneeling && !lying ? "on the counter edge" : "";
+  if (envId === "env_balcony") return kneeling && !lying ? "on the floor" : "";
   return "";
 }
 
@@ -539,7 +554,7 @@ export function buildScenePrompt(input) {
     const grip = scene.id === "oral_self"
       ? "his hands beside her head on the sheet"
       : ORAL_BLOW.includes(scene.id) ? "his hand gripping the back of her head" : "his hand gripping her hip, fingers wrapped around it";
-    anatomyBits.push(`${grip}, one penis, one torso per person`);
+    anatomyBits.push(`${grip}, exactly one penis with one glans and one shaft, one torso per person`);
   } else if (!withMan) {
     anatomyBits.push("one torso per person");
   }
@@ -674,7 +689,7 @@ export function buildScenePrompt(input) {
 
   // 16 Knie und Auflage (R45)
   if (/kneel|lies|lie |bends|sits|sit /i.test(scene.action_en)) {
-    const support = supportPhrase(envId);
+    const support = supportPhrase(envId, scene.action_en);
     if (support) push("support", support, support);
   }
 
