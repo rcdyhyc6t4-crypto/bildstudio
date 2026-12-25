@@ -1,9 +1,10 @@
 import AssetSlot from "@/components/scene/AssetSlot";
 import GatedChips from "@/components/scene/GatedChips";
 import OutfitChips from "@/components/scene/OutfitChips";
+import ToyContactMap from "@/components/scene/ToyContactMap";
 import ToyPicker from "@/components/scene/ToyPicker";
 import {
-  AMOUNTS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, SQUIRT_MODES, TOY_STATES,
+  AMOUNTS, ENVIRONMENTS, HOLDERS, LIGHTS, OUTFITS, PEN_STATES, SQUIRT_MODES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
 // N2: im Hintergrundmodus sind diese Gruppen gesperrt.
@@ -40,6 +41,7 @@ export default function ActDetails({
       {availability.show.toy && (
         <>
           <ToyPicker value={state.toyId} onChange={set("toyId")} options={toyOptions} hidden={background ? blockAll(toyOptions) : toyHidden} />
+          {!background && <ToyContactMap toy={TOYS.find((toy) => toy.id === state.toyId)} />}
           {availability.show.toyState && (
             <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={set("toyState")} options={TOY_STATES} hidden={hide("toyState", TOY_STATES)} />
           )}

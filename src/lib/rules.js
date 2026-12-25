@@ -624,8 +624,16 @@ export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off
   if (/penis|glans|shaft/i.test(String(scene.anatomy_en ?? ""))) base.push("penis_shaved");
   // Block 2: ein Kopf pro Person nur, wenn ihr Gesicht im Bild ist.
   if (scene.her_face_in_frame !== false) base.push("one_head_per_person");
-  // Section 9: a toy scene must show the toy, a vulva close-up must stay crisp.
-  if (scene.toy_allowed && toyId) base.push("toy_visible");
+  // Section 9: das Spielzeug ist sichtbar und sitzt an der erlaubten Stelle.
+  const chosenToy = scene.toy_allowed && toyId ? TOYS.find((entry) => entry.id === toyId) ?? null : null;
+  const toyZones = chosenToy?.contacts ?? [];
+  if (chosenToy) {
+    base.push("toy_visible");
+    for (const zone of toyZones) base.push(`toy_at_${zone}`);
+    for (const zone of ["mouth", "clit", "vulva", "anus"]) {
+      if (!toyZones.includes(zone)) base.push(`toy_not_at_${zone}`);
+    }
+  }
   // Block 8: zugeschaltetes Squirting braucht die richtige Quelle.
   if (squirt === "on") base.push("fluid_from_urethra");
   if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {
@@ -637,6 +645,14 @@ export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off
   const anatomy = String(scene.anatomy_en ?? "");
   const hidden = ["vulva", "labia", "anus"].filter((term) => new RegExp(`${term}[^,]*hidden`, "i").test(anatomy));
   const own = (scene.assertions ?? ASSERTIONS[scene.id] ?? []).filter((assertion) => {
+    // Ein anderes Spielzeug als der Dildo, oder eine andere Stelle: die
+    // Spielzeug-Fakten der Szene gelten dann nicht mehr.
+    if (chosenToy && /dildo|toy/i.test(assertion)) {
+      if (!/dildo/i.test(chosenToy.en) && /dildo/i.test(assertion)) return false;
+      const zone = ["vulva", "anus", "clit", "mouth"].find((entry) => assertion.includes(entry));
+      if (zone && !toyZones.includes(zone)) return false;
+      return true;
+    }
     if (!PRESENCE_FACTS.includes(assertion)) return true;
     return !hidden.some((term) => assertion.includes(term));
   });

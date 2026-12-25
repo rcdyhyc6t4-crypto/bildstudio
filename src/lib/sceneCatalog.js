@@ -215,21 +215,89 @@ const TOY_IMG = {
 };
 
 // state: feste Lage, insert: Richtung und Tiefe nötig, holder: jemand hält es,
-// needsMan: nur mit Mann sinnvoll.
+// needsMan: nur mit Mann sinnvoll, contacts: erlaubte Kontaktstellen am Körper.
 export const TOYS = [
-  { id: "toy_vag", label: "Dildo vaginal", en: "a dildo in her vagina", de: "ein Dildo in ihrer Scheide", img: TOY_IMG.dildo, insert: true },
-  { id: "toy_anal", label: "Dildo anal", en: "a dildo in her anus", de: "ein Dildo in ihrem Anus", img: TOY_IMG.dildo, insert: true },
-  { id: "toy_clit", label: "Dildo am Kitzler", en: "a dildo pressed against her clit", de: "ein Dildo an ihrem Kitzler", img: TOY_IMG.dildo, state: "toy_outside" },
-  { id: "toy_mouth", label: "Dildo im Mund", en: "a dildo in her mouth", de: "ein Dildo in ihrem Mund", img: TOY_IMG.dildo, insert: true },
-  { id: "toy_hand", label: "Dildo in der Hand", en: "a dildo held in her hand", de: "ein Dildo in ihrer Hand", img: TOY_IMG.dildo, noState: true, selfHeld: true },
-  { id: "toy_next", label: "Dildo neben ihr", en: "a dildo lying beside her hip on the sheet", de: "ein Dildo neben ihrer Hüfte auf dem Laken", img: TOY_IMG.dildo, state: "toy_outside" },
-  { id: "toy_wall", label: "Dildo am Kopfteil", en: "a suction dildo stuck to the headboard", de: "ein Dildo am Kopfteil festgesaugt", img: TOY_IMG.dildo, state: "toy_inserted" },
-  { id: "toy_him", label: "Er führt ihn ein", en: "he pushes a dildo into her", de: "er führt ihr einen Dildo ein", img: TOY_IMG.dildo, insert: true },
-  { id: "toy_wand", label: "Wand-Vibrator am Kitzler", en: "a wand vibrator pressed against her clit", de: "ein Wand-Vibrator an ihrem Kitzler", img: TOY_IMG.wand, state: "toy_outside", selfHeld: true },
-  { id: "toy_plug", label: "Analplug", en: "a metal anal plug with a wide round base inside her anus", de: "ein Analplug mit breitem Fuß in ihrem Anus", img: TOY_IMG.plug, state: "toy_inserted" },
-  { id: "toy_bullet", label: "Bullet am Kitzler", en: "a small bullet vibrator pressed against her clit", de: "ein kleiner Bullet-Vibrator an ihrem Kitzler", img: TOY_IMG.bullet, state: "toy_outside", selfHeld: true },
-  { id: "toy_ring", label: "Cockring", en: "a thick cock ring around the base of his penis", de: "ein Cockring um den Ansatz seines Penis", img: TOY_IMG.ring, needsMan: true, holder: false, noState: true },
+  {
+    id: "toy_vag", label: "Dildo vaginal", img: TOY_IMG.dildo, insert: true, contacts: ["vulva"],
+    en: "a dildo in her vagina", de: "ein Dildo in ihrer Scheide",
+    contactEn: "the dildo enters only her vagina, no other opening is touched",
+    contactDe: "der Dildo geht nur in ihre Scheide, keine andere Öffnung wird berührt",
+  },
+  {
+    id: "toy_anal", label: "Dildo anal", img: TOY_IMG.dildo, insert: true, contacts: ["anus"],
+    en: "a dildo in her anus", de: "ein Dildo in ihrem Anus",
+    contactEn: "the dildo enters only her anus, her vulva stays untouched",
+    contactDe: "der Dildo geht nur in ihren Anus, ihre Vulva bleibt frei",
+  },
+  {
+    id: "toy_clit", label: "Dildo am Kitzler", img: TOY_IMG.dildo, state: "toy_outside", contacts: ["clit"],
+    en: "a dildo pressed against her clit", de: "ein Dildo an ihrem Kitzler",
+    contactEn: "the dildo lies against her clit from outside, nothing is inside her",
+    contactDe: "der Dildo liegt nur außen an ihrem Kitzler, nichts ist eingeführt",
+  },
+  {
+    id: "toy_mouth", label: "Dildo im Mund", img: TOY_IMG.dildo, insert: true, contacts: ["mouth"],
+    en: "a dildo in her mouth", de: "ein Dildo in ihrem Mund",
+    contactEn: "the dildo touches only her mouth", contactDe: "der Dildo berührt nur ihren Mund",
+  },
+  {
+    id: "toy_hand", label: "Dildo in der Hand", img: TOY_IMG.dildo, noState: true, selfHeld: true, contacts: ["hand"],
+    en: "a dildo held in her hand", de: "ein Dildo in ihrer Hand",
+    contactEn: "the dildo rests in her hand only, no other body contact",
+    contactDe: "der Dildo liegt nur in ihrer Hand, kein weiterer Körperkontakt",
+  },
+  {
+    id: "toy_next", label: "Dildo neben ihr", img: TOY_IMG.dildo, state: "toy_outside", contacts: [],
+    en: "a dildo lying beside her hip on the sheet", de: "ein Dildo neben ihrer Hüfte auf dem Laken",
+    contactEn: "the dildo lies on the sheet, no body contact", contactDe: "der Dildo liegt auf dem Laken, kein Körperkontakt",
+  },
+  {
+    id: "toy_wall", label: "Dildo am Kopfteil", img: TOY_IMG.dildo, state: "toy_inserted", contacts: [],
+    en: "a suction dildo stuck to the headboard", de: "ein Dildo am Kopfteil festgesaugt",
+    contactEn: "the dildo stays attached to the headboard, no body contact",
+    contactDe: "der Dildo bleibt am Kopfteil, kein Körperkontakt",
+  },
+  {
+    id: "toy_him", label: "Er führt ihn ein", img: TOY_IMG.dildo, insert: true, contacts: ["vulva"],
+    en: "he pushes a dildo into her", de: "er führt ihr einen Dildo ein",
+    contactEn: "he pushes the dildo into her vagina only", contactDe: "er führt ihr den Dildo nur in die Scheide",
+  },
+  {
+    id: "toy_wand", label: "Wand-Vibrator am Kitzler", img: TOY_IMG.wand, state: "toy_outside", selfHeld: true, contacts: ["clit"],
+    en: "a wand vibrator pressed against her clit", de: "ein Wand-Vibrator an ihrem Kitzler",
+    contactEn: "the head of the wand touches only her clit, the handle stays outside",
+    contactDe: "der Kopf des Wand-Vibrators liegt nur an ihrem Kitzler, der Griff bleibt außen",
+  },
+  {
+    id: "toy_plug", label: "Analplug", img: TOY_IMG.plug, state: "toy_inserted", contacts: ["anus"],
+    en: "a metal anal plug with a wide round base inside her anus", de: "ein Analplug mit breitem Fuß in ihrem Anus",
+    contactEn: "the plug sits in her anus with the round base outside",
+    contactDe: "der Plug sitzt in ihrem Anus, der runde Fuß bleibt außen",
+  },
+  {
+    id: "toy_bullet", label: "Bullet am Kitzler", img: TOY_IMG.bullet, state: "toy_outside", selfHeld: true, contacts: ["clit"],
+    en: "a small bullet vibrator pressed against her clit", de: "ein kleiner Bullet-Vibrator an ihrem Kitzler",
+    contactEn: "the bullet touches only her clit from outside", contactDe: "der Bullet liegt nur außen an ihrem Kitzler",
+  },
+  {
+    id: "toy_ring", label: "Cockring", img: TOY_IMG.ring, needsMan: true, holder: false, noState: true, contacts: ["penis"],
+    en: "a thick cock ring around the base of his penis", de: "ein Cockring um den Ansatz seines Penis",
+    contactEn: "the ring sits only around the base of his penis", contactDe: "der Ring sitzt nur um den Ansatz seines Penis",
+  },
 ];
+
+// Kontaktstellen für die Körperkarte: Position im Bild und Beschriftung.
+export const TOY_ZONES = {
+  mouth: { label: "Mund", x: 70, y: 34 },
+  hand: { label: "Hand", x: 34, y: 98 },
+  clit: { label: "Kitzler", x: 70, y: 122 },
+  vulva: { label: "Scheide", x: 70, y: 134 },
+  anus: { label: "Anus", x: 70, y: 146 },
+  penis: { label: "Penis", x: 98, y: 128 },
+};
+
+// Alle Stellen, die ein Toy versehentlich treffen könnte.
+export const TOY_BODY_ZONES = ["mouth", "hand", "clit", "vulva", "anus", "penis"];
 
 export const HOLDERS = [
   { id: "she", label: "Sie hält", en: "she holds it", de: "sie hält es" },

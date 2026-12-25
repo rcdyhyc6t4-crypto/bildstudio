@@ -55,6 +55,9 @@ const cut = (text, max) => {
   const value = String(text ?? "").trim();
   if (!max || value.length <= max) return value;
   const head = value.slice(0, max);
+  // Ganze Sätze bleiben ganz, statt mitten im Satz zu enden.
+  const sentenceAt = head.lastIndexOf(". ");
+  if (sentenceAt > max * 0.4) return head.slice(0, sentenceAt + 1);
   const atWord = head.slice(0, head.lastIndexOf(" "));
   const out = (atWord.length > max * 0.5 ? atWord : head).replace(/[\s,;:.]+$/, "");
   // Ein gekürzter Satz endet sauber, sonst hängt er am nächsten Block.
@@ -346,7 +349,18 @@ export function buildScenePrompt(input) {
   const pov = cameraId === "cam_pov" || cameraId === "cam_pov_low";
   const supine = /on (her|their) back|collapsed on their backs/.test(scene.action_en);
   // Ein gewähltes Spielzeug ist Kerninhalt: es darf nicht stillschweigend verschwinden.
-  const coreRoles = toy ? [...CORE_ROLES, "toy", "toyState", "holder", "toyRef"] : CORE_ROLES;
+  // Ein anderes Spielzeug als der Dildo: der Szenentext nennt das richtige Objekt.
+  const TOY_NOUN = {
+    toy_wand: ["wand vibrator", "Wand-Vibrator"],
+    toy_plug: ["anal plug", "Analplug"],
+    toy_bullet: ["bullet vibrator", "Bullet-Vibrator"],
+    toy_ring: ["cock ring", "Cockring"],
+  };
+  const toyNoun = TOY_NOUN[toy?.id] ?? null;
+  const toyText = (text, german = false) => (toyNoun
+    ? String(text ?? "").replace(/dildo/gi, (match) => (german ? toyNoun[1] : match[0] === "D" ? `${toyNoun[0][0].toUpperCase()}${toyNoun[0].slice(1)}` : toyNoun[0]))
+    : String(text ?? ""));
+  const coreRoles = toy ? [...CORE_ROLES, "toy", "toyState", "holder", "toyRef", "toyDirection", "toyContact"] : CORE_ROLES;
   const warnings = [];
   const dropped = [];
   const parts = [];
@@ -450,7 +464,7 @@ export function buildScenePrompt(input) {
   const poseFromText = Boolean(poseEntry) && poseList.includes(poseEntry.id)
     && poseEntry.id !== defaultPose && !poseAssetId;
   const poseSwap = poseFromText ? swapPose(scene.action_en, scene.action_de, defaultPose, poseEntry) : null;
-  push("action", poseSwap ? poseSwap.en : scene.action_en, poseSwap ? poseSwap.de : scene.action_de, { budget: BUDGETS.action });
+  push("action", poseSwap ? poseSwap.en : toyText(scene.action_en), poseSwap ? poseSwap.de : toyText(scene.action_de, true), { budget: BUDGETS.action });
 
   // Ohne bekannten Satzanfang steht die Haltung als eigener Satz dahinter.
   if (poseFromText && !poseSwap) {
@@ -500,7 +514,7 @@ export function buildScenePrompt(input) {
   if (scene.id === "anal_fingers") opening.push("his index finger inside her anus, only the first joint, other fingers outside");
 
   const showsOpenings = /vulva|genitals|openings|labia|anus/.test(scene.anatomy_en);
-  const anatomyBits = [...opening, scene.anatomy_en];
+  const anatomyBits = [...opening, toyText(scene.anatomy_en)];
   if (group === "after") anatomyBits.push("penis may be visible but soft");
   if (scene.id === "anal_fingers") anatomyBits.push("his hand and hip visible"); // Ausnahme von R38
   if (showsOpenings) anatomyBits.push(withMan
@@ -523,7 +537,7 @@ export function buildScenePrompt(input) {
   if (BODIES.includes(scene.id)) anatomyBits.push("bodies clearly separate, limbs not merging");
   // R55: keine Hände als Hauptmotiv in der Detailaufnahme, Ausnahme guide_in.
   if (["cam_detail", "cam_face_detail"].includes(cameraId) && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
-  push("anatomy", anatomyBits.join(", "), scene.anatomy_de, { budget: BUDGETS.anatomy });
+  push("anatomy", anatomyBits.join(", "), toyText(scene.anatomy_de, true), { budget: BUDGETS.anatomy });
 
   // Block 2: Rasur steht fest, direkt nach der Anatomie, vor dem Anker.
   push("pubicHair", BLOCKS.shaved.en, BLOCKS.shaved.de, { budget: 70 });
@@ -534,8 +548,8 @@ export function buildScenePrompt(input) {
   // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
   // Mit deinem Gesicht im Bild gilt der weite Rahmen: sonst schneidet der Anker
   // genau das weg, was erkennbar sein soll.
-  const anchorEn = himIdentified ? "both faces and the whole bodies centered in frame" : scene.frame_anchor;
-  const anchorDe = himIdentified ? "beide Gesichter und die ganzen Körper mittig im Bild" : scene.frame_anchor;
+  const anchorEn = himIdentified ? "both faces and the whole bodies centered in frame" : toyText(scene.frame_anchor);
+  const anchorDe = himIdentified ? "beide Gesichter und die ganzen Körper mittig im Bild" : toyText(scene.frame_anchor, true);
   if (anchorEn) push("anchor", anchorEn, anchorDe, { budget: BUDGETS.anchor });
 
   // 8 OUTFIT (R51–R61)
@@ -583,6 +597,8 @@ export function buildScenePrompt(input) {
       // R60: Ausrichtung nur bei etwas, das eingeführt wird.
       if (toy.insert) push("toyDirection", "tip entering first, base toward camera", "Spitze zuerst, Basis zur Kamera");
     }
+    // Prüfmaske: die erlaubte Kontaktstelle steht ausdrücklich im Prompt.
+    if (toy.contactEn) push("toyContact", toy.contactEn, toy.contactDe);
     if (holder?.en && toy.id !== "toy_him" && toy.holder !== false) push("holder", holder.en, holder.de);
   }
 
