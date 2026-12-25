@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Aperture, Bookmark, Clapperboard, Copy, Images, LogOut, Mountain, Users, Wallet } from "lucide-react";
+import { Aperture, Bookmark, Clapperboard, Copy, Eye, Images, LogOut, Mountain, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { isPending } from "@/lib/pendingPrompt";
 import { getStatus } from "@/lib/server-fns";
@@ -8,6 +8,7 @@ import { formatUsd, TOOLS } from "@/lib/tools";
 
 // W1: drei Abschnitte, jeder setzt seinen Modus über die Route.
 const SECTIONS = [
+  { path: "/vorschau", title: "Szenen-Vorschau", icon: Eye },
   { path: "/szene", title: "Bildgenerierung", icon: Clapperboard },
   { path: "/hintergrund", title: "Hintergrund ändern", icon: Mountain },
   { path: "/vorlage", title: "Vorlage nachstellen", icon: Copy },
