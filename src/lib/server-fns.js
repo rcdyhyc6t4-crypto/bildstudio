@@ -23,7 +23,7 @@ import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
 import { ANATOMY_ITEMS, LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFrame, withSlug } from "@/lib/sceneCatalog";
-import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
+import { computeAvailability, poseProblems, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
@@ -627,7 +627,7 @@ export const prepareScene = createServerFn({ method: "POST" })
     return {
       ...built,
       resolution,
-      warnings: [...built.warnings, ...availability.warnings, ...slotWarnings],
+      warnings: [...built.warnings, ...availability.warnings, ...slotWarnings, ...poseProblems(data, scene, built.prompt_en)],
       dropped_roles: [...new Set([...built.dropped_roles, ...dropped])],
       cost_estimate: cost,
       credits_estimate: creditsOf(cost),

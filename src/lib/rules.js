@@ -569,6 +569,86 @@ export function scanPrompt(text) {
   return { forbidden, chars };
 }
 
+// Physik: eine gewählte Haltung schließt bestimmte Körperlagen aus.
+// Geprüft wird am fertigen Prompt, damit kein Text gegen die Haltung läuft.
+const HER_LYING = /\bshe (?:lies|is lying)\b/i;
+const HER_KNEELING = /\bshe (?:is )?kneel/i;
+const HER_STANDING = /\bshe (?:is )?stand/i;
+const ON_ALL_FOURS = /\bon all fours\b/i;
+const KNEES_ON_SURFACE = /\bknees?\b[^.]{0,25}\b(?:press|sink|rest|dig)\w*\b[^.]{0,25}\b(?:mattress|bed|sheet|floor|tiles)\b/i;
+
+const POSE_PHYSICS = {
+  back: [
+    [HER_KNEELING, "Sie liegt auf dem Rücken: sie kann nicht knien."],
+    [KNEES_ON_SURFACE, "Sie liegt auf dem Rücken: die Knie liegen nicht in der Matratze."],
+    [ON_ALL_FOURS, "Sie liegt auf dem Rücken: nicht auf allen vieren."],
+    [HER_STANDING, "Sie liegt auf dem Rücken: sie steht nicht."],
+  ],
+  back_raised: [
+    [HER_KNEELING, "Sie liegt auf dem Rücken: sie kann nicht knien."],
+    [KNEES_ON_SURFACE, "Sie liegt auf dem Rücken: die Knie liegen nicht in der Matratze."],
+    [ON_ALL_FOURS, "Sie liegt auf dem Rücken: nicht auf allen vieren."],
+    [HER_STANDING, "Sie liegt auf dem Rücken: sie steht nicht."],
+  ],
+  stomach: [
+    [/\blying on her back\b/i, "Sie liegt auf dem Bauch, nicht auf dem Rücken."],
+    [ON_ALL_FOURS, "Sie liegt auf dem Bauch: nicht auf allen vieren."],
+    [HER_STANDING, "Sie liegt auf dem Bauch: sie steht nicht."],
+  ],
+  side: [
+    [HER_KNEELING, "Sie liegt auf der Seite: sie kann nicht knien."],
+    [KNEES_ON_SURFACE, "Sie liegt auf der Seite: die Knie liegen nicht in der Matratze."],
+    [ON_ALL_FOURS, "Sie liegt auf der Seite: nicht auf allen vieren."],
+    [HER_STANDING, "Sie liegt auf der Seite: sie steht nicht."],
+  ],
+  sit: [
+    [HER_LYING, "Sie sitzt: sie liegt nicht."],
+    [ON_ALL_FOURS, "Sie sitzt: nicht auf allen vieren."],
+    [HER_STANDING, "Sie sitzt: sie steht nicht."],
+  ],
+  sit_back: [
+    [HER_LYING, "Sie sitzt zurückgelehnt: sie liegt nicht."],
+    [ON_ALL_FOURS, "Sie sitzt: nicht auf allen vieren."],
+    [HER_STANDING, "Sie sitzt: sie steht nicht."],
+  ],
+  kneel: [
+    [HER_LYING, "Sie kniet: sie liegt nicht."],
+    [ON_ALL_FOURS, "Sie kniet aufrecht: nicht auf allen vieren."],
+    [HER_STANDING, "Sie kniet: sie steht nicht."],
+  ],
+  allfours: [
+    [HER_STANDING, "Sie ist auf allen vieren: sie steht nicht."],
+    [/\blying on her back\b/i, "Sie ist auf allen vieren: nicht auf dem Rücken."],
+  ],
+  stand: [
+    [HER_LYING, "Sie steht: sie liegt nicht."],
+    [HER_KNEELING, "Sie steht: sie kniet nicht."],
+    [ON_ALL_FOURS, "Sie steht: nicht auf allen vieren."],
+  ],
+  stand_bent: [
+    [HER_LYING, "Sie steht: sie liegt nicht."],
+    [HER_KNEELING, "Sie steht: sie kniet nicht."],
+    [ON_ALL_FOURS, "Sie steht: nicht auf allen vieren."],
+  ],
+};
+
+// Was der Prompt über ihren Körper sagt, muss zur gewählten Haltung passen.
+export function poseProblems(selection, scene, prompt) {
+  const text = String(prompt ?? "");
+  if (!text) return [];
+  const pose = selection?.hisPose || scenePose(scene) || "";
+  const problems = [];
+  for (const [pattern, message] of POSE_PHYSICS[pose] ?? []) {
+    if (pattern.test(text)) problems.push(message);
+  }
+  // Die Auflage muss zur Haltung passen.
+  const lying = ["back", "back_raised", "side", "stomach"].includes(pose);
+  if (lying && KNEES_ON_SURFACE.test(text) && !problems.some((entry) => /Knie/.test(entry))) {
+    problems.push("Die Haltung ist liegend: die Knie liegen nicht in der Matratze.");
+  }
+  return [...new Set(problems)];
+}
+
 // Section 9: the same checks on the server, answered with 409.
 export function validateSceneRequest({ scene, scenes = [], selection, prompt = "", requireRefs = true }) {
   if (!scene) return ["Szene nicht gefunden."];
@@ -615,6 +695,8 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
     const scan = scanPrompt(prompt);
     if (scan.forbidden.length) problems.push(`Verbotene Wörter: ${scan.forbidden.join(", ")}.`);
     if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) problems.push("Der Identitätsblock fehlt.");
+    // Physik: der Text darf der gewählten Haltung nicht widersprechen.
+    problems.push(...poseProblems(selection, scene, prompt));
   }
 
   return [...new Set(problems)];
