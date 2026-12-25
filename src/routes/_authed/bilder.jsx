@@ -5,6 +5,8 @@ import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
+import AssetViewer from "@/components/assets/AssetViewer";
+import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { stashPrompt, uploadFile } from "@/lib/assets";
 import { writeEditPrompt } from "@/lib/server-fns";
@@ -17,6 +19,14 @@ export const Route = createFileRoute("/_authed/bilder")({
 
 const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"]];
 
+// Nach Datum oder nach Namen, auf- und absteigend.
+const SORTS = [
+  ["-created_date", "Neueste zuerst"],
+  ["created_date", "Älteste zuerst"],
+  ["name", "Name A–Z"],
+  ["-name", "Name Z–A"],
+];
+
 const KIND_TOAST = {
   environment: "Als Umfeld markiert.",
   toy: "Als Spielzeug markiert.",
@@ -25,20 +35,18 @@ const KIND_TOAST = {
 
 function LibraryPage() {
   const [kind, setKind] = useState("all");
-  const [newest, setNewest] = useState(true);
+  const [sort, setSort] = useState("-created_date");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [viewing, setViewing] = useState(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data, isPending } = useQuery({
-    queryKey: ["assets", kind, newest],
-    queryFn: () => {
-      const sort = newest ? "-created_date" : "created_date";
-      return kind === "all"
-        ? base44.entities.ImageAsset.list({ sort, limit: 100 })
-        : base44.entities.ImageAsset.filter({ kind }, { sort, limit: 100 });
-    },
+    queryKey: ["assets", kind, sort],
+    queryFn: () => (kind === "all"
+      ? base44.entities.ImageAsset.list({ sort, limit: 100 })
+      : base44.entities.ImageAsset.filter({ kind }, { sort, limit: 100 })),
   });
   const assets = data?.items ?? [];
 
@@ -111,11 +119,13 @@ function LibraryPage() {
           />
         </label>
       </div>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         {KINDS.map(([value, label]) => (
           <Button key={value} size="sm" variant={kind === value ? "secondary" : "outline"} onClick={() => setKind(value)}>{label}</Button>
         ))}
-        <Button size="sm" variant="outline" onClick={() => setNewest((value) => !value)}>{newest ? "Neueste zuerst" : "Älteste zuerst"}</Button>
+        <div className="ml-auto w-44">
+          <OptionSelect label="Reihenfolge" value={sort} onChange={setSort} options={SORTS} />
+        </div>
       </div>
 
       {isPending ? (
@@ -128,6 +138,7 @@ function LibraryPage() {
             <AssetCard
               key={asset.id}
               asset={asset}
+              onOpen={() => setViewing(asset)}
               onBase={() => open(asset)}
               onReference={() => navigate({ to: "/bearbeiten", search: { refs: asset.id } })}
               onEnv={() => mark(asset, asset.kind === "environment" ? "upload" : "environment")}
@@ -138,6 +149,17 @@ function LibraryPage() {
           ))}
         </div>
       )}
+
+      <AssetViewer
+        asset={viewing}
+        onClose={() => setViewing(null)}
+        onBase={() => open(viewing)}
+        onReference={() => navigate({ to: "/bearbeiten", search: { refs: viewing.id } })}
+        onEnv={() => mark(viewing, viewing.kind === "environment" ? "upload" : "environment")}
+        onToy={() => mark(viewing, viewing.kind === "toy" ? "upload" : "toy")}
+        onPrompt={() => promptFrom(viewing)}
+        onDelete={() => remove(viewing)}
+      />
     </div>
   );
 }

@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-react";
+import SignedImage from "@/components/studio/SignedImage";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+
+const KIND_LABEL = { upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug", template: "Vorlage" };
+
+// Das Bild in voller Größe, mit denselben Aktionen wie die Karte.
+export default function AssetViewer({ asset, onClose, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!asset) return null;
+  const close = () => { setConfirming(false); onClose(); };
+  const run = (action) => () => { close(); action(); };
+
+  return (
+    <Dialog open={Boolean(asset)} onOpenChange={(open) => !open && close()}>
+      <DialogContent aria-describedby={undefined} className="max-h-[95dvh] max-w-3xl overflow-y-auto p-4 sm:p-6">
+        <DialogTitle className="pr-8 text-base font-medium">
+          {asset.name || KIND_LABEL[asset.kind] || "Bild"}
+        </DialogTitle>
+        <SignedImage image={{ file_uri: asset.file_url }} className="mx-auto max-h-[65dvh] min-h-40 w-auto max-w-full rounded-lg object-contain" />
+        <p className="text-[13px] text-muted-foreground">
+          {asset.width} × {asset.height}
+          {asset.resolution ? ` · ${asset.resolution}` : ""}
+          {KIND_LABEL[asset.kind] ? ` · ${KIND_LABEL[asset.kind]}` : ""}
+        </p>
+        {asset.prompt && (
+          <p className="max-h-32 overflow-y-auto rounded-lg border bg-secondary/30 p-2.5 text-[12px] text-muted-foreground">{asset.prompt}</p>
+        )}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <Button className="h-11" variant="secondary" onClick={run(onBase)}><ImagePlus /> Als Basis</Button>
+          <Button className="h-11" variant="outline" onClick={run(onReference)}><Layers /> Als Referenz</Button>
+          <Button className="h-11" variant="outline" onClick={run(onPrompt)}><Sparkles /> Prompt daraus</Button>
+          <Button className="h-11" variant={asset.kind === "environment" ? "secondary" : "outline"} onClick={run(onEnv)}>
+            <House /> {asset.kind === "environment" ? "Umfeld ✓" : "Als Umfeld"}
+          </Button>
+          <Button className="h-11" variant={asset.kind === "toy" ? "secondary" : "outline"} onClick={run(onToy)}>
+            <ToyBrick /> {asset.kind === "toy" ? "Spielzeug ✓" : "Als Spielzeug"}
+          </Button>
+          <Button
+            className="h-11"
+            variant={confirming ? "destructive" : "outline"}
+            onClick={() => (confirming ? run(onDelete)() : setConfirming(true))}
+          >
+            <Trash2 /> {confirming ? "Wirklich löschen?" : "Löschen"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
