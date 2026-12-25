@@ -47,7 +47,7 @@ export default function AssetViewer({ asset, sets = [], onPersonChanged, onClose
           {KIND_LABEL[asset.kind] ? ` · ${KIND_LABEL[asset.kind]}` : ""}
         </p>
         {/* Auch vorhandene Bilder lassen sich einer Person zuordnen. */}
-        <PersonPicker assetId={asset.id} sets={sets} onChanged={onPersonChanged} />
+        <PersonPicker assetId={asset.id} sets={sets} label="Wer ist auf dem Bild?" onChanged={onPersonChanged} />
         {asset.prompt && (
           <p className="max-h-32 overflow-y-auto rounded-lg border bg-secondary/30 p-2.5 text-[12px] text-muted-foreground">{asset.prompt}</p>
         )}

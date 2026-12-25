@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 // Ein Bild einer Person zuordnen: die Zuordnung ist das Referenz-Set ihres Namens.
-export default function PersonPicker({ assetId, sets = [], onChanged }) {
+export default function PersonPicker({ assetId, sets = [], onChanged, label = "Person" }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("her");
@@ -45,7 +45,7 @@ export default function PersonPicker({ assetId, sets = [], onChanged }) {
 
   return (
     <div className="space-y-1.5">
-      <p className="text-[13px] text-muted-foreground">Person</p>
+      {label ? <p className="text-[13px] text-muted-foreground">{label}</p> : null}
       <div className="flex flex-wrap items-center gap-1.5">
         {sets.map((set) => {
           const inside = (set.asset_ids ?? []).includes(assetId);

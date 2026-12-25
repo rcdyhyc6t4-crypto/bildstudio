@@ -6,12 +6,13 @@ import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import AssetSlot from "@/components/scene/AssetSlot";
 import ToyPicker from "@/components/scene/ToyPicker";
+import ResultPersons from "@/components/assets/ResultPersons";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { TOY_VIEWS, toyProductName } from "@/lib/contactRules";
+import { TOY_VIEWS, personsNeeded, toyProductName } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
@@ -53,11 +54,24 @@ export default function PromptStudio() {
   const term = search.trim().toLowerCase();
   const snippets = (snippetData?.items ?? []).filter((row) => !term || `${row.title} ${row.text}`.toLowerCase().includes(term));
 
+  // Ein Prompt mit ihm braucht zwei Personen: sie werden gleich mitgesetzt.
+  const needed = snippet ? personsNeeded(prompt || snippet.text) : null;
+  const chosen = sets.filter((set) => personIds.includes(set.id));
+  const hasHer = chosen.some((set) => (set.kind ?? "her") !== "him");
+  const hasHim = chosen.some((set) => set.kind === "him");
+  const missing = needed && needed.count === 2
+    ? [!hasHer ? "sie" : "", !hasHim ? "ihn" : ""].filter(Boolean)
+    : [];
+
   const take = (row) => {
     setSnippet(row);
     setPrompt(row.text ?? "");
     setResult(null);
     setError(null);
+    const count = personsNeeded(row.text ?? "").count;
+    const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
+    const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
+    setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
   };
 
   const togglePerson = (id) => {
@@ -144,6 +158,12 @@ export default function PromptStudio() {
             {/* Wer aus deinen Referenzen ist im Bild? */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
+              {needed && (
+                <p className={`mb-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
+                  {needed.count === 2 ? "Dieser Prompt zeigt zwei Personen: sie und ihn." : "Dieser Prompt zeigt eine Person."}
+                  {missing.length ? ` Bitte noch ${missing.join(" und ")} auswählen.` : ""}
+                </p>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {sets.map((set) => (
                   <Button
@@ -226,7 +246,11 @@ export default function PromptStudio() {
 
         <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
           {result ? (
-            <img src={result.image} alt="Ergebnis" className="max-h-[70dvh] w-auto rounded-xl border" />
+            <div className="space-y-3">
+              <img src={result.image} alt="Ergebnis" className="max-h-[70dvh] w-auto rounded-xl border" />
+              {/* Wer ist auf dem Bild? Das Ergebnis lässt sich den Personen zuordnen. */}
+              <ResultPersons assetId={result.assetId} />
+            </div>
           ) : (
             <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
               Prompt wählen, Personen zuordnen und senden: das Bild erscheint hier.

@@ -27,6 +27,12 @@ export const toyProductName = (label) => String(label ?? "")
   .replace(/\s+/g, " ")
   .trim();
 
+// Ein Prompt mit ihm braucht zwei Personen, alles andere eine.
+export const personsNeeded = (text) => {
+  const needsHim = /\b(?:penis|glans|shaft|cock|testicles|scrotum|his hand|his hands|his fingers|his arm|his arms|his body|his face|his hips|his torso|his legs|the man|a man|another man)\b/i.test(String(text ?? ""));
+  return { count: needsHim ? 2 : 1, needsHim };
+};
+
 const ZONES = [
   ["vagina", /\b(?:in (?:her|the) (?:vagina|pussy|cunt)|vaginal(?:ly)?)\b/i],
   ["anus", /\b(?:in (?:her|the) (?:ass|anus|butt)|anal(?:ly)?|rectal)\b/i],

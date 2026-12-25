@@ -1,3 +1,4 @@
+import ResultPersons from "@/components/assets/ResultPersons";
 import { Button } from "@/components/ui/button";
 import { downloadImage } from "@/lib/editorUtils";
 
@@ -86,6 +87,9 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
         <Button size="sm" variant="outline" onClick={() => downloadImage(result.image)}>Herunterladen</Button>
         {result.credits != null && <span className="text-[13px] text-muted-foreground">≈ {result.credits} Credits</span>}
       </div>
+
+      {/* Wer ist auf dem Bild? Das Ergebnis lässt sich den Personen zuordnen. */}
+      <ResultPersons assetId={result.assetId} />
     </div>
   );
 }
