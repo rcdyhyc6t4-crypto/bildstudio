@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import ToyImageSlot from "@/components/toys/ToyImageSlot";
+import ToyZoneEditor from "@/components/toys/ToyZoneEditor";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +21,7 @@ const VIEWS = [
   ["back", "Hinten"],
   ["top", "Oben"],
 ];
-const EMPTY = { name: "", kind: "dildo", color: "", material: "", length_cm: "", diameter_cm: "", notes: "" };
+const EMPTY = { name: "", kind: "dildo", color: "", material: "", length_cm: "", diameter_cm: "", notes: "", usage: "insert", insertable_cm: "", insert_x: null, insert_y: null, grip_x: null, grip_y: null };
 
 // Ein Toy anlegen oder ändern: Bilder je Ansicht und die Maße für die richtige Größe.
 export default function ToyForm({ toy, onClose }) {
@@ -63,6 +64,13 @@ export default function ToyForm({ toy, onClose }) {
         notes: String(fields.notes ?? "").trim().slice(0, 400),
         ...(fields.length_cm !== "" && { length_cm: Number(fields.length_cm) }),
         ...(fields.diameter_cm !== "" && { diameter_cm: Number(fields.diameter_cm) }),
+        usage: fields.usage === "place" ? "place" : "insert",
+        insertable_cm: fields.usage === "place" || fields.insertable_cm === "" ? null : Number(fields.insertable_cm),
+        // Markierungen liegen als Prozent der Bildfläche am Datensatz.
+        insert_x: fields.insert_x ?? null,
+        insert_y: fields.insert_y ?? null,
+        grip_x: fields.grip_x ?? null,
+        grip_y: fields.grip_y ?? null,
       };
       // Was entfernt wurde, wird auch am Datensatz gelöscht.
       VIEWS.forEach(([view]) => {
@@ -128,6 +136,12 @@ export default function ToyForm({ toy, onClose }) {
                 onLibrary={() => setPicking(view)}
               />
             ))}
+            {/* Die Markierungen sitzen auf dem Bild des ganzen Toys. */}
+            {assets.full ? (
+              <ToyZoneEditor image={assets.full} value={fields} onChange={setFields} />
+            ) : (
+              <p className="text-[11px] text-muted-foreground">Mit einem Bild unter „Ganzes Toy" lassen sich Einführung und Hand darauf markieren.</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-1">

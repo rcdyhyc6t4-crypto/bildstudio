@@ -39,6 +39,21 @@ export const descriptionOf = (toy) => {
   return `${look ? `${look} ` : ""}${KIND_EN[toy?.kind] ?? "sex toy"}`.trim();
 };
 
+// Eingeführt oder aufgelegt, mit der einführbaren Länge.
+export const usageTextOf = (toy) => {
+  if (toy?.usage === "place") return " It is not inserted, it lies on the surface as marked.";
+  if (toy?.insertable_cm) return ` Only about ${toy.insertable_cm} cm of it is inside, the rest stays outside.`;
+  return "";
+};
+
+// Wo die Hand es hält: die Markierung sitzt am Bild des ganzen Toys.
+export const gripTextOf = (toy) => {
+  if (toy?.grip_y == null) return "";
+  if (toy.grip_y < 0.34) return " The hand holds it near the tip end.";
+  if (toy.grip_y > 0.66) return " The hand holds it near the base.";
+  return " The hand holds it in the middle.";
+};
+
 // Wo das Objekt im Bild liegt: die Markierung zeigt die genaue Stelle.
 export const PLACES = [
   { id: "hand", label: "In ihrer Hand", en: "held in her hand" },
@@ -62,7 +77,7 @@ export function buildInsertPrompt({ toy, place, size, detail }) {
   const where = placeOf(place);
   const scale = sizeOf(size);
   const extra = detail?.trim() ? ` Exact position: ${detail.trim()}.` : "";
-  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${toy.sizeText ?? ""} `
+  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${toy.sizeText ?? ""}${toy.usageText ?? ""}${toy.gripText ?? ""} `
     + "It must be exactly the object from image 2: same shape, same colour, same material, same details. "
     + `Match the perspective, the scale and the light of the photo, and give it a realistic contact shadow. ${scale.en} `
     + "Change only the marked area. Keep everything else exactly as it is: same person, same face, same pose, same background, same colours, no text, no watermark.";

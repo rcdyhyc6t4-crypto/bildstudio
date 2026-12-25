@@ -40,6 +40,39 @@
       "type": "number",
       "description": "Durchmesser in Zentimetern"
     },
+    "usage": {
+      "type": "string",
+      "enum": [
+        "insert",
+        "place"
+      ],
+      "enumColors": [
+        "blue",
+        "green"
+      ],
+      "default": "insert",
+      "description": "Wird es eingef\u00fchrt oder nur aufgelegt"
+    },
+    "insertable_cm": {
+      "type": "number",
+      "description": "Wie viel davon eingef\u00fchrt wird, in Zentimetern"
+    },
+    "insert_x": {
+      "type": "number",
+      "description": "Markierung Einf\u00fchrung, waagerecht, 0 bis 1"
+    },
+    "insert_y": {
+      "type": "number",
+      "description": "Markierung Einf\u00fchrung, senkrecht, 0 bis 1"
+    },
+    "grip_x": {
+      "type": "number",
+      "description": "Markierung Hand, waagerecht, 0 bis 1"
+    },
+    "grip_y": {
+      "type": "number",
+      "description": "Markierung Hand, senkrecht, 0 bis 1"
+    },
     "notes": {
       "type": "string",
       "description": "Was das Toy besonders macht, f\u00fcr den Prompt"

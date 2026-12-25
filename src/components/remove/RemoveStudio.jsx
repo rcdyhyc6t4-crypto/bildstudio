@@ -12,7 +12,7 @@ import SourcePicker from "@/components/studio/SourcePicker";
 import { Button } from "@/components/ui/button";
 import { uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
-import { buildInsertPrompt, descriptionOf, productOf, sizeTextOf, viewAssetId } from "@/lib/insertOptions";
+import { buildInsertPrompt, descriptionOf, gripTextOf, productOf, sizeTextOf, usageTextOf, viewAssetId } from "@/lib/insertOptions";
 import { buildRemovePrompt, subjectOf } from "@/lib/removeOptions";
 import { editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
@@ -57,7 +57,15 @@ export default function RemoveStudio() {
     const { signed_url } = asset
       ? await base44.integrations.Core.CreateFileSignedUrl({ file_uri: asset.file_url, expires_in: 900 })
       : {};
-    return { label: toy.name, description: descriptionOf(toy), sizeText: sizeTextOf(toy), img: signed_url ?? null };
+    return {
+      label: toy.name,
+      description: descriptionOf(toy),
+      sizeText: sizeTextOf(toy),
+      usageText: usageTextOf(toy),
+      // Die Hand hält es nur, wenn es auch gehalten wird.
+      gripText: insert.place === "hand" ? gripTextOf(toy) : "",
+      img: signed_url ?? null,
+    };
   };
 
   const start = async () => {
