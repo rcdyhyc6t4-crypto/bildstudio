@@ -111,13 +111,13 @@ export const BLOCKS = {
 };
 
 export const CAMERAS = [
-  { id: "cam_pov", label: "POV (seine Sicht)", en: "POV shot, the camera is his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
+  { id: "cam_pov", label: "POV (seine Sicht)", en: "POV shot, his view, slightly from above, not at eye level", de: "POV, seine Sicht, leicht von oben", aspect: "9:16" },
   { id: "cam_pov_low", label: "POV von unten", en: "POV shot from below, the camera looks up at her", de: "POV von unten", aspect: "9:16" },
-  { id: "cam_self", label: "Selbst gefilmt", en: "she holds the phone herself, slightly crooked, her arm visible at the edge", de: "sie hält das Handy selbst, leicht schief", aspect: "9:16" },
+  { id: "cam_self", label: "Selbst gefilmt", en: "she holds the phone herself, slightly crooked, her arm at the edge", de: "sie hält das Handy selbst, leicht schief", aspect: "9:16" },
   { id: "cam_self_low", label: "Selbst gefilmt, tief", en: "she holds the phone low, looking down at herself", de: "sie hält das Handy tief und schaut auf sich", aspect: "9:16" },
   // Nicht "Dritte Person": das ist die Quelle. Hier zählt nur der Abstand.
-  { id: "cam_third", label: "Aus Abstand", en: "third-person view, phone held by someone else a step away, slightly crooked, whole scene in frame", de: "aus etwas Abstand, jemand anderes hält das Handy, leicht schief", aspect: "9:16" },
-  { id: "cam_third_low", label: "Aus Abstand, tief", en: "third-person view from low down, phone held low by someone else, slightly crooked", de: "aus etwas Abstand von unten, Handy tief gehalten", aspect: "9:16" },
+  { id: "cam_third", label: "Aus Abstand", en: "third-person view, phone held by another person, slightly crooked", de: "aus etwas Abstand, jemand anderes hält das Handy, leicht schief", aspect: "9:16" },
+  { id: "cam_third_low", label: "Aus Abstand, tief", en: "third-person view from low down, phone held by another person", de: "aus etwas Abstand von unten, Handy tief gehalten", aspect: "9:16" },
   { id: "cam_detail", label: "Detail (4:3)", en: "close-up detail shot, hand-held, 4:3", de: "Detailaufnahme, 4:3", aspect: "4:3" },
   { id: "cam_face_detail", label: "Gesicht nah (4:3)", en: "close-up on her face, hand-held, 4:3", de: "Nahaufnahme ihres Gesichts, 4:3", aspect: "4:3" },
 ];

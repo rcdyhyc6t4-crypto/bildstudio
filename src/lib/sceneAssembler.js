@@ -450,7 +450,11 @@ export function buildScenePrompt(input) {
   push("pubicHair", BLOCKS.shaved.en, BLOCKS.shaved.de, { budget: 70 });
 
   // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
-  if (scene.frame_anchor) push("anchor", scene.frame_anchor, scene.frame_anchor, { budget: BUDGETS.anchor });
+  // Mit deinem Gesicht im Bild gilt der weite Rahmen: sonst schneidet der Anker
+  // genau das weg, was erkennbar sein soll.
+  const anchorEn = himIdentified ? "both faces and the whole bodies centered in frame" : scene.frame_anchor;
+  const anchorDe = himIdentified ? "beide Gesichter und die ganzen Körper mittig im Bild" : scene.frame_anchor;
+  if (anchorEn) push("anchor", anchorEn, anchorDe, { budget: BUDGETS.anchor });
 
   // 8 OUTFIT (R51–R61)
   if (clothing) {
@@ -546,7 +550,7 @@ export function buildScenePrompt(input) {
       ? "shot from outside through the open window"
       : ["cam_detail", "cam_face_detail"].includes(cameraId) ? `${camera.en}, ${holder}` : camera.en;
     push("camera", cameraEn, camera.de, { budget: BUDGETS.camera });
-    if (himIdentified) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild");
+    if (himIdentified) push("framing", "wide shot, whole bodies in frame, both faces visible and sharp, camera from the side", "Ganzkörper im Bild, beide Gesichter sichtbar und scharf, Kamera von der Seite");
     if (pov && group === "after") push("phoneEdge", "phone edge in frame", "Handykante im Bild");
   }
 

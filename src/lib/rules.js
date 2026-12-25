@@ -88,6 +88,11 @@ export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anon
   if (hisHeadMode === "visible" && entry.with_man && !(entry.cameras ?? []).some((id) => THIRD_CAMERAS.includes(id))) {
     return "Ohne dritt-Perspektive nicht drehbar, solange dein Gesicht im Bild ist.";
   }
+  // Ein Ausschnitt kann dein Gesicht nicht zeigen: dann fehlt die weite Perspektive.
+  if (hisHeadMode === "visible" && entry.with_man) {
+    const wide = cameraPool(entry, source).filter((id) => !DETAIL_CAMERAS.includes(id));
+    if (!wide.length) return "Diese Szene zeigt nur einen Ausschnitt: dein Gesicht wäre nicht im Bild.";
+  }
   if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) return "Squirt braucht eine sichtbare Vulva.";
   // Pronebone-Regel: auf dem Bauch fließt nichts.
   if (entry.id === "pronebone" && (entry.fluid ?? "none") !== "none") return "Auf dem Bauch fließt nichts.";
@@ -180,6 +185,8 @@ export function computeAvailability(input) {
   if (himIdentified) {
     hidden.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
     hidden.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
+    // Eine Detailaufnahme kann dein Gesicht nicht zeigen.
+    for (const id of DETAIL_CAMERAS) hidden.camera[id] = "Detailaufnahme zeigt dein Gesicht nicht.";
   }
 
   // ---- Umfeld ----
