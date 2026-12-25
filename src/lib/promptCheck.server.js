@@ -1,4 +1,5 @@
 // Prüft einen eingefügten Prompt gegen die Vorgaben des Studios und gibt ihn korrigiert zurück.
+import { veniceJson } from "@/lib/veniceText.server";
 
 const rules = (limit, format) => `Du prüfst Bild-Prompts für ein privates Bildstudio. Antworte ausschließlich im vorgegebenen JSON.
 
@@ -87,13 +88,16 @@ export async function checkPrompt(base44, { prompt, limit, aspect, format, probl
   const known = problems.length
     ? `\nBekannte Fehler, die du in diesem Prompt beheben musst:\n${problems.map((entry) => `- ${entry}`).join("\n")}\n`
     : "";
-  const answer = await base44.integrations.Core.InvokeLLM({
-    prompt: `${rules(limit, format || aspect || "automatisch")}
-${known}
+  const instruction = `${known}
 Erkanntes Seitenverhältnis: ${aspect || "keins"}
 
 PROMPT:
-${prompt}`,
+${prompt}`;
+  // Geprüft wird mit Venice: das kostet keine Base44-Credits.
+  const local = await veniceJson({ system: rules(limit, format || aspect || "automatisch"), prompt: instruction, schema: SCHEMA });
+  // Ohne Venice-Schlüssel oder bei einem Ausfall springt die Base44-Integration ein.
+  const answer = local.data ?? await base44.integrations.Core.InvokeLLM({
+    prompt: `${rules(limit, format || aspect || "automatisch")}\n${instruction}`,
     response_json_schema: SCHEMA,
   }).catch(() => null);
   const corrected = String(answer?.corrected ?? "").trim();
