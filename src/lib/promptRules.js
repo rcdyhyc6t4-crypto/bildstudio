@@ -79,6 +79,15 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   let text = String(raw ?? "").replace(/```[a-z]*/gi, "").trim();
   text = text.replace(/^["'„“]([\s\S]*)["'“”]$/, "$1").trim();
 
+  // Viele Listen beginnen mit einer deutschen Bezeichnung: die gehört in den Titel.
+  let suggested = "";
+  const head = text.match(/^([^\n\u2028]{3,80})[\n\u2028]\s*([\s\S]{120,})$/);
+  if (head && !/\.\s*$/.test(head[1])) {
+    suggested = head[1].replace(/\s*[–-]\s*\d{1,2}\s*:\s*\d{1,2}\s*$/, "").trim();
+    text = head[2].trim();
+    if (suggested) problems.push("Die Bezeichnung aus der ersten Zeile wurde als Titel übernommen.");
+  }
+
   const taken = takeAspect(text);
   text = taken.text;
   // Das eingestellte Format gewinnt; nur eine Abweichung wird gemeldet.
@@ -122,5 +131,5 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   if (excluded.negative) text = `${text} Negative: ${excluded.negative}.`;
   const border = hard ?? Math.floor(limit * 0.9);
   if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
-  return { original: String(raw ?? "").trim(), prompt: text, aspect, problems };
+  return { original: String(raw ?? "").trim(), prompt: text, aspect, problems, title: suggested };
 };

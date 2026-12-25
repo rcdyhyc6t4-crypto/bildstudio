@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Upload } from "lucide-react";
+import { Loader2, Plus, ShieldCheck, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SnippetCard from "@/components/prompts/SnippetCard";
@@ -11,7 +11,8 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { stashPrompt } from "@/lib/assets";
-import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { checkPrompts } from "@/lib/server-fns";
+import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/prompts")({
   head: () => ({ meta: [{ title: "Prompt-Bibliothek – Bildstudio" }] }),
@@ -24,6 +25,8 @@ function PromptsPage() {
   const [model, setModel] = useState("all");
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  // Fortschritt der Sammelprüfung: null, solange sie nicht läuft.
+  const [progress, setProgress] = useState(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -77,12 +80,46 @@ function PromptsPage() {
     refresh();
   };
 
+  // Jeder gespeicherte Prompt wird gegen die Vorgaben geprüft und gleich korrigiert.
+  const checkAll = async () => {
+    const list = all.filter((snippet) => snippet.text);
+    if (!list.length) return;
+    setProgress({ done: 0, total: list.length });
+    for (let start = 0; start < list.length; start += 5) {
+      const slice = list.slice(start, start + 5);
+      const result = await checkPrompts({
+        data: { model: slice[0].target_model || DEFAULT_EDIT_MODEL, aspect: "auto", prompts: slice.map((snippet) => snippet.text) },
+      }).catch(() => null);
+      if (!result || result.error) {
+        toast.error(result?.error ?? "Die Prüfung hat nicht geantwortet. Bitte nochmal versuchen.");
+        break;
+      }
+      await Promise.all(slice.map((snippet, index) => {
+        const hit = result.items?.[index];
+        if (!hit) return null;
+        return base44.entities.PromptSnippet.update(snippet.id, {
+          text: hit.prompt,
+          title: (hit.title || snippet.title || "").slice(0, 60),
+          target_model: snippet.target_model || DEFAULT_EDIT_MODEL,
+        }).catch(() => null);
+      }));
+      setProgress({ done: Math.min(start + 5, list.length), total: list.length });
+    }
+    setProgress(null);
+    await refresh();
+    toast.success("Prompts geprüft.");
+  };
+
   return (
     <div className="px-4 pb-8 md:h-full md:overflow-y-auto md:px-5">
       <div className="flex h-16 items-center gap-3">
         <h1 className="text-xl md:text-2xl">Prompt-Bibliothek</h1>
         {isPending && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex items-center gap-2">
+          {progress && <span className="text-[12px] text-muted-foreground">{progress.done} / {progress.total} geprüft</span>}
+          <Button size="sm" variant="outline" disabled={Boolean(progress) || !all.length} onClick={checkAll}>
+            {progress ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Alle prüfen
+          </Button>
           <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Upload /> Mehrere importieren</Button>
           <Button size="sm" onClick={() => setCreating(true)}><Plus /> Neuer Prompt</Button>
         </div>

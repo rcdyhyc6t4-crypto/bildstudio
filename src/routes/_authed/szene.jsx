@@ -12,8 +12,8 @@ import IdentityFeatures from "@/components/scene/IdentityFeatures";
 import IdentityNameField from "@/components/scene/IdentityNameField";
 import ReferenceRows from "@/components/scene/ReferenceRows";
 import ScenePicker from "@/components/scene/ScenePicker";
+import PromptRunDialog from "@/components/scene/PromptRunDialog";
 import ScenePromptFields from "@/components/scene/ScenePromptFields";
-import SnippetPickerDialog from "@/components/prompts/SnippetPickerDialog";
 import BackgroundResult from "@/components/scene/BackgroundResult";
 import SceneResult from "@/components/scene/SceneResult";
 import SceneSelection from "@/components/scene/SceneSelection";
@@ -35,7 +35,7 @@ import {
 import {
   MODE_TITLES, countFail, cutOutMask, errorText, readBaseId, readFails, retryable, sleep, thrownError, writeBaseId,
 } from "@/lib/scenePageUtils";
-import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
@@ -1180,7 +1180,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSnippetOpen(true)}>
                 <Bookmark /> Aus Prompt
               </Button>
-              <span className="text-[12px] text-muted-foreground">übernimmt einen gespeicherten Prompt aus der Bibliothek</span>
+              <span className="text-[12px] text-muted-foreground">gespeicherten Prompt wählen, Person zuordnen und daraus erstellen</span>
             </div>
 
             <ScenePromptFields
@@ -1273,15 +1273,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
       </div>
 
       {snippetOpen && (
-        <SnippetPickerDialog
+        <PromptRunDialog
+          baseAsset={base[0] ?? null}
           onClose={() => setSnippetOpen(false)}
-          onPick={(snippet) => {
-            setPromptEn(snippet.text ?? "");
-            setPromptDe("");
-            if (VENICE_EDIT_MODELS[snippet.target_model]) setModel(snippet.target_model);
-            setSnippetOpen(false);
-            markPending(true);
-            toast.success(`„${snippet.title}" geladen.`);
+          onUseAsBase={async (assetId) => {
+            const asset = await base44.entities.ImageAsset.get(assetId).catch(() => null);
+            if (!asset) return;
+            setBase([await assetForEditor(asset)]);
+            toast.success("Ergebnis ist jetzt das Basisbild.");
           }}
         />
       )}
