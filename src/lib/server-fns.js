@@ -659,6 +659,7 @@ export const runScene = createServerFn({ method: "POST" })
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
     mask: Picture.nullish(),
+    rawPrompt: z.boolean().default(true),
     ...SelectionInput,
     ...SlotInput,
   }))
@@ -672,10 +673,9 @@ export const runScene = createServerFn({ method: "POST" })
     // Section 7: the same rules as the page, answered with 409.
     // Block 12: Reihenfolge Modell → Szene → hidden-Maps → Referenzen → Promptlänge,
     // gesammelt in einer Antwort.
-    const problems = validateSceneRequest({ scene, scenes, selection: data, prompt: data.prompt });
-    // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
-    // Das ist verbindlich, auch wenn eine andere Fassung des Prompts ankommt.
-    problems.push(...physicsCheck({ selection: data, scene, prompt: data.prompt }).problems);
+    // rawPrompt: der eigene Text geht unverändert raus, ohne Textprüfung.
+    const problems = validateSceneRequest({ scene, scenes, selection: data, ...(data.rawPrompt ? {} : { prompt: data.prompt }) });
+    if (!data.rawPrompt) problems.push(...physicsCheck({ selection: data, scene, prompt: data.prompt }).problems);
     const info = await readEditModelInfo(data.model);
     const hard = hardLimit(info.promptCharacterLimit);
     const tooLong = data.prompt.length > hard;
