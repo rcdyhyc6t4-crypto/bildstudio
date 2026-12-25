@@ -1,5 +1,6 @@
 // Fehlende Toys und dritte Personen aus einem Prompt anlegen.
 import { Buffer } from "node:buffer";
+import { viewOf } from "@/lib/contactRules";
 import { callVenice } from "@/lib/venice.server";
 import { imageSizeOf } from "@/lib/veniceEdit.server";
 import { anatomyCheck } from "@/lib/veniceVision.server";
@@ -44,6 +45,46 @@ export async function ensureToy(base44, rawName) {
     created_at: new Date().toISOString(),
   });
   return { id: asset.id, name: asset.name, created: true };
+}
+
+// Ein Spielzeug braucht das Bild aus der Ansicht, in der es im Prompt steht.
+// Vorhanden ist immer nur eine Ansicht: die anderen entstehen beim ersten Bedarf.
+export async function ensureToyView(base44, rawName, rawView) {
+  const name = String(rawName ?? "").trim();
+  const view = viewOf(rawView);
+  if (!name) return null;
+  const label = `${name} · ${view.label}`;
+  const existing = (await base44.entities.ImageAsset.filter({ kind: "toy" }, { limit: 200 })).items ?? [];
+  const hit = existing.find((asset) => String(asset.name ?? "").toLowerCase() === label.toLowerCase());
+  if (hit) return { id: hit.id, asset: hit, view: view.id, created: false };
+
+  // Das vorhandene Produktbild dient als Vorlage, damit Form, Farbe und Material bleiben.
+  const base = existing.find((asset) => String(asset.name ?? "").toLowerCase().startsWith(name.toLowerCase()));
+  const reference = base
+    ? await base44.integrations.Core.CreateFileSignedUrl({ file_uri: base.file_url, expires_in: 600 }).then(({ signed_url }) => signed_url).catch(() => null)
+    : null;
+
+  const prompt = [
+    `Product photo of ${name}, one single object, ${view.en}, studio light, plain white background, sharp focus, photorealistic, no person, no hands, no text, no watermark.`,
+    reference ? "Keep the object exactly as in the reference image: same shape, same colour, same material." : "",
+  ].filter(Boolean).join(" ");
+  const made = await callVenice({ tool: "create", prompt, model: "seedream-v5-5", aspect: "1:1", resolution: "2K", references: reference ? [reference] : [] });
+  if (made.error) return { name, error: made.error };
+
+  const fileUri = await upload(base44, made.bytes, `spielzeug-${slug(name) || "neu"}-${view.id}.png`, made.mediaType);
+  const asset = await base44.entities.ImageAsset.create({
+    file_url: fileUri,
+    thumbnail_url: fileUri,
+    ...imageSizeOf(made.bytes),
+    kind: "toy",
+    name: label,
+    coverage: ["detail"],
+    prompt,
+    model: "seedream-v5-5",
+    resolution: "2K",
+    created_at: new Date().toISOString(),
+  });
+  return { id: asset.id, asset, view: view.id, created: true };
 }
 
 // Referenz-Vorgaben: ganz im Bild, nackt, Anatomie korrekt, Gesicht gesperrt.

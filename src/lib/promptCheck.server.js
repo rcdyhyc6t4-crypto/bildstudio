@@ -27,6 +27,9 @@ Aufgaben:
 12. Der Prompt enthält keine Bezeichnung und keine Überschrift, nur den Bildinhalt.
 13. Keine Doppelungen: kein Satz, kein Teilsatz und kein Merkmal steht zweimal im Prompt. Der Identitätsblock steht genau einmal am Anfang.
 14. Der Negativ-Teil steht genau einmal am Ende, eingeleitet mit "Negative:", jeder Punkt nur einmal. Nichts aus dem Negativ-Teil steht als Bildinhalt im Prompt.
+15. Einführung und Halten immer benennen: welches Objekt, in welche Öffnung, wie tief, und wer es hält (welche Hand) oder dass keine Hand im Spiel ist. Fehlt eine dieser Angaben, ergänze sie so, wie der Prompt die Szene zeigt.
+16. Bei anal dringt immer ein Penis oder ein Spielzeug ein, niemals eine Hand. Steht eine Hand als eindringendes Objekt, korrigiere es zu Penis oder Spielzeug; eine Hand darf nur halten oder führen und muss das sagen.
+17. Ein Spielzeug bleibt dasselbe und sitzt an genau einer Stelle. Trage unter contact das eindringende Objekt, die Öffnung, den Halter und das Spielzeug ein, unter toy_view die Ansicht, in der das Spielzeug zu sehen ist: front, side oder top.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 
@@ -41,6 +44,18 @@ const SCHEMA = {
     aspect_ratio: { type: "string", description: "9:16, 3:4, 1:1, 16:9 oder leer" },
     tags: { type: "array", items: { type: "string" }, description: "3 bis 6 deutsche Schlagwörter, klein geschrieben" },
     toys: { type: "array", items: { type: "string" }, description: "Spielzeuge aus dem Prompt, deutsch, Einzahl" },
+    contact: {
+      type: "object",
+      description: "Wie eingeführt und gehalten wird",
+      properties: {
+        object: { type: "string", description: "penis, dildo, plug, vibrator, fingers, hand, tongue oder leer" },
+        opening: { type: "string", description: "vagina, anus, mouth, clitoris oder none" },
+        holder: { type: "string", description: "eigene hand, seine hand, keine hand, saugfuss, liegt" },
+        toy: { type: "string", description: "Spielzeug aus dem Prompt, deutsch, Einzahl" },
+      },
+      required: ["object", "opening", "holder"],
+    },
+    toy_view: { type: "string", description: "front, side oder top" },
     persons: {
       type: "array",
       description: "Weitere Personen im Prompt, die nicht die Frau aus den Referenzen sind",
@@ -77,6 +92,14 @@ ${prompt}`,
     aspect: String(answer.aspect_ratio ?? aspect ?? "").trim(),
     tags: [...new Set((answer.tags ?? []).map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 6),
     toys: [...new Set((answer.toys ?? []).map((toy) => String(toy).trim().toLowerCase()).filter(Boolean))].slice(0, 4),
+    // Einführung und Halten: das prüft der Prompt und die Bildkontrolle danach.
+    contact: {
+      object: String(answer.contact?.object ?? "").trim().slice(0, 30),
+      opening: String(answer.contact?.opening ?? "").trim().slice(0, 30),
+      holder: String(answer.contact?.holder ?? "").trim().slice(0, 40),
+      toy: String(answer.contact?.toy ?? "").trim().toLowerCase().slice(0, 40),
+    },
+    toyView: ["front", "side", "top"].includes(String(answer.toy_view ?? "").trim()) ? String(answer.toy_view).trim() : "",
     persons: (answer.persons ?? [])
       .map((person) => ({
         name: String(person?.name ?? "").trim().slice(0, 60),

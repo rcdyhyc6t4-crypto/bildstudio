@@ -1,4 +1,5 @@
 // Prüfregeln für eingefügte Prompts: lokal, ohne Modell, für Client und Server.
+import { contactProblems } from "@/lib/contactRules";
 import { BLOCKS, IDENTITY_MARKER } from "@/lib/sceneCatalog";
 
 export const ASPECTS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "5:4", "4:5"];
@@ -226,6 +227,8 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   }
   text = text.replace(/\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
 
+  // Einführung und Halten müssen eindeutig sein.
+  problems.push(...contactProblems(`${text} ${excluded.negative.join(", ")}`));
   // Identität und Negativ-Teil: genau einmal, ohne Doppelungen.
   const normalized = normalizePrompt(text, { negative: excluded.negative });
   text = normalized.prompt;

@@ -659,7 +659,11 @@ export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off
     for (const zone of ["mouth", "vulva", "anus"]) {
       if (zone !== penContact.zone) base.push(`penis_not_at_${zone}`);
     }
+    // Bei anal dringt der Penis ein, keine Hand.
+    if (penContact.zone === "anus") base.push("penis_penetrates_not_hand");
   }
+  // Dasselbe gilt für ein Spielzeug: es dringt ein, eine Hand hält es nur.
+  if (toyZones.includes("anus")) base.push("toy_penetrates_not_hand");
   // Block 8: zugeschaltetes Squirting braucht die richtige Quelle.
   if (squirt === "on") base.push("fluid_from_urethra");
   if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {

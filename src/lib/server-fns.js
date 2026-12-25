@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
-import { createPerson, ensureToy } from "@/lib/promptExtras.server";
+import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
 import { localFix, normalizePrompt } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
@@ -201,6 +201,18 @@ export const addPromptPerson = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const result = await createPerson(context.getBase44(), data);
     return result.error ? { status: 0, error: result.error } : result;
+  });
+
+// Ein Spielzeug braucht das Bild aus der Ansicht, in der es im Prompt steht.
+export const getToyView = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    name: z.string().trim().min(1).max(60),
+    view: z.enum(["front", "side", "top"]).default("front"),
+  }))
+  .handler(async ({ data, context }) => {
+    const result = await ensureToyView(context.getBase44(), data.name, data.view);
+    return result?.error ? { status: 0, error: result.error } : result;
   });
 
 export const improvePrompt = createServerFn({ method: "POST" })

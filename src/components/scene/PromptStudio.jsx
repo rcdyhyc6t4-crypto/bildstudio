@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { TOY_VIEWS, toyProductName } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
-import { editImage } from "@/lib/server-fns";
+import { editImage, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
@@ -27,6 +28,8 @@ export default function PromptStudio() {
   const [envAsset, setEnvAsset] = useState([]);
   const [toyAsset, setToyAsset] = useState([]);
   const [toyId, setToyId] = useState("");
+  // Die Ansicht, in der das Spielzeug im Bild steht.
+  const [toyView, setToyView] = useState("front");
   const [picking, setPicking] = useState(null);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
@@ -98,7 +101,12 @@ export default function PromptStudio() {
         references.push(envAsset[0].dataUrl);
         additions.push(BLOCKS.envRef.en.replace("{n}", String(references.length + 1)));
       }
-      const toySource = toyAsset[0]?.dataUrl ?? toy?.img ?? null;
+      // Das Spielzeug reist in der Ansicht mit, in der es im Prompt steht.
+      let toySource = toyAsset[0]?.dataUrl ?? null;
+      if (!toySource && toy) {
+        const made = await getToyView({ data: { name: toyProductName(toy.label), view: toyView } }).catch(() => null);
+        toySource = made?.asset ? (await assetForEditor(made.asset)).dataUrl : (toy.img ?? null);
+      }
       if (toySource) {
         references.push(toySource);
         additions.push(BLOCKS.toyRef.en.replace("{n}", String(references.length + 1)));
@@ -178,7 +186,25 @@ export default function PromptStudio() {
             {/* Nur was der Prompt nicht schon enthält: Umfeld und Spielzeug. */}
             <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
             <ToyPicker value={toyId} onChange={setToyId} options={toyOptions} hidden={{}} />
-            {toy && <AssetSlot label="Spielzeugbild (optional, sonst das Katalogbild)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
+            {toy && (
+              <div>
+                <p className="mb-1.5 text-[13px] text-muted-foreground">Ansicht des Spielzeugs</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOY_VIEWS.map((view) => (
+                    <Button
+                      key={view.id}
+                      type="button"
+                      size="sm"
+                      variant={toyView === view.id ? "secondary" : "outline"}
+                      onClick={() => setToyView(view.id)}
+                    >
+                      {view.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {toy && <AssetSlot label="Eigenes Spielzeugbild (optional, sonst die gewählte Ansicht)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
