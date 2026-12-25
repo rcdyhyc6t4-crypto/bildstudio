@@ -207,6 +207,9 @@ export default function RecreateStudio() {
               <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
                 <p className="font-medium">{error.error}</p>
                 {error.status ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
+                {(error.retryable || error.status === 429 || error.status >= 500) && (
+                  <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>
+                )}
               </div>
             )}
           </div>

@@ -47,7 +47,9 @@ export function fluidMask(width, height) {
 }
 
 // Inverse of headMask: everything may change except the head (R68 face protection).
-export function protectHeadMask(width, height) {
+export function protectHeadMask(width, height, { detail = false } = {}) {
+  // Block 5: Detailaufnahmen zeigen den Kopf größer und tiefer.
+  const [cx, cy, rx, ry] = detail ? [0.5, 0.45, 0.42, 0.42] : [0.5, 0.22, 0.28, 0.26];
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -56,7 +58,7 @@ export function protectHeadMask(width, height) {
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#000000";
   ctx.beginPath();
-  ctx.ellipse(width * 0.5, height * 0.26, width * 0.26, height * 0.26, 0, 0, Math.PI * 2);
+  ctx.ellipse(width * cx, height * cy, width * rx, height * ry, 0, 0, Math.PI * 2);
   ctx.fill();
   return canvas.toDataURL("image/png");
 }

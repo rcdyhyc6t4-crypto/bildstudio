@@ -400,12 +400,18 @@ export function sceneAssertions(scene, cameraId, { envRef = false } = {}) {
   if (cameraId === "cam_pov" || cameraId === "cam_pov_low") base.push("no_phone_in_frame");
   // R88: mit Umfeldbild wird der Hintergrund mitgeprüft.
   if (envRef) base.push("background_matches_env_ref");
-  // Q5: das Schamhaar ist ein harter Fakt, wo es zu sehen ist.
-  if (scene.her_face_in_frame === false || scene.needs_visible_vulva) base.push("pubic_hair_matches");
+  // Block 2: die Rasur ist ein harter Fakt, wo sie zu sehen ist.
+  if (scene.her_face_in_frame === false || scene.needs_visible_vulva) base.push("pubic_hair_shaved");
+  // Block 2: der Penis ist nur ein Fakt, wo er im Bild ist.
+  if (/penis|glans|shaft/i.test(String(scene.anatomy_en ?? ""))) base.push("penis_shaved");
+  // Block 2: ein Kopf pro Person nur, wenn ihr Gesicht im Bild ist.
+  if (scene.her_face_in_frame !== false) base.push("one_head_per_person");
   // Section 9: a toy scene must show the toy, a vulva close-up must stay crisp.
   if (scene.toy_allowed) base.push("toy_visible");
   if (cameraId === "cam_detail" && (scene.needs_visible_vulva || /vulva/.test(String(scene.anatomy_en ?? "")))) {
     base.push("vulva_not_smeared");
+    // Block 6: die Detailaufnahme braucht eine scharfe Vulva.
+    base.push("vulva_sharp");
   }
 
   const anatomy = String(scene.anatomy_en ?? "");

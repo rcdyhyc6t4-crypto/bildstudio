@@ -1100,7 +1100,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
               {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>          </div>
