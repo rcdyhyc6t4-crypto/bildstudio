@@ -24,7 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, IDENTITY_MARKER, LIGHTS, SOURCES, TOYS, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, IDENTITY_MARKER, LIGHTS, SOURCES, TOYS, himFrame, penContactOf, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -531,7 +531,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
     setBusy(true);
     setError(null);
     // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
-    const checked = await checkBeforeSend({ model: usedModel, prompt, aspect, maxChars: hardChars });
+    // Die gewählte Einführung ist ein Fakt und darf nicht umgeschrieben werden.
+    const contact = selection.penState ? penContactOf(selection.penState, { anal: scene?.group === "anal" }) : null;
+    const checked = await checkBeforeSend({
+      model: usedModel, prompt, aspect, maxChars: hardChars,
+      facts: contact ? [contact.en] : [],
+    });
     if (checked.problems.length) toast(checked.problems[0]);
     if (checked.prompt !== prompt) {
       prompt = checked.prompt;
