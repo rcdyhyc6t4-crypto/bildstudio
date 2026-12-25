@@ -163,7 +163,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const { data: identityData } = useQuery({ queryKey: ["identity-sets"], queryFn: () => base44.entities.IdentitySet.list({ limit: 20 }) });
   const herSets = (identityData?.items ?? []).filter((set) => (set.kind ?? "her") !== "him");
   const defaultSet = herSets.find((set) => set.is_default) ?? herSets[0] ?? null;
-  const himSet = (identityData?.items ?? []).find((set) => set.kind === "him") ?? null;
+  // Ein neu erstellter Satz gilt, sobald er als Standard markiert ist.
+  const himSets = (identityData?.items ?? []).filter((set) => set.kind === "him");
+  const himSet = himSets.find((set) => set.is_default) ?? himSets[0] ?? null;
   // Ein Gesichtsbild allein genügt, um dich erkennbar zu machen.
   const hasHimSet = Boolean(himRef || himFaceRef);
 

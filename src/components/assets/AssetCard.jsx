@@ -10,7 +10,7 @@ export default function AssetCard({ asset, onBase, onReference, onEnv, onToy, on
       <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-square w-full object-cover" />
       <div className="space-y-2 p-2">
         <p className="flex items-center justify-between px-1 text-[13px] text-muted-foreground">
-          <span>{{ upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug" }[asset.kind] ?? "Bild"}</span>
+          <span className="truncate pr-2">{asset.name || { upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug" }[asset.kind] || "Bild"}</span>
           <span>{asset.width} × {asset.height}</span>
         </p>
         <div className="grid grid-cols-2 gap-1.5">

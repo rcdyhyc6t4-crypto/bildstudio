@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Wand2 } from "lucide-react";
+import { toast } from "sonner";
+import ReferenceUploads from "@/components/references/ReferenceUploads";
+import SignedImage from "@/components/studio/SignedImage";
+import OptionSelect from "@/components/studio/OptionSelect";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { renderReference, saveReferenceSet } from "@/lib/server-fns";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+
+const COUNT_OPTIONS = [["0", "keine"], ["1", "1 Bild"], ["2", "2 Bilder"], ["3", "3 Bilder"], ["4", "4 Bilder"]];
+const KINDS = [["her", "Sie"], ["him", "Du"]];
+
+const errorText = (error) => {
+  if (error?.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
+  if (error?.status === 413) return "Zu viele Bilder. Bitte eine Referenz weniger wählen.";
+  if (error?.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
+  return error?.error || "Das Erstellen hat nicht geklappt. Bitte nochmal versuchen.";
+};
+
+export default function ReferenceCreator() {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState("her");
+  const [instruction, setInstruction] = useState("");
+  const [bodies, setBodies] = useState([]);
+  const [faces, setFaces] = useState([]);
+  const [bodyShots, setBodyShots] = useState("2");
+  const [faceShots, setFaceShots] = useState("2");
+  const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
+  const [resolution, setResolution] = useState("1K");
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState(null);
+  const queryClient = useQueryClient();
+
+  const run = async () => {
+    if (!name.trim()) return toast.error("Bitte erst einen Namen vergeben.");
+    if (!bodies.length && !faces.length) return toast.error("Bitte erst Körper- oder Gesichtsbilder wählen.");
+    const shots = [
+      ...Array.from({ length: Number(bodyShots) }, (_, index) => ["body", index]),
+      ...Array.from({ length: Number(faceShots) }, (_, index) => ["face", index]),
+    ];
+    if (!shots.length) return toast.error("Bitte mindestens ein Bild zum Erstellen wählen.");
+
+    setBusy(true);
+    setError(null);
+    setResult({ assets: [], credits: 0 });
+    const assets = [];
+    let credits = 0;
+    try {
+      for (const [shot, index] of shots) {
+        setStep(`${assets.length + 1} von ${shots.length}: ${shot === "body" ? "Ganzkörper" : "Gesicht"} ${index + 1}`);
+        const response = await renderReference({
+          data: {
+            model, resolution, name: name.trim(), instruction: instruction.trim(), shot, index,
+            bodyAssetIds: bodies.map((asset) => asset.id),
+            faceAssetIds: faces.map((asset) => asset.id),
+          },
+        });
+        if (response.error) return setError(response);
+        assets.push(response.asset);
+        credits += response.credits_estimate ?? 0;
+        setResult({ assets: [...assets], credits });
+      }
+      setStep("Wird gespeichert …");
+      const saved = await saveReferenceSet({
+        data: { name: name.trim(), kind, assetIds: assets.map((asset) => asset.id), isDefault: true },
+      });
+      if (saved.error) return setError(saved);
+      setResult({ assets, credits, setName: name.trim() });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+      toast.success(`„${name.trim()}" ist als Referenz gespeichert.`);
+    } catch {
+      setError({ status: 0, error: "Das Erstellen hat nicht geklappt. Bitte nochmal versuchen." });
+    } finally {
+      setBusy(false);
+      setStep("");
+    }
+  };
+
+  return (
+    <div className="space-y-4 rounded-xl border p-4">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
+          <p className="mb-1.5 text-[13px] text-muted-foreground">Name der Referenz</p>
+          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="z. B. Lea" maxLength={60} className="h-11 md:h-9" />
+        </div>
+        <div>
+          <p className="mb-1.5 text-[13px] text-muted-foreground">Person</p>
+          <div className="flex gap-1.5">
+            {KINDS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setKind(id)}
+                className={`h-11 rounded-md border px-4 text-[13px] md:h-9 ${kind === id ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <ReferenceUploads bodies={bodies} faces={faces} onBodies={setBodies} onFaces={setFaces} disabled={busy} />
+
+      <div>
+        <p className="mb-1.5 text-[13px] text-muted-foreground">Wie soll die Person geändert oder erstellt werden?</p>
+        <Textarea
+          value={instruction}
+          onChange={(event) => setInstruction(event.target.value)}
+          placeholder="z. B. Die Person ist 28, sportlich, lange braune Haare, natürliches Make-up, schlichte graue Unterwäsche"
+          maxLength={1500}
+          rows={4}
+        />
+        <p className="mt-1 text-[12px] text-muted-foreground">Gesicht, Haare, Körper und Proportionen bleiben aus den Bildern, alles andere folgt dieser Beschreibung.</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
+        <OptionSelect label="Ganzkörperbilder" value={bodyShots} onChange={setBodyShots} options={COUNT_OPTIONS} />
+        <OptionSelect label="Gesichtsbilder" value={faceShots} onChange={setFaceShots} options={COUNT_OPTIONS} />
+        <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} />
+        <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
+          <p className="font-medium">{errorText(error)}</p>
+          {error.status && !error.error ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
+        </div>
+      )}
+
+      <Button type="button" className="h-12 w-full gap-2 text-base md:h-10 md:text-[15px]" disabled={busy} onClick={run}>
+        {busy ? <Loader2 className="animate-spin" /> : <Wand2 />}
+        {busy ? step || "Läuft …" : result?.assets?.length ? "Weitere Referenzen erstellen" : "Referenzen erstellen"}
+      </Button>
+
+      {result?.assets?.length ? (
+        <div className="space-y-2">
+          <p className="text-[13px] text-muted-foreground">
+            {result.assets.length} Bilder{result.setName ? ` für „${result.setName}"` : ""}{result.credits ? ` · ≈ ${result.credits} Credits` : ""}
+          </p>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {result.assets.map((asset) => (
+              <figure key={asset.id} className="overflow-hidden rounded-lg border">
+                <SignedImage image={{ file_uri: asset.thumbnail_url || asset.file_url }} className="aspect-[3/4] w-full object-cover" />
+                <figcaption className="p-1.5 text-[11px] text-muted-foreground">{asset.name}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

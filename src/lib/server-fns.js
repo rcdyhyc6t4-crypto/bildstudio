@@ -8,7 +8,7 @@ import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
-  editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, loadAssetImage, orderSlots, runEdit,
+  editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage, orderSlots, runEdit,
 } from "@/lib/veniceEdit.server";
 import {
   analyzeImage, anatomyCheck, backgroundOnlyCheck, bodyCheck, faceCheck, recreateCheck, templateInfo, writePrompt,
@@ -591,6 +591,109 @@ export const analyzeImageAsset = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const image = await loadAssetImage(context.getBase44(), data.assetId);
     return analyzeImage({ image });
+  });
+
+// ---- Referenzen erstellen ----
+// Aus Körper- und Gesichtsbildern entstehen fertige Referenzbilder für die Bibliothek.
+const REFERENCE_SHOTS = {
+  body: [
+    "full body reference photo, standing straight, front view, head to toe inside the frame, arms relaxed",
+    "full body reference photo, standing, three-quarter view, head to toe inside the frame",
+    "full body reference photo, standing, side view, head to toe inside the frame",
+    "full body reference photo, standing, back view, head to toe inside the frame",
+  ],
+  face: [
+    "close-up portrait reference photo, head and shoulders, facing the camera, neutral expression",
+    "close-up portrait reference photo, head and shoulders, three-quarter view, neutral expression",
+    "close-up portrait reference photo, head and shoulders, slight side view, neutral expression",
+    "close-up portrait reference photo, head and shoulders, facing the camera, soft smile",
+  ],
+};
+
+const REFERENCE_KEEP = "Keep the person identical to the reference images: same face, same hair, same body shape and proportions, same skin tone, same marks and tattoos. Change nothing else.";
+const REFERENCE_LOOK = "Even soft light, plain light grey background, sharp focus, natural skin texture, photorealistic, no text, no watermark.";
+
+export const renderReference = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    model: z.string().max(60),
+    resolution: z.enum(["1K", "2K", "4K"]).default("1K"),
+    shot: z.enum(["body", "face"]),
+    index: z.number().int().min(0).max(3).default(0),
+    name: z.string().trim().max(60).default(""),
+    instruction: z.string().trim().max(1500).default(""),
+    bodyAssetIds: z.array(z.string().max(64)).max(4).default([]),
+    faceAssetIds: z.array(z.string().max(64)).max(4).default([]),
+  }))
+  .handler(async ({ data, context }) => {
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+    const base44 = context.getBase44();
+    const info = await readEditModelInfo(data.model);
+    const bodies = [...new Set(data.bodyAssetIds)];
+    const faces = [...new Set(data.faceAssetIds)];
+    if (!bodies.length && !faces.length) return { status: 400, error: "Bitte erst Körper- oder Gesichtsbilder wählen." };
+
+    // Grundbild ist das Bild der passenden Reihe, die andere Reihe reist als Referenz mit.
+    const pick = (list, index) => list[index % list.length];
+    const baseId = data.shot === "body"
+      ? (bodies.length ? pick(bodies, data.index) : faces[0])
+      : (faces.length ? pick(faces, data.index) : bodies[0]);
+    const refIds = (data.shot === "body" ? faces : bodies)
+      .filter((id) => id !== baseId)
+      .slice(0, Math.max(0, info.maxInputImages - 1));
+
+    const prompt = [data.instruction, REFERENCE_KEEP, REFERENCE_SHOTS[data.shot][data.index % 4], REFERENCE_LOOK]
+      .filter(Boolean).join(" ").slice(0, info.promptCharacterLimit ?? 1500);
+    const images = [await loadAssetImage(base44, baseId)];
+    for (const id of refIds) images.push(await loadAssetImage(base44, id));
+
+    const result = await runEdit({
+      model: data.model, prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
+    });
+    if (result.error) return result;
+
+    const extension = result.mediaType === "image/jpeg" ? "jpg" : "png";
+    const file = new File([result.bytes], `referenz-${Date.now()}.${extension}`, { type: result.mediaType });
+    const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+    const label = data.shot === "body" ? "Ganzkörper" : "Gesicht";
+    const asset = await base44.entities.ImageAsset.create({
+      file_url: file_uri,
+      thumbnail_url: file_uri,
+      ...imageSizeOf(result.bytes),
+      kind: "result",
+      coverage: data.shot === "body" ? ["full"] : ["face"],
+      name: `${data.name || "Referenz"} · ${label} ${data.index + 1}`,
+      prompt,
+      model: data.model,
+      resolution: data.resolution,
+      created_at: new Date().toISOString(),
+    });
+    const cost = await estimateEditCost(data.model, images.length, data.resolution);
+    return { asset, credits_estimate: creditsOf(cost) };
+  });
+
+// Der fertige Satz bekommt einen Namen und gilt sofort als Standard dieser Person.
+export const saveReferenceSet = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(["her", "him"]).default("her"),
+    assetIds: z.array(z.string().max(64)).min(1).max(8),
+    isDefault: z.boolean().default(true),
+  }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const set = await base44.entities.IdentitySet.create({
+      name: data.name, kind: data.kind, asset_ids: data.assetIds, is_default: data.isDefault,
+    });
+    // Nur ein Standard je Person: die anderen verlieren ihre Markierung.
+    if (data.isDefault) {
+      const all = (await base44.entities.IdentitySet.list({ limit: 50 })).items ?? [];
+      await Promise.all(all
+        .filter((row) => row.id !== set.id && (row.kind ?? "her") === data.kind && row.is_default)
+        .map((row) => base44.entities.IdentitySet.update(row.id, { is_default: false }).catch(() => {})));
+    }
+    return { set };
   });
 
 // V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.

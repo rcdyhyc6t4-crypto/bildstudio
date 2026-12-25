@@ -20,6 +20,10 @@
       "type": "string",
       "description": "SHA-256 des Bildinhalts, erkennt doppelte Bilder"
     },
+    "name": {
+      "type": "string",
+      "description": "Name in der Bibliothek, z. B. Referenz Lea \u00b7 Ganzk\u00f6rper 1"
+    },
     "kind": {
       "type": "string",
       "enum": [

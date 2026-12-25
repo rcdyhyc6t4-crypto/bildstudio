@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Aperture, Bookmark, Clapperboard, Copy, Images, LogOut, Mountain, Wallet } from "lucide-react";
+import { Aperture, Bookmark, Clapperboard, Copy, Images, LogOut, Mountain, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { isPending } from "@/lib/pendingPrompt";
 import { getStatus } from "@/lib/server-fns";
@@ -11,6 +11,7 @@ const SECTIONS = [
   { path: "/szene", title: "Bildgenerierung", icon: Clapperboard },
   { path: "/hintergrund", title: "Hintergrund ändern", icon: Mountain },
   { path: "/vorlage", title: "Vorlage nachstellen", icon: Copy },
+  { path: "/referenzen", title: "Referenzen", icon: Users },
 ];
 
 const ITEM = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-[15px] text-sidebar-foreground hover:bg-sidebar-accent md:min-h-9 md:text-sm";
