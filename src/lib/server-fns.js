@@ -11,6 +11,7 @@ import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { DEFAULT_EDIT_MODEL, GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
+import { veniceJson } from "@/lib/veniceText.server";
 import {
   editWithVenice, estimateEditCost, getEditModelInfo as readEditModelInfo, imageSizeOf, loadAssetImage, loadAssetUrl,
   orderSlots, runEdit,
@@ -169,7 +170,7 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ...contactProblems(local.prompt),
         ...personProblems(local.prompt),
       ])];
-      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect, problems: known });
+      const checked = await checkPrompt({ prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect, problems: known });
       const merged = checked
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
         : local;
@@ -310,9 +311,10 @@ export const importToy = createServerFn({ method: "POST" })
       .slice(0, 5);
     if (!urls.length) return { status: 0, error: "Auf der Seite war kein Produktbild zu finden." };
 
-    const info = await base44.asServiceRole.integrations.Core.InvokeLLM({
-      prompt: `Lies aus diesem Produkttext eines Shops die Angaben zu genau einem Toy. Antworte im JSON.\n\n${text}`,
-      response_json_schema: {
+    const info = (await veniceJson({
+      system: "Du liest Produktseiten von Shops aus und antwortest ausschließlich mit JSON.",
+      prompt: `Lies aus diesem Produkttext eines Shops die Angaben zu genau einem Toy.\n\n${text}`,
+      schema: {
         type: "object",
         properties: {
           name: { type: "string", description: "Kurzer Name, z. B. Dildo dunkelrot" },
@@ -325,7 +327,7 @@ export const importToy = createServerFn({ method: "POST" })
         },
         required: ["name", "kind", "color", "material", "notes"],
       },
-    }).catch(() => null);
+    })).data ?? null;
 
     const name = String(info?.name ?? "Toy").trim().slice(0, 60) || "Toy";
     const kind = TOY_KINDS.includes(String(info?.kind ?? "").trim()) ? String(info.kind).trim() : "other";

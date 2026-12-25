@@ -84,7 +84,7 @@ const SCHEMA = {
   required: ["corrected", "problems", "title", "tags"],
 };
 
-export async function checkPrompt(base44, { prompt, limit, aspect, format, problems = [] }) {
+export async function checkPrompt({ prompt, limit, aspect, format, problems = [] }) {
   const known = problems.length
     ? `\nBekannte Fehler, die du in diesem Prompt beheben musst:\n${problems.map((entry) => `- ${entry}`).join("\n")}\n`
     : "";
@@ -93,13 +93,10 @@ Erkanntes Seitenverhältnis: ${aspect || "keins"}
 
 PROMPT:
 ${prompt}`;
-  // Geprüft wird mit Venice: das kostet keine Base44-Credits.
+  // Geprüft wird ausschließlich mit Venice: keine Base44-Credits, auch nicht als Notnagel.
   const local = await veniceJson({ system: rules(limit, format || aspect || "automatisch"), prompt: instruction, schema: SCHEMA });
-  // Ohne Venice-Schlüssel oder bei einem Ausfall springt die Base44-Integration ein.
-  const answer = local.data ?? await base44.integrations.Core.InvokeLLM({
-    prompt: `${rules(limit, format || aspect || "automatisch")}\n${instruction}`,
-    response_json_schema: SCHEMA,
-  }).catch(() => null);
+  if (local.error) return null;
+  const answer = local.data;
   const corrected = String(answer?.corrected ?? "").trim();
   if (!corrected) return null;
   const toys = [...new Set((answer.toys ?? []).map((toy) => String(toy).trim().toLowerCase()).filter(Boolean))].slice(0, 4);
