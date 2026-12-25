@@ -42,7 +42,7 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode"];
+const RESOLVED_KEYS = ["sceneId", "source", "cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode", "squirt"];
 const DEFAULTS = {
   sceneId: "", source: "third", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", squirt: "off", resolution: "1K", extras: "",
@@ -700,9 +700,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const usedModel = model || DEFAULT_EDIT_MODEL;
       // R71: der Fix-Pass übergibt die Identitätsreferenz als echtes Eingabebild.
       const reference = herRefs[0] ? await assetForEditor(herRefs[0]) : null;
+      // Die Maske deckt nur die Flüssigkeit ab: betrifft der Fehler etwas anderes,
+      // darf sie nicht im Weg stehen.
+      const fluidIssue = failed.some((finding) => /fluid|semen|squirt|urethra|vulva/i.test(finding.assertion));
       const response = await editImage({
         data: {
-          model: usedModel, prompt, base: result.image, mask: fluidMask(result.width, result.height),
+          model: usedModel, prompt, base: result.image,
+          ...(fluidIssue ? { mask: fluidMask(result.width, result.height) } : {}),
           references: reference ? [reference.dataUrl] : [], aspect: "auto", resolution: "2K",
         },
       });

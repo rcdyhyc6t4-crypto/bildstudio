@@ -2,7 +2,7 @@
 import {
   ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES,
   HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES, SOURCES,
-  THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources,
+  SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -34,7 +34,7 @@ const FIXED_PEN_REASON = {
 const FIELD_OPTIONS = {
   cameraId: CAMERAS, lightId: LIGHTS, envId: ENVIRONMENTS, toyId: TOYS, holderId: HOLDERS,
   penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS, source: SOURCES,
-  hisHeadMode: HIS_HEAD_MODES,
+  hisHeadMode: HIS_HEAD_MODES, squirt: SQUIRT_MODES,
 };
 
 // Block 1: die Quelle steht vor der Kamera, sie bestimmt den Ausschnitt.
@@ -42,7 +42,7 @@ const FIELD_KEYS = {
   source: "source",
   cameraId: "camera", lightId: "light", envId: "env", toyId: "toy",
   holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
-  hisHeadMode: "headMode",
+  hisHeadMode: "headMode", squirt: "squirt",
 };
 
 const DAYLIGHT_ENVS = ["env_balcony", "env_car"];
@@ -54,6 +54,12 @@ const SILENT_WHEN_HIDDEN = {
 
 // Hier hat er sie auf dem Arm: keine Hand für den Dildo frei.
 const NO_HIM_HAND = ["wall_fuck", "carry_fuck"];
+
+// Ihr Mund ist in diesen Szenen schon belegt.
+const MOUTH_BUSY = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_edge", "balls_licking", "cum_mouth"];
+
+// Ein Kopfteil, an dem das Spielzeug hält, gibt es nur im Bett.
+const HEADBOARD_ENVS = ["env_bed", "env_hotel"];
 
 // Block 2/5: die Kameras, die eine Szene mit dieser Quelle wirklich hergibt.
 // Ist keine dabei, kommt die erste Kamera der Quelle dazu: die Kamera wird nie leer.
@@ -209,6 +215,10 @@ export function computeAvailability(input) {
   const handAction = withMan && (Boolean(scene?.hand_action) || (scene?.id === "both" && holderId === "he"));
   // "Er führt es ein" ist erlaubt, außer er hat sie gerade auf dem Arm.
   if (NO_HIM_HAND.includes(scene?.id)) hidden.toy.toy_him = "Er hält sie, keine Hand frei.";
+  // Ihr Mund ist schon belegt: dort passt kein Spielzeug mehr.
+  if (MOUTH_BUSY.includes(scene?.id)) hidden.toy.toy_mouth = "Ihr Mund ist schon belegt.";
+  // "Am Kopfteil" gibt es nur, wo ein Bett steht.
+  if (toyAllowed && !toyForced && !HEADBOARD_ENVS.includes(envId)) hidden.toy.toy_wall = "Hier gibt es kein Kopfteil.";
   // Wer ihn einführt, hält ihn auch.
   if (toyId === "toy_him" && withMan && !toyForced) autoSet.holderId = "he";
   if (toyForced === "wall") {
@@ -351,6 +361,8 @@ export function computeAvailability(input) {
     suggestedResolution: risk === "high" || fluid !== "none" ? "2K" : "1K",
     show: {
       pen: penShown,
+      // R68: der Schalter erscheint, sobald ihr Gesicht im Bild ist.
+      faceProtect: Boolean(scene) && scene.her_face_in_frame !== false,
       toy: toyAllowed,
       // Block 8: Halter und Spielzeugzustand nur, wenn wirklich ein Spielzeug gewählt ist.
       holder: toyAllowed && Boolean(toyId),

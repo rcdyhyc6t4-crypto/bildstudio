@@ -476,9 +476,15 @@ export function buildScenePrompt(input) {
       // R62: das Spielzeug liegt konkret im Bild, nicht irgendwo daneben.
       push("toy", "a dildo beside her hip on the sheet, right of frame", "ein Dildo neben ihrer Hüfte auf dem Laken, rechts im Bild");
     } else if (toy.id === "toy_him") {
-      // Er führt ihn ein: eigener Satz, sonst steht "a dildo he pushes it in" im Prompt.
-      push("toy", "he pushes a dildo into her, his fingers around the base", "er führt ihr einen Dildo ein, seine Finger am Ansatz");
-      if (toyStateEntry && toyStateEntry.id !== "toy_inserted") push("toyState", toyStateEntry.en, toyStateEntry.de);
+      // Er führt ihn ein: der Satz folgt dem Zustand, sonst widerspricht er ihm.
+      const byState = {
+        toy_outside: ["he holds a dildo against her vulva, tip touching", "er hält ihr einen Dildo an die Vulva, nur die Spitze"],
+        toy_at_entrance: ["he holds a dildo against her vulva, tip touching", "er hält ihr einen Dildo an die Vulva, nur die Spitze"],
+        toy_half: ["he pushes a dildo into her, only the tip inside", "er führt ihr einen Dildo ein, nur die Spitze"],
+      };
+      const [himEn, himDe] = byState[toyStateEntry?.id]
+        ?? ["he pushes a dildo into her, his fingers around the base", "er führt ihr einen Dildo ein, seine Finger am Ansatz"];
+      push("toy", himEn, himDe);
     } else if (toyStateEntry?.id === "toy_outside") {
       push("toy", toyStateEntry.en, toyStateEntry.de);
     } else {
@@ -509,8 +515,9 @@ export function buildScenePrompt(input) {
     }
   }
 
-  // Block 8: Squirting dazu, ohne die Szene zu wechseln.
-  if (squirt === "on" && fluid !== "squirt") {
+  // Block 8: Squirting dazu, ohne die Szene zu wechseln — nur mit sichtbarer Vulva.
+  const vulvaVisible = Boolean(scene.needs_visible_vulva) || /vulva/i.test(String(scene.frame_anchor ?? ""));
+  if (squirt === "on" && fluid !== "squirt" && vulvaVisible) {
     push("squirtExtra", BLOCKS.squirt.en, BLOCKS.squirt.de);
     push("squirtDirection", fluidDirection(scene, scene.action_en), "läuft ab");
   }
