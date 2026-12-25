@@ -30,9 +30,10 @@ export default function SceneResult({ result, busy, onFace, onFluid, canFluid, o
       />
       {/* Priorität: Identität zuerst, Anatomie danach, beides getrennt sichtbar. */}
       <div className="flex flex-wrap items-center gap-2">
-        {result.verdictHim && BADGES[result.verdictHim] && (
+        {/* Block 1: das Du-Badge nur, wenn die Prüfung gelaufen ist. */}
+        {result.verdictKindHim && result.verdictHim && BADGES[result.verdictHim] && (
           <span className={`rounded-full px-3 py-1 text-[13px] ${BADGES[result.verdictHim].className}`}>
-            Du: {BADGES[result.verdictHim].label}
+            Du ({result.verdictKindHim}): {BADGES[result.verdictHim].label}
           </span>
         )}
         {staleRefs ? (

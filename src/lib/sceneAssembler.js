@@ -363,12 +363,13 @@ export function buildScenePrompt(input) {
       push("male", compact ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleIdentity.en,
         compact ? BLOCKS.maleIdentityCompact.de : BLOCKS.maleIdentity.de,
         { budget: compact ? BUDGETS.maleIdentityCompact : BUDGETS.maleIdentity });
-      push("maleHands", "his hands and arms visible, one arm visible, at most one hand fully in frame", "seine Hände und Arme sichtbar, ein Arm sichtbar, höchstens eine Hand vollständig im Bild"); // R66
     } else {
       push("male", compact ? BLOCKS.maleAnonCompact.en : BLOCKS.maleAnon.en,
         compact ? BLOCKS.maleAnonCompact.de : BLOCKS.maleAnon.de,
         { budget: compact ? BUDGETS.maleAnonCompact : BUDGETS.maleAnon });
     }
+    // Block 1: die Hände gelten in beiden Modi, sobald du im Bild bist.
+    if (himPresent) push("maleHands", "his hands and arms visible, one arm visible, at most one hand fully in frame", "seine Hände und Arme sichtbar, ein Arm sichtbar, höchstens eine Hand vollständig im Bild"); // R66
     push("bodies", compact ? "two clearly separate bodies" : "two clearly separate bodies, camera slightly to the side", "zwei klar getrennte Körper, Kamera leicht seitlich"); // R44, R90
     // R47 gilt nur mit Mann: bei Soloszenen zeigt POV keine Körperteile von ihm.
     if (pov && himPresent && !himIdentified) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild");

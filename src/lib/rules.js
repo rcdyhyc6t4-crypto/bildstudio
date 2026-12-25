@@ -1,6 +1,6 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, KEEP_LOCKED,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HOLDERS, KEEP_LOCKED,
   LIGHTS, OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
@@ -32,11 +32,11 @@ const FIXED_PEN_REASON = {
 
 const FIELD_OPTIONS = {
   cameraId: CAMERAS, lightId: LIGHTS, envId: ENVIRONMENTS, toyId: TOYS, holderId: HOLDERS,
-  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS, hisHeadMode: HIS_HEAD_MODES,
+  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS,
 };
 
+// Block 1: der Kopfmodus steht bewusst nicht hier, resolveSelection schaltet ihn nie um.
 const FIELD_KEYS = {
-  hisHeadMode: "hisHead",
   cameraId: "camera", lightId: "light", envId: "env", toyId: "toy",
   holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
 };
@@ -95,7 +95,8 @@ export function computeAvailability(input) {
   // Block 1: der Kopfmodus entscheidet, ob und wie du im Bild bist.
   const himPresent = hisHeadMode !== "as_in_template" && withMan;
   const himIdentified = hisHeadMode === "visible" && withMan;
-  const hisHead = {};
+  // Ein Objekt für Sperre und Meldung, damit Seite und Server dasselbe lesen.
+  const hisHead = disabled.hisHead;
 
   // Cameras
   for (const camera of CAMERAS) {
@@ -204,6 +205,9 @@ export function computeAvailability(input) {
     }
     if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
+  }
+  if (hisHeadMode === "anonymous" && (scene?.id === "cum_face" || scene?.id === "face_sitting")) {
+    warnings.push("Torso meist ausserhalb, keine Wiedererkennung.");
   }
   if (himIdentified && allowedCameras.length && !allowedCameras.some((id) => !disabled.camera[id])) {
     hisHead.visible = "Diese Szene bietet nur POV. Waehle 'Nur Koerper'.";

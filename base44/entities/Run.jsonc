@@ -61,6 +61,10 @@
         "gray"
       ]
     },
+    "verdictKindHim": {
+      "type": "string",
+      "description": "Art der Pr\u00fcfung gegen seine Referenz: Gesicht oder K\u00f6rper"
+    },
     "verdict_him": {
       "type": "string",
       "enum": [

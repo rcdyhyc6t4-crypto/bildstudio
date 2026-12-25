@@ -42,7 +42,7 @@ function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
 
-const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit", "hisHeadMode"];
+const RESOLVED_KEYS = ["cameraId", "envId", "lightId", "toyId", "holderId", "penState", "toyState", "amount", "outfit"];
 const DEFAULTS = {
   sceneId: "", cameraId: "", envId: "env_bed", lightId: "light_lamp", toyId: "", holderId: "she",
   penState: "inside", toyState: "toy_inserted", amount: "low", resolution: "1K", extras: "",
@@ -552,8 +552,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
         setResult((current) => (current ? { ...current, verdict: identity.verdict, score: identity.score, verdictKind: face ? "Gesicht" : "Körper" } : current));
       }
       if (him && !him.error) {
-        await base44.entities.Run.update(run.id, { verdict_him: him.verdict }).catch(() => {});
-        setResult((current) => (current ? { ...current, verdictHim: him.verdict } : current));
+        const verdictKindHim = state.hisHeadMode === "visible" ? "Gesicht" : "Körper";
+        await base44.entities.Run.update(run.id, { verdict_him: him.verdict, verdictKindHim }).catch(() => {});
+        // Block 1: das Badge nennt die Art der Prüfung.
+        setResult((current) => (current ? { ...current, verdictHim: him.verdict, verdictKindHim } : current));
       }
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
@@ -948,15 +950,24 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <ScenePicker scenes={scenes} value={state.sceneId} onChange={pickScene} disabled={background ? blockAll(scenes) : availability.disabled.scene} />
 
             {!background && (<>
-              {/* Block 1: Kopfmodus statt Schalter. */}
-              <GatedChips
-                label="Du"
-                value={state.hisHeadMode}
-                onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
-                options={HIS_HEAD_MODES}
-                disabled={!hasHimSet ? blockAll(HIS_HEAD_MODES) : availability.disabled.hisHead}
-                hint={!hasHimSet ? "Braucht Referenzen von dir." : undefined}
-              />
+              {/* Block 1: Kopfmodus statt Schalter, nur wo ein Mann dabei ist. */}
+              {scene?.with_man && (
+                <>
+                  <GatedChips
+                    label="Du"
+                    value={state.hisHeadMode}
+                    onChange={(hisHeadMode) => setState((current) => ({ ...current, hisHeadMode }))}
+                    options={HIS_HEAD_MODES}
+                    disabled={!hasHimSet ? blockAll(HIS_HEAD_MODES) : availability.disabled.hisHead}
+                    hint={!hasHimSet ? "Braucht Referenzen von dir." : undefined}
+                  />
+                  {state.hisHeadMode === "visible" && scene?.his_face_possible === false && (
+                    <p className="-mt-2 text-[12px] text-amber-700">
+                      In dieser Position ist dein Gesicht kaum sichtbar. 'Nur Koerper' ist hier stabiler.
+                    </p>
+                  )}
+                </>
+              )}
               {state.hisHeadMode !== "as_in_template" && hasHimSet && (
                 <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
               )}
