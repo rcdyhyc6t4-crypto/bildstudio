@@ -22,6 +22,33 @@
     "scene_id": {
       "type": "string"
     },
+    "source": {
+      "type": "string",
+      "enum": [
+        "him",
+        "her",
+        "third"
+      ],
+      "enumColors": [
+        "blue",
+        "pink",
+        "green"
+      ],
+      "default": "third",
+      "description": "Wer die Aufnahme macht"
+    },
+    "squirt": {
+      "type": "string",
+      "enum": [
+        "off",
+        "on"
+      ],
+      "enumColors": [
+        "gray",
+        "blue"
+      ],
+      "default": "off"
+    },
     "pen_state": {
       "type": "string"
     },

@@ -1,6 +1,7 @@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { TARGET_CHARS } from "@/lib/sceneAssembler";
+import { IDENTITY_MARKER } from "@/lib/sceneCatalog";
 
 const GREEN = 1000;
 
@@ -9,6 +10,7 @@ export default function ScenePromptFields({ promptEn, promptDe, onChangeEn, limi
   const chars = promptEn.length;
   const hard = Math.floor(limit * 0.9);
   const tone = chars > TARGET_CHARS ? "text-destructive" : chars > GREEN ? "text-yellow-600" : "text-green-600";
+  const hasMarker = new RegExp(IDENTITY_MARKER, "i").test(promptEn ?? "");
 
   return (
     <div className="space-y-3">
@@ -30,6 +32,10 @@ export default function ScenePromptFields({ promptEn, promptDe, onChangeEn, limi
         <p className={`mt-1 text-[12px] ${tone}`}>
           {chars.toLocaleString("de-DE")} / {Number(limit).toLocaleString("de-DE")} Zeichen
           {chars > hard ? " · Senden gesperrt" : chars > TARGET_CHARS ? " · über dem Ziel 1.250" : ""}
+        </p>
+        {/* Block 10: der Identitätsblock muss im Prompt stehen. */}
+        <p className={`mt-1 text-[12px] ${hasMarker ? "text-green-600" : "text-destructive"}`}>
+          Identitätsblock: {hasMarker ? "vorhanden" : "fehlt, wird beim Senden eingesetzt"}
         </p>
       </div>
       <div>

@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { SCENE_GROUPS } from "@/lib/sceneCatalog";
 
 // Scene list grouped by section; locked scenes stay visible and explain themselves.
-export default function ScenePicker({ scenes, value, onChange, disabled = {} }) {
+export default function ScenePicker({ scenes, value, onChange, disabled = {}, hiddenCount = 0, onSourceHint }) {
   return (
     <div>
       <p className="mb-1.5 text-[13px] text-muted-foreground">Szene</p>
@@ -42,6 +42,12 @@ export default function ScenePicker({ scenes, value, onChange, disabled = {} }) 
         })}
         {!scenes.length && <p className="text-[13px] text-muted-foreground">Szenen werden geladen …</p>}
       </div>
+      {/* Block 1: was aus dieser Quelle gar nicht aufnehmbar ist. */}
+      {hiddenCount > 0 && (
+        <button type="button" onClick={onSourceHint} className="mt-1.5 text-left text-[12px] text-muted-foreground underline-offset-2 hover:underline">
+          {hiddenCount} Szenen aus dieser Quelle nicht aufnehmbar. Quelle wechseln.
+        </button>
+      )}
     </div>
   );
 }

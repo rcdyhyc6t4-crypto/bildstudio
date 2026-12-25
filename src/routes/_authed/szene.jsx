@@ -503,6 +503,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (!model) return toast.error("Bitte erst ein Modell wählen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
     if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
+    // Block 10: fehlt der Identitätsblock, wird er vorangestellt.
+    let prompt = promptEn.trim();
+    if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) {
+      prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
+      setPromptEn(prompt);
+      toast("Der Identitätsblock fehlte und wurde eingesetzt.");
+    }
     if (runs >= 5 && !confirming) {
       setConfirming(true);
       return;
@@ -513,10 +520,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
     setError(null);
     // Block 5: Detailaufnahmen brauchen eine größere Kopfmaske.
     const mask = faceMaskOn && base[0]?.width
-      ? protectHeadMask(base[0].width, base[0].height, { detail: ["cam_detail", "cam_face_detail"].includes(state.cameraId) })
+      ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })
       : null;
     const payload = {
-      model, prompt: promptEn.trim(), aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      model, prompt, aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
     };
     try {
@@ -538,6 +545,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const run = await base44.entities.Run.create({
         scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
         asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
+        source: state.source,
         identity_asset_id: herRefs[0]?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
         env_asset_id: envAsset[0]?.id ?? "",
         credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
@@ -553,12 +561,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const wantFace = availability.faceCheck && Boolean(identityRef);
       const wantBody = availability.bodyCheck && Boolean(identityRef);
       const wantHim = availability.faceCheck && state.hisHeadMode === "visible" && Boolean(himRef?.id);
-      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef) }).length > 0;
+      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId }).length > 0;
       const [face, body, him, anatomy] = await Promise.all([
         wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantBody ? checkBody({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantHim ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: himRef.id } }).catch(() => null) : null,
-        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef } }).catch(() => null) : null,
+        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId } }).catch(() => null) : null,
       ]);
       const identity = face && !face.error ? face : body && !body.error ? body : null;
 
@@ -682,7 +690,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null } }).catch(() => null);
+      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null, squirt: state.squirt, toyId: state.toyId } }).catch(() => null);
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];
@@ -716,6 +724,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
         outfit_id: state.outfit, outfit_color: state.outfitColor,
         mode: state.mode, his_head_mode: hasHimSet ? state.hisHeadMode : "as_in_template",
+        source: state.source, squirt: state.squirt || "off",
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
       });
@@ -742,6 +751,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       outfitColor: preset.outfit_color || state.outfitColor,
       // Block 4: alte Presets mit him_visible wandern auf den Kopfmodus.
       hisHeadMode: preset.his_head_mode ?? (preset.him_visible ? "visible" : "as_in_template"),
+      source: preset.source ?? state.source,
+      squirt: preset.squirt ?? "off",
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
     };
@@ -1049,13 +1060,27 @@ export function SceneStudio({ mode = "mode_scene" }) {
             {availability.show.toy && (
               <>
                 <GatedChips label="Spielzeug" value={state.toyId} onChange={(toyId) => setState((current) => ({ ...current, toyId }))} options={TOYS} disabled={background ? blockAll(TOYS) : availability.disabled.toy} />
-                <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={background ? blockAll(TOY_STATES) : availability.disabled.toyState} />
+                {availability.show.toyState && (
+                  <GatedChips label="Einführung Spielzeug" value={state.toyState} onChange={(toyState) => setState((current) => ({ ...current, toyState }))} options={TOY_STATES} disabled={background ? blockAll(TOY_STATES) : availability.disabled.toyState} />
+                )}
                 {!background && <AssetSlot label="Spielzeugbild (optional)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
-                <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={background ? blockAll(HOLDERS) : availability.disabled.holder} />
+                {availability.show.holder && (
+                  <GatedChips label="Halter" value={state.holderId} onChange={(holderId) => setState((current) => ({ ...current, holderId }))} options={HOLDERS} disabled={background ? blockAll(HOLDERS) : availability.disabled.holder} />
+                )}
               </>
             )}
 
             <GatedChips label="Menge" value={state.amount} onChange={(amount) => setState((current) => ({ ...current, amount }))} options={AMOUNTS} disabled={background ? blockAll(AMOUNTS) : availability.disabled.amount} />
+            {/* Block 8: Squirting ist zuschaltbar. */}
+            {!background && (
+              <GatedChips
+                label="Squirting"
+                value={state.squirt}
+                onChange={(squirt) => setState((current) => ({ ...current, squirt }))}
+                options={SQUIRT_MODES}
+                disabled={availability.disabled.squirt}
+              />
+            )}
             {!background && <AssetSlot label="Posereferenz (optional)" value={poseAsset} onChange={setPoseAsset} onPick={() => setPicking("pose")} />}
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">

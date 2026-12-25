@@ -22,7 +22,7 @@ export const BUDGETS = {
 export const CORE_ROLES = [
   // Block 1: der Mann und der Rahmen dürfen nie verschwinden, auch nicht auf der Leiter.
   "identity", "faceProtect", "male", "maleHands", "bodies", "penis", "penisShaved", "povFrame",
-  "action", "intro", "direction", "anatomy", "pubicHair", "anchor", "outfit",
+  "action", "intro", "direction", "anatomy", "pubicHair", "squirtExtra", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
 
@@ -603,7 +603,8 @@ export function buildScenePrompt(input) {
     { label: "POSE_REF", run: () => drop("pose") },
     { label: "TOY_REF", run: () => drop("toyRef") },
     { label: "Menge", run: () => drop("amount") },
-    { label: "SQUIRT_EXTRA", run: () => drop("squirtExtra") },
+    // Block 8: der Squirting-Zusatz wird gekürzt, nie ganz gestrichen.
+    { label: "SQUIRT_EXTRA", run: () => shorten("squirtExtra", 45, "SQUIRT_EXTRA") },
     { label: "Knie/Auflage", run: () => drop("support") },
     { label: "AMATEUR", run: () => replaceWith("amateurCore", BLOCKS.amateurCore.en) },
     { label: "NEGATIVE", run: () => replaceWith("negativeCore", BLOCKS.negativeCore.en) },

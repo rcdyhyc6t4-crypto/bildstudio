@@ -19,6 +19,21 @@
       ],
       "default": "mode_scene"
     },
+    "source": {
+      "type": "string",
+      "enum": [
+        "him",
+        "her",
+        "third"
+      ],
+      "enumColors": [
+        "blue",
+        "pink",
+        "green"
+      ],
+      "default": "third",
+      "description": "Wer die Aufnahme macht"
+    },
     "prompt_en": {
       "type": "string"
     },
