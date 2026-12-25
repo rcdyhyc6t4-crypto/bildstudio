@@ -7,7 +7,7 @@ export default function PromptBatchInput({ value, onChange, onCheck, busy, count
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] text-muted-foreground">Prompts, eine Szene pro Absatz (oder mit --- getrennt)</p>
+        <p className="text-[13px] text-muted-foreground">Prompts, eine Szene pro Absatz oder je Szene nummeriert (1., **01, Szene 2:)</p>
         <span className="text-[12px] text-muted-foreground">{count} erkannt</span>
       </div>
       <Textarea

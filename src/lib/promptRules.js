@@ -1,16 +1,15 @@
 // Prüfregeln für eingefügte Prompts: lokal, ohne Modell, für Client und Server.
 import { contactProblems, personsNeeded } from "@/lib/contactRules";
 import { BLOCKS, IDENTITY_MARKER } from "@/lib/sceneCatalog";
+import { splitPromptTexts } from "@/lib/splitPrompts";
 
 export const ASPECTS = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "5:4", "4:5"];
 
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Eine Szene pro Absatz, durch --- getrennt oder als nummerierte Liste.
-export const splitPrompts = (text) => String(text ?? "")
-  .split(/\n\s*(?:-{3,}|={3,})\s*\n|\n\s*\n|\n(?=\s*\d{1,3}[.)]\s+)/)
-  .map((entry) => entry.replace(/^[-*•]\s+/, "").trim())
-  .filter(Boolean);
+// Die Erkennung steht in splitPrompts: jede Szenennummer beginnt einen neuen Prompt.
+export const splitPrompts = splitPromptTexts;
 
 // Platzhalter für Eingabebilder: @Image1, @Image2 … werden zu Worten.
 export const takeReferences = (text) => {
