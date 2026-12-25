@@ -460,6 +460,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setCreditsAttempts(built.credits_attempts ?? null);
       setBuiltWarnings(built.warnings ?? []);
       setTrimmed(built.dropped_roles ?? []);
+      // W4: ein ungesendeter Prompt wird beim Wechsel abgefragt.
+      markPending(true);
     } catch {
       setError({ status: 0, error: "Prompt bauen hat nicht geklappt." });
     } finally {
@@ -519,6 +521,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       });
       setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
       setRefsChanged(false);
+      markPending(false);
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
       // Gesichts-, Körper- und Anatomieprüfung laufen zusammen (C5).

@@ -20,7 +20,7 @@ export const BUDGETS = {
 
 // Stufe 16: das Kernset, das nie gestrichen wird.
 export const CORE_ROLES = [
-  "identity", "faceProtect", "action", "intro", "direction", "anatomy", "anchor", "outfit",
+  "identity", "faceProtect", "action", "intro", "direction", "anatomy", "pubicHair", "anchor", "outfit",
   "camera", "amateurCore", "negativeCore", "env", "light",
 ];
 
@@ -559,7 +559,8 @@ export function buildScenePrompt(input) {
       if (part("fluid") && fluid === "semen") return replaceWith("fluid", BLOCKS.semenCompact.en);
       return false;
     } },
-    { label: "IDENTITY", run: () => replaceWith("identity", BLOCKS.identityCompact.en) },
+    // Q4: auch die Kurzfassung lässt "same pubic hair" weg, wenn der Unterkörper fehlt.
+    { label: "IDENTITY", run: () => replaceWith("identity", BLOCKS.identityCompact.en.replace(lowerRef ? /$^/ : /,\s*same pubic hair/i, "")) },
     { label: "PENIS", run: () => replaceWith("penis", BLOCKS.penisCompact.en) },
     { label: "MALE", run: () => replaceWith("male", his ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleAnonCompact.en) },
     { label: "Kernset", run: () => {
