@@ -6,11 +6,13 @@ import { allowedSources, SCENE_GROUPS } from "@/lib/sceneCatalog";
 export default function ScenePicker({ scenes = [], value, onChange, hidden = {}, source }) {
   const visible = scenes.filter((scene) => !hidden[scene.id]);
   const blocked = scenes.filter((scene) => hidden[scene.id] && !allowedSources(scene).includes(source));
+  // Was nur wegen der gewählten Haltung fehlt, wird gezählt und nicht benannt.
+  const byPose = scenes.filter((scene) => hidden[scene.id] && allowedSources(scene).includes(source)).length;
 
   return (
     <div>
       <p className="mb-1.5 text-[13px] text-muted-foreground">Szene</p>
-      <p className="mb-1.5 text-[12px] text-muted-foreground">{visible.length} Szenen für diese Quelle</p>
+      <p className="mb-1.5 text-[12px] text-muted-foreground">{visible.length} Szenen für diese Auswahl</p>
       <div className="max-h-64 space-y-2.5 overflow-y-auto rounded-lg border p-2.5">
         {SCENE_GROUPS.map((group) => {
           const items = visible.filter((scene) => scene.group === group.id);
@@ -37,8 +39,13 @@ export default function ScenePicker({ scenes = [], value, onChange, hidden = {},
           );
         })}
         {!scenes.length && <p className="text-[13px] text-muted-foreground">Szenen werden geladen …</p>}
-        {scenes.length > 0 && !visible.length && <p className="text-[13px] text-muted-foreground">Keine Szene passt zu dieser Quelle.</p>}
+        {scenes.length > 0 && !visible.length && <p className="text-[13px] text-muted-foreground">Keine Szene passt zu dieser Auswahl.</p>}
       </div>
+      {byPose > 0 && (
+        <p className="mt-1.5 text-[12px] text-muted-foreground">
+          {byPose} {byPose === 1 ? "Akt fällt" : "Akte fallen"} wegen der gewählten Haltung weg.
+        </p>
+      )}
       {blocked.length > 0 && (
         <p className="mt-1.5 text-[12px] text-muted-foreground">
           Für diese Quelle nicht möglich: {blocked.map((scene) => scene.label_de).join(", ")}.
