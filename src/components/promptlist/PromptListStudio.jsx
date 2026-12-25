@@ -9,6 +9,7 @@ import AssetSlot from "@/components/scene/AssetSlot";
 import OptionSelect from "@/components/studio/OptionSelect";
 import SignedImage from "@/components/studio/SignedImage";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { imageSize } from "@/lib/editorUtils";
 import { ASPECTS, localFix, splitPrompts } from "@/lib/promptRules";
 import { addPromptPerson, checkPrompts, editImage } from "@/lib/server-fns";
@@ -152,17 +153,22 @@ export default function PromptListStudio() {
     setBusyKey(item.key);
     patch(item.key, { error: null });
     try {
+      // Vor dem Absenden: der fertige Prompt geht durch die Prüfung.
+      const check = await checkBeforeSend({ model, prompt: ready.prompt.trim(), aspect: ready.aspect || "auto", maxChars: hard });
+      if (check.problems.length) patch(item.key, { problems: [...new Set([...item.problems, ...check.problems])] });
+      if (check.prompt !== ready.prompt.trim()) patch(item.key, { prompt: check.prompt });
+
       const baseUrl = await sourceFor(base[0]);
       const references = [];
       for (const asset of refs) references.push(await sourceFor(asset));
       const response = await editImage({
-        data: { model, prompt: ready.prompt.trim(), base: baseUrl, references, aspect: ready.aspect || "auto", resolution },
+        data: { model, prompt: check.prompt, base: baseUrl, references, aspect: ready.aspect || "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: ready.prompt.trim(), model, resolution },
+        extra: { prompt: check.prompt, model, resolution },
       });
       patch(item.key, { image: response.image, assetId: asset.id });
       queryClient.invalidateQueries({ queryKey: ["assets"] });

@@ -14,13 +14,14 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { TOY_VIEWS, personsNeeded, toyProductName } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
 import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { actionOf, positionOf } from "@/lib/promptActions";
 import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
-import { checkPromptResult, checkPrompts, editImage, estimateRun, getToyView } from "@/lib/server-fns";
+import { checkPromptResult, editImage, estimateRun, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
@@ -219,15 +220,9 @@ export default function PromptStudio() {
       const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: split.negative });
       // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
       // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
-      let final = ready.prompt;
-      const checked = await checkPrompts({ data: { model, aspect: "auto", prompts: [ready.prompt] } }).catch(() => null);
-      const hit = checked?.items?.[0];
-      if (hit?.prompt) {
-        final = hit.prompt;
-        setNotes(hit.problems ?? []);
-      } else {
-        setNotes(["Die Prüfung hat nicht geantwortet. Der Prompt ging ungeprüft raus."]);
-      }
+      const check = await checkBeforeSend({ model, prompt: ready.prompt });
+      setNotes(check.problems);
+      const final = check.prompt;
       setPrompt(final);
 
       const response = await editImage({

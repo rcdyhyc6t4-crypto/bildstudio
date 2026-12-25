@@ -22,6 +22,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
 import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, IDENTITY_MARKER, LIGHTS, SOURCES, TOYS, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
@@ -346,10 +347,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
     setBusy(true);
     setError(null);
     try {
+      // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
+      const checked = await checkBeforeSend({ model, prompt: promptText, maxChars: hardChars });
+      if (checked.problems.length) toast(checked.problems[0]);
+      const finalPrompt = checked.prompt;
       // N6: Maske invertiert, alles außer der Person.
       const mask = await cutOutMask(base[0]).catch(() => null);
       const payload = {
-        model, prompt: promptText, resolution: state.resolution,
+        model, prompt: finalPrompt, resolution: state.resolution,
         baseAssetId: base[0].id, envAssetId: envAsset[0].id, ...(mask ? { mask } : {}),
       };
       let response = await runBackground({ data: payload });
@@ -364,10 +369,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: promptText, model, resolution: state.resolution },
+        extra: { prompt: finalPrompt, model, resolution: state.resolution },
       });
       const run = await base44.entities.Run.create({
-        scene_id: "mode_background", mode: "mode_background", prompt_en: promptText, model,
+        scene_id: "mode_background", mode: "mode_background", prompt_en: finalPrompt, model,
         resolution: state.resolution, asset_id: asset.id, parent_asset_id: base[0].id,
         env_asset_id: envAsset[0].id, credits_estimate: response.credits_estimate ?? null,
         created_at: new Date().toISOString(),
@@ -525,6 +530,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
     lock.current = true;
     setBusy(true);
     setError(null);
+    // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
+    const checked = await checkBeforeSend({ model: usedModel, prompt, aspect, maxChars: hardChars });
+    if (checked.problems.length) toast(checked.problems[0]);
+    if (checked.prompt !== prompt) {
+      prompt = checked.prompt;
+      setPromptEn(prompt);
+    }
     // Block 5: Detailaufnahmen brauchen eine größere Kopfmaske.
     const mask = faceMaskOn && base[0]?.width
       ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })

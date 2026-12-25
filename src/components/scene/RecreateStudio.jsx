@@ -10,6 +10,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { downloadImage, imageSize } from "@/lib/editorUtils";
 import { markPending } from "@/lib/pendingPrompt";
 import { HEAD_MODES } from "@/lib/sceneCatalog";
@@ -70,17 +71,21 @@ export default function RecreateStudio() {
     setBusy(true);
     setError(null);
     try {
+      // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
+      const gate = await checkBeforeSend({ model: settings.model, prompt: promptText });
+      if (gate.problems.length) toast(gate.problems[0]);
+      const finalPrompt = gate.prompt;
       const response = await runRecreate({
-        data: { model: settings.model, prompt: promptText, resolution: settings.resolution, hasMan, ...ids },
+        data: { model: settings.model, prompt: finalPrompt, resolution: settings.resolution, hasMan, ...ids },
       });
       if (response.error) return setError(response);
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: promptText, model: settings.model, resolution: settings.resolution },
+        extra: { prompt: finalPrompt, model: settings.model, resolution: settings.resolution },
       });
       const record = await base44.entities.Run.create({
-        scene_id: "mode_recreate", mode: "mode_recreate", prompt_en: promptText, model: settings.model,
+        scene_id: "mode_recreate", mode: "mode_recreate", prompt_en: finalPrompt, model: settings.model,
         resolution: settings.resolution, asset_id: asset.id, parent_asset_id: ids.templateAssetId,
         env_asset_id: ids.envAssetId, identity_asset_id: ids.herAssetId, identity_asset_id_him: ids.himAssetId ?? "",
         credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, takePrompt, uploadAsset } from "@/lib/assets";
+import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { headMask, imageSize } from "@/lib/editorUtils";
 import { editImage, getEditModel } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
@@ -86,9 +87,13 @@ export default function Editor({ initialBase = null, initialRefs = [] }) {
     setBusy(true);
     setError(null);
     const finalPrompt = photoReal ? `${text.trim()}\n\n${PHOTO_REAL}` : text.trim();
+    // Vor dem Absenden prüfen: der Prompt wird notfalls verbessert.
+    const gate = await checkBeforeSend({ model, prompt: finalPrompt });
+    if (gate.problems.length) toast(gate.problems[0]);
+    if (gate.prompt !== finalPrompt) setPrompt(gate.prompt);
     const payload = {
       model,
-      prompt: finalPrompt,
+      prompt: gate.prompt,
       base: pictureOf(baseAsset),
       mask: mask ?? null,
       references: refs.map(pictureOf),
