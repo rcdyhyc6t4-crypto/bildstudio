@@ -306,12 +306,54 @@ export const HOLDERS = [
 ];
 
 export const PEN_STATES = [
-  { id: "at_entrance", label: "an der Vulva", en: "his glans at her vulva, just touching, not inside", de: "die Eichel an ihrer Vulva, nur Berührung, nicht eingeführt" },
-  { id: "half", label: "halb eingeführt", en: "only the glans inside her, the rest of the shaft outside", de: "nur die Eichel ist eingeführt, der Schaft ist draußen" },
-  { id: "inside", label: "eingeführt", en: "penis deep inside her", de: "der Penis ist tief eingeführt" },
-  { id: "just_out", label: "herausgezogen", en: "he has just pulled out, penis wet and erect just outside her vulva, wet glans, open vulva", de: "er hat gerade herausgezogen, der Penis ist nass und erigiert direkt davor" },
+  { id: "mouth", label: "im Mund", en: "his glans and the front of the shaft inside her mouth, the rest of the shaft outside her lips", de: "die Eichel und das vordere Stück im Mund, der Schaft außerhalb der Lippen" },
+  { id: "mouth_deep", label: "tief im Mund", en: "his shaft pushed deep into her mouth, her lips at the base, neck stretched", de: "der Schaft tief im Mund bis zu den Lippen am Schaftansatz, Hals gestreckt" },
+  { id: "tongue", label: "Zunge an der Eichel", en: "only her tongue on the glans, her lips just below, shaft outside", de: "nur ihre Zunge an der Eichel, ihre Lippen darunter, der Schaft draußen" },
+  { id: "at_entrance", label: "an der Öffnung", en: "his glans at her vulva, just touching, not inside", de: "die Eichel an ihrer Vulva, nur Berührung, nicht eingeführt" },
   { id: "outside", label: "davor", en: "his penis pressed against her vulva without entering", de: "sein Penis liegt an ihrer Vulva an, ohne einzudringen" },
+  { id: "half", label: "halb eingeführt", en: "only the glans inside her, the rest of the shaft outside", de: "nur die Eichel ist eingeführt, der Schaft ist draußen" },
+  { id: "inside", label: "tief eingeführt", en: "penis deep inside her", de: "der Penis ist tief eingeführt" },
+  { id: "just_out", label: "herausgezogen", en: "he has just pulled out, penis wet and erect just outside her vulva, wet glans, open vulva", de: "er hat gerade herausgezogen, der Penis ist nass und erigiert direkt davor" },
 ];
+
+// Stellungen, in denen der Penis im Mund ist.
+export const MOUTH_PEN = ["mouth", "mouth_deep", "tongue"];
+
+// Oral: die Handlung der Szene sagt die Stellung schon, sie wird gesetzt statt gewählt.
+export const ORAL_PEN_STATE = {
+  oral_giving: "mouth", oral_kneeling: "mouth", oral_self: "mouth",
+  deepthroat: "mouth_deep", deepthroat_edge: "mouth_deep", balls_licking: "tongue",
+};
+
+// Prüfmaske Penis: die eine Öffnung, die er berührt, und was frei bleibt.
+export const PEN_BODY_ZONES = ["mouth", "vulva", "anus"];
+
+const PEN_CONTACT = {
+  mouth: { zone: "mouth", en: "his shaft touches only her lips and tongue, her vulva and anus stay untouched", de: "der Schaft berührt nur ihre Lippen und Zunge, Vulva und Anus bleiben frei" },
+  mouth_deep: { zone: "mouth", en: "his shaft goes only into her mouth and throat, her vulva and anus stay untouched", de: "der Schaft geht nur in Mund und Hals, Vulva und Anus bleiben frei" },
+  tongue: { zone: "mouth", en: "only her tongue touches the glans, her lips stay below it, the shaft stays outside, no lips around the shaft", de: "nur ihre Zunge berührt die Eichel, ihre Lippen bleiben darunter, der Schaft bleibt draußen, keine Lippen um den Schaft" },
+  at_entrance: { zone: "vulva", en: "his glans touches only the vulva opening, nothing goes inside", de: "die Eichel berührt nur den Scheideneingang, nichts dringt ein" },
+  outside: { zone: "vulva", en: "his shaft lies against the vulva outside, nothing goes inside", de: "der Schaft liegt außen an der Vulva an, nichts dringt ein" },
+  half: { zone: "vulva", en: "only his glans is inside the vagina, the shaft stays outside her", de: "nur die Eichel ist in der Scheide, der Schaft bleibt außerhalb" },
+  inside: { zone: "vulva", en: "his shaft goes only into the vagina, her anus and her mouth stay untouched", de: "der Schaft geht nur in die Scheide, Anus und Mund bleiben frei" },
+  just_out: { zone: "vulva", en: "his shaft is outside the vulva, nothing is inside her", de: "der Schaft ist außerhalb der Vulva, nichts ist eingeführt" },
+};
+
+// Anal: dieselbe Stellung, andere Öffnung.
+const ANAL_CONTACT = {
+  at_entrance: { en: "his glans touches only her anus, nothing goes inside", de: "die Eichel berührt nur ihren Anus, nichts dringt ein" },
+  outside: { en: "his shaft lies against her anus outside, nothing goes inside", de: "der Schaft liegt außen an ihrem Anus an, nichts dringt ein" },
+  half: { en: "only his glans is inside her anus, the shaft stays outside", de: "nur die Eichel ist in ihrem Anus, der Schaft bleibt draußen" },
+  inside: { en: "his shaft goes only into her anus, her vulva and her mouth stay untouched", de: "der Schaft geht nur in ihren Anus, Vulva und Mund bleiben frei" },
+  just_out: { en: "his shaft is outside her anus, nothing is inside her", de: "der Schaft ist außerhalb ihres Anus, nichts ist eingeführt" },
+};
+
+export function penContactOf(penState, { anal = false } = {}) {
+  const entry = PEN_CONTACT[penState];
+  if (!entry) return null;
+  if (!anal || entry.zone === "mouth") return entry;
+  return { ...entry, zone: "anus", ...(ANAL_CONTACT[penState] ?? {}) };
+}
 
 export const TOY_STATES = [
   { id: "toy_at_entrance", label: "am Eingang", en: "the dildo at her entrance, tip touching", de: "der Dildo liegt am Eingang an, nur die Spitze" },

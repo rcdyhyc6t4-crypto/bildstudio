@@ -469,6 +469,7 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     envAssetId: z.string().max(64).nullish(),
     squirt: z.enum(["off", "on"]).default("off"),
     toyId: z.string().max(30).nullish(),
+    penState: z.string().max(30).nullish(),
     hisHeadMode: z.enum(["off", "anonymous", "visible"]).default("anonymous"),
     feet: z.string().max(20).default("none"),
   }))
@@ -478,7 +479,8 @@ export const checkAnatomy = createServerFn({ method: "POST" })
     // R88: mit Umfeldbild prüft dieselbe Runde den Hintergrund mit.
     const frame = himFrame(scene, data.hisHeadMode);
     const assertions = sceneAssertions(scene, data.cameraId, {
-      envRef: Boolean(data.envAssetId), squirt: data.squirt, toyId: data.toyId, himInFrame: frame.present, feet: data.feet,
+      envRef: Boolean(data.envAssetId), squirt: data.squirt, toyId: data.toyId, penState: data.penState,
+      himInFrame: frame.present, feet: data.feet,
     });
     if (!assertions.length) return { verdict_anatomy: "ok", findings: [], assertions };
     const [resultImage, envImage] = await Promise.all([

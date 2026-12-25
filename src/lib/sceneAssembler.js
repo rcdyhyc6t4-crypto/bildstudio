@@ -2,7 +2,7 @@
 import {
   AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET, FEET_OK, HEAD_MODES, HEAD_PHRASE, HER_POSES, HIM_POSES, HOLDERS,
   LIGHTS, OUTFIT_COLORS, OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES, himFrame, himPosesOf,
-  sceneHimPose, scenePose, posesOf,
+  penContactOf, sceneHimPose, scenePose, posesOf,
 } from "@/lib/sceneCatalog";
 
 // Abschnitt 2: gezählt wird in Zeichen, nie in Wörtern.
@@ -360,7 +360,12 @@ export function buildScenePrompt(input) {
   const toyText = (text, german = false) => (toyNoun
     ? String(text ?? "").replace(/dildo/gi, (match) => (german ? toyNoun[1] : match[0] === "D" ? `${toyNoun[0][0].toUpperCase()}${toyNoun[0].slice(1)}` : toyNoun[0]))
     : String(text ?? ""));
-  const coreRoles = toy ? [...CORE_ROLES, "toy", "toyState", "holder", "toyRef", "toyDirection", "toyContact"] : CORE_ROLES;
+  const coreRoles = [
+    ...CORE_ROLES,
+    ...(toy ? ["toy", "toyState", "holder", "toyRef", "toyDirection", "toyContact"] : []),
+    // Die Penisstellung ist Inhalt: sie darf nicht stillschweigend verschwinden.
+    ...(penState ? ["penContact"] : []),
+  ];
   const warnings = [];
   const dropped = [];
   const parts = [];
@@ -486,6 +491,10 @@ export function buildScenePrompt(input) {
   // 6 Einführungsphrase (Block 7: bei einem Blowjob gibt es keine Einführung)
   const pen = withMan && group !== "after" && group !== "oral" && scene.id !== "anal_fingers" ? penPhrase(scene, penState) : null;
   if (pen) push("intro", pen.en, pen.de, { budget: BUDGETS.intro });
+
+  // Prüfmaske: die eine Öffnung steht ausdrücklich im Prompt, die anderen bleiben frei.
+  const penContact = withMan && group !== "after" && penState ? penContactOf(penState, { anal: group === "anal" }) : null;
+  if (penContact) push("penContact", penContact.en, penContact.de, { budget: 110 });
 
   // R59: Eindringrichtung direkt hinter der Einführung.
   const penetrates = withMan && (VAGINAL_PEN.includes(scene.id) || scene.id === "anal_sex");

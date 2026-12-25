@@ -1,9 +1,9 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
   ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, FEET, HER_POSES,
-  HIS_HEAD_MODES, HIM_POSES, HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, NO_SELF, OUTFIT_ACCESS, OUTFITS, PEN_STATES,
-  SOURCES, SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources, himFrame, himPosesOf, pairTable, posesOf,
-  sceneHimPose, scenePose,
+  HIS_HEAD_MODES, HIM_POSES, HOLDERS, IDENTITY_MARKER, KEEP_LOCKED, LIGHTS, MOUTH_PEN, NO_SELF, ORAL_PEN_STATE,
+  OUTFIT_ACCESS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, THIRD_CAMERAS, TOYS, TOY_STATES, allowedSources, himFrame,
+  himPosesOf, pairTable, penContactOf, posesOf, sceneHimPose, scenePose,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -61,6 +61,9 @@ const MOUTH_BUSY = ["oral_giving", "oral_kneeling", "deepthroat", "deepthroat_ed
 
 // Ein Kopfteil, an dem das Spielzeug hält, gibt es nur im Bett.
 const HEADBOARD_ENVS = ["env_bed", "env_hotel"];
+
+// Szenen, in denen sein Penis nicht im Bild ist: dort gibt es keine Stellung.
+const PEN_OFF_SCENES = ["oral_receiving", "face_sitting", "anal_fingers"];
 
 // Block 2/5: die Kameras, die eine Szene mit dieser Quelle wirklich hergibt.
 // Ist keine dabei, kommt die erste Kamera der Quelle dazu: die Kamera wird nie leer.
@@ -338,12 +341,27 @@ export function computeAvailability(input) {
 
   // ---- Einführung (Block 7) ----
   // Ein Fingersatz zeigt keinen Penis: dort gibt es keine Einführung.
-  const penShown = withMan && group !== "after" && group !== "oral" && scene?.id !== "anal_fingers";
+  const penShown = withMan && group !== "after" && !PEN_OFF_SCENES.includes(scene?.id);
   if (!penShown) {
     for (const entry of PEN_STATES) hidden.pen[entry.id] = withMan ? "In dieser Szene gibt es keine Einführung." : "Ohne Mann keine Einführung.";
   } else if (scene?.pen_state_fixed) {
     autoSet.penState = scene.pen_state_fixed;
     for (const entry of PEN_STATES) hidden.pen[entry.id] = FIXED_PEN_REASON[scene.pen_state_fixed] ?? "Diese Szene ist festgelegt.";
+  } else if (ORAL_PEN_STATE[scene?.id]) {
+    // Oral: die Handlung der Szene sagt die Stellung schon, sie wird gesetzt.
+    autoSet.penState = ORAL_PEN_STATE[scene.id];
+    for (const entry of PEN_STATES) {
+      if (entry.id === autoSet.penState) continue;
+      hidden.pen[entry.id] = "Diese Szene legt die Stellung im Mund fest.";
+    }
+  } else {
+    // Mund und Öffnung schließen sich aus.
+    const oral = group === "oral";
+    for (const entry of PEN_STATES) {
+      const mouth = MOUTH_PEN.includes(entry.id);
+      if (oral && !mouth) hidden.pen[entry.id] = "In dieser Szene ist der Penis im Mund, nicht zwischen den Beinen.";
+      if (!oral && mouth) hidden.pen[entry.id] = "In dieser Szene ist der Penis nicht im Mund.";
+    }
   }
   // Ein Spielzeug mit eigener Lage (Wand, Bullet) schlägt die Lage der Szene.
   if (scene?.toy_state_fixed && !chosenToy?.state) {
@@ -608,7 +626,7 @@ const PRESENCE_FACTS = [
   "open_vulva", "semen_from_vulva", "vulva_on_mouth",
 ];
 
-export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off", toyId = null, himInFrame = null, feet = "none" } = {}) {
+export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off", toyId = null, penState = null, himInFrame = null, feet = "none" } = {}) {
   if (!scene) return [];
   // Block 3: in einer Soloszene ist deine Hand im Bild, aber kein Mann.
   const manInFrame = himInFrame == null ? Boolean(scene.with_man) : Boolean(himInFrame);
@@ -632,6 +650,14 @@ export function sceneAssertions(scene, cameraId, { envRef = false, squirt = "off
     for (const zone of toyZones) base.push(`toy_at_${zone}`);
     for (const zone of ["mouth", "clit", "vulva", "anus"]) {
       if (!toyZones.includes(zone)) base.push(`toy_not_at_${zone}`);
+    }
+  }
+  // Prüfmaske Penis: er berührt genau eine Öffnung, die anderen bleiben frei.
+  const penContact = penState ? penContactOf(penState, { anal: scene.group === "anal" }) : null;
+  if (penContact) {
+    base.push(`penis_at_${penContact.zone}`);
+    for (const zone of ["mouth", "vulva", "anus"]) {
+      if (zone !== penContact.zone) base.push(`penis_not_at_${zone}`);
     }
   }
   // Block 8: zugeschaltetes Squirting braucht die richtige Quelle.

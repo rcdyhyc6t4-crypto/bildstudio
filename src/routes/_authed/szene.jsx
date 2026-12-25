@@ -607,8 +607,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const wantHim = availability.faceCheck && state.hisHeadMode === "visible" && Boolean(himRef?.id);
       // Block 3/5: die Anatomieprüfung liest dieselbe Auswahl wie der Prompt.
       const frame = himFrame(scene, selection.hisHeadMode);
-      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId, himInFrame: frame.present, feet: state.feet }).length > 0;
-      const anatomyArgs = { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId, hisHeadMode: selection.hisHeadMode, feet: state.feet };
+      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId, penState: state.penState, himInFrame: frame.present, feet: state.feet }).length > 0;
+      const anatomyArgs = { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId, penState: state.penState, hisHeadMode: selection.hisHeadMode, feet: state.feet };
       const [face, body, him, anatomy] = await Promise.all([
         wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantBody ? checkBody({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
@@ -741,7 +741,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null, squirt: state.squirt, toyId: state.toyId, hisHeadMode: selection.hisHeadMode, feet: state.feet } }).catch(() => null);
+      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null, squirt: state.squirt, toyId: state.toyId, penState: state.penState, hisHeadMode: selection.hisHeadMode, feet: state.feet } }).catch(() => null);
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];

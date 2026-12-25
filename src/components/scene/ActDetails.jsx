@@ -1,6 +1,7 @@
 import AssetSlot from "@/components/scene/AssetSlot";
 import GatedChips from "@/components/scene/GatedChips";
 import OutfitChips from "@/components/scene/OutfitChips";
+import PenisContactMap from "@/components/scene/PenisContactMap";
 import ToyContactMap from "@/components/scene/ToyContactMap";
 import ToyPicker from "@/components/scene/ToyPicker";
 import {
@@ -53,14 +54,17 @@ export default function ActDetails({
       )}
 
       {availability.show.pen && (
-        <GatedChips
-          label="Einführung"
-          value={state.penState}
-          onChange={set("penState")}
-          options={PEN_STATES}
-          hidden={hide("pen", PEN_STATES)}
-          hint={scene?.pen_state_fixed ? "Diese Szene legt die Einführung fest." : undefined}
-        />
+        <>
+          <GatedChips
+            label="Einführung"
+            value={state.penState}
+            onChange={set("penState")}
+            options={PEN_STATES}
+            hidden={hide("pen", PEN_STATES)}
+            hint={scene?.pen_state_fixed || scene?.group === "oral" ? "Diese Szene legt die Einführung fest." : undefined}
+          />
+          {!background && <PenisContactMap penState={state.penState} anal={scene?.group === "anal"} />}
+        </>
       )}
 
       {availability.show.amount && (
