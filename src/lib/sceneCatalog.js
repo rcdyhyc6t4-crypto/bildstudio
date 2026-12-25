@@ -214,6 +214,15 @@ const TOY_IMG = {
   ring: "https://media.base44.com/images/public/6b2d2d77c676fe8aa46d1d3a/60d0904d80907cfd3ccd044e280473cc_generated_image.png",
 };
 
+// Produktbilder fürs Einsetzen: ein Bild je Objekt, das ist die Vorlage für die Optik.
+export const TOY_PRODUCTS = [
+  { id: "dildo", label: "Dildo", img: TOY_IMG.dildo },
+  { id: "plug", label: "Plug", img: TOY_IMG.plug },
+  { id: "wand", label: "Satisfyer", img: TOY_IMG.wand },
+  { id: "bullet", label: "Bullet", img: TOY_IMG.bullet },
+  { id: "ring", label: "Cockring", img: TOY_IMG.ring },
+];
+
 // state: feste Lage, insert: Richtung und Tiefe nötig, holder: jemand hält es,
 // needsMan: nur mit Mann sinnvoll, contacts: erlaubte Kontaktstellen am Körper.
 export const TOYS = [
