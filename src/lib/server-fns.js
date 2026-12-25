@@ -146,6 +146,8 @@ export const checkPrompts = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({
     model: z.string().max(60),
+    // Eingestelltes Format: es gewinnt gegen jede Angabe im Prompt.
+    aspect: z.string().max(10).default("auto"),
     prompts: z.array(z.string().max(8000)).min(1).max(5),
   }))
   .handler(async ({ data, context }) => {
@@ -155,11 +157,13 @@ export const checkPrompts = createServerFn({ method: "POST" })
     const service = context.getBase44().asServiceRole;
     const items = [];
     for (const raw of data.prompts) {
-      const local = localFix(raw, { limit, hard: hardLimit(limit) });
-      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect });
-      items.push(checked
+      const local = localFix(raw, { limit, hard: hardLimit(limit), setting: data.aspect });
+      const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect });
+      const merged = checked
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
-        : local);
+        : local;
+      // Ein fest eingestelltes Format bleibt gesetzt, auch wenn das Modell etwas anderes zurückgibt.
+      items.push({ ...merged, aspect: data.aspect !== "auto" ? data.aspect : merged.aspect });
     }
     return { items, limit, hard: hardLimit(limit) };
   });

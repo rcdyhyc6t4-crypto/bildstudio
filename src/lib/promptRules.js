@@ -36,15 +36,45 @@ const NOISE = [
   [/^(?:prompt|szene|scene|beschreibung|description|text|bild)\s*:\s*/i, "Feldname entfernt."],
 ];
 
+// Hoch, quer oder quadratisch – daraus ergibt sich, ob der Prompt zur Einstellung passt.
+export const orientationOf = (aspect) => {
+  if (!aspect || aspect === "auto") return "";
+  const [width, height] = String(aspect).split(":").map(Number);
+  if (!width || !height) return "";
+  return width === height ? "square" : width > height ? "landscape" : "portrait";
+};
+
+// Nur eindeutige Formatangaben: "landscape" oder "portrait" können auch Inhalt sein.
+const ORIENTATION_WORDS = {
+  portrait: /\b(?:vertical|hochformat|tall format)\b/i,
+  landscape: /\b(?:horizontal|querformat|wide format)\b/i,
+  square: /\b(?:square format|quadratisch)\b/i,
+};
+
+const ORIENTATION_LABEL = { portrait: "Hochformat", landscape: "Querformat", square: "Quadrat" };
+
 // Ein Prompt wird lesbar gemacht und auf die Vorgaben geprüft.
-export const localFix = (raw, { limit = 1500, hard = null } = {}) => {
+export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = {}) => {
   const problems = [];
   let text = String(raw ?? "").replace(/```[a-z]*/gi, "").trim();
   text = text.replace(/^["'„“]([\s\S]*)["'“”]$/, "$1").trim();
 
   const taken = takeAspect(text);
   text = taken.text;
-  if (taken.aspect) problems.push(`Seitenverhältnis ${taken.aspect} stand im Text und wird als Einstellung übernommen.`);
+  // Das eingestellte Format gewinnt; nur eine Abweichung wird gemeldet.
+  const aspect = setting && setting !== "auto" ? setting : taken.aspect;
+  if (taken.aspect && setting !== "auto" && taken.aspect !== setting) {
+    problems.push(`Im Prompt stand ${taken.aspect}, eingestellt ist ${setting}. Es gilt die Einstellung.`);
+  } else if (taken.aspect) {
+    problems.push(`Seitenverhältnis ${taken.aspect} stand im Text und wird als Einstellung übernommen.`);
+  }
+
+  // Beschreibt der Text eine andere Lage als das Format, wird das angemerkt.
+  const wanted = orientationOf(aspect);
+  if (wanted) {
+    const other = Object.keys(ORIENTATION_WORDS).find((key) => key !== wanted && ORIENTATION_WORDS[key].test(text));
+    if (other) problems.push(`Der Prompt beschreibt ${ORIENTATION_LABEL[other]}, eingestellt ist ${ORIENTATION_LABEL[wanted]}. Es gilt die Einstellung.`);
+  }
 
   for (const [pattern, note] of NOISE) {
     if (text.search(pattern) < 0) continue;
@@ -59,5 +89,5 @@ export const localFix = (raw, { limit = 1500, hard = null } = {}) => {
   }
   const border = hard ?? Math.floor(limit * 0.9);
   if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
-  return { original: String(raw ?? "").trim(), prompt: text, aspect: taken.aspect, problems };
+  return { original: String(raw ?? "").trim(), prompt: text, aspect, problems };
 };

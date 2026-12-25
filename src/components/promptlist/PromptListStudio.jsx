@@ -10,7 +10,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import SignedImage from "@/components/studio/SignedImage";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
-import { splitPrompts } from "@/lib/promptRules";
+import { ASPECTS, localFix, splitPrompts } from "@/lib/promptRules";
 import { checkPrompts, editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
@@ -24,6 +24,8 @@ export default function PromptListStudio() {
   const [refs, setRefs] = useState([]);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
+  // Eingestelltes Format: es gewinnt gegen jede Formatangabe im Prompt.
+  const [format, setFormat] = useState("auto");
   const [hard, setHard] = useState(1500);
   const [checking, setChecking] = useState(false);
   const [busyKey, setBusyKey] = useState(null);
@@ -69,7 +71,7 @@ export default function PromptListStudio() {
     try {
       for (let start = 0; start < prompts.length; start += CHUNK) {
         const slice = prompts.slice(start, start + CHUNK);
-        const result = await checkPrompts({ data: { model, prompts: slice } });
+        const result = await checkPrompts({ data: { model, aspect: format, prompts: slice } });
         if (result?.error) {
           toast.error(result.error);
           setItems((current) => current.map((item) => (item.status === "checking" ? { ...item, status: "ready" } : item)));
@@ -101,6 +103,12 @@ export default function PromptListStudio() {
 
   const generate = async (item) => {
     if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
+    // Vor dem Start wird das Format noch einmal abgeglichen: die Einstellung gilt.
+    const ready = localFix(item.prompt, { limit: hard, setting: format !== "auto" ? format : (item.aspect || "auto") });
+    if (ready.prompt !== item.prompt || ready.aspect !== item.aspect) {
+      patch(item.key, { prompt: ready.prompt, aspect: ready.aspect, problems: [...new Set([...item.problems, ...ready.problems])] });
+      if (ready.problems.length) toast(ready.problems[0]);
+    }
     setBusyKey(item.key);
     patch(item.key, { error: null });
     try {
@@ -108,13 +116,13 @@ export default function PromptListStudio() {
       const references = [];
       for (const asset of refs) references.push(await sourceFor(asset));
       const response = await editImage({
-        data: { model, prompt: item.prompt.trim(), base: baseUrl, references, aspect: item.aspect || "auto", resolution },
+        data: { model, prompt: ready.prompt.trim(), base: baseUrl, references, aspect: ready.aspect || "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: item.prompt.trim(), model, resolution },
+        extra: { prompt: ready.prompt.trim(), model, resolution },
       });
       patch(item.key, { image: response.image, assetId: asset.id });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
@@ -154,6 +162,14 @@ export default function PromptListStudio() {
           <div className="grid grid-cols-2 gap-2">
             <OptionSelect label="Modell" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} />
             <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
+            <div className="col-span-2">
+              <OptionSelect
+                label="Format (gilt für alle Prompts)"
+                value={format}
+                onChange={setFormat}
+                options={[["auto", "Automatisch, wie im Prompt"], ...ASPECTS.map((token) => [token, token])]}
+              />
+            </div>
           </div>
           <PromptBatchInput value={text} onChange={setText} onCheck={check} busy={checking} count={count} />
         </section>

@@ -1,6 +1,6 @@
 // Prüft einen eingefügten Prompt gegen die Vorgaben des Studios und gibt ihn korrigiert zurück.
 
-const rules = (limit) => `Du prüfst Bild-Prompts für ein privates Bildstudio. Antworte ausschließlich im vorgegebenen JSON.
+const rules = (limit, format) => `Du prüfst Bild-Prompts für ein privates Bildstudio. Antworte ausschließlich im vorgegebenen JSON.
 
 Feste Vorgaben (müssen im Prompt stehen, fehlendes ergänzen):
 - Identität: "SAME WOMAN as in all reference images", identisches Gesicht, identische Haare und Körper, nicht verschönern.
@@ -21,6 +21,8 @@ Aufgaben:
 6. Probleme kurz auf Deutsch auflisten (je ein Satz), leer lassen, wenn nichts zu ändern war.
 7. Seitenverhältnis nur nennen, wenn es im Text stand.
 
+Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
+
 Antworte nur mit dem JSON.`;
 
 const SCHEMA = {
@@ -33,9 +35,9 @@ const SCHEMA = {
   required: ["corrected", "problems"],
 };
 
-export async function checkPrompt(base44, { prompt, limit, aspect }) {
+export async function checkPrompt(base44, { prompt, limit, aspect, format }) {
   const answer = await base44.integrations.Core.InvokeLLM({
-    prompt: `${rules(limit)}
+    prompt: `${rules(limit, format || aspect || "automatisch")}
 
 Erkanntes Seitenverhältnis: ${aspect || "keins"}
 
