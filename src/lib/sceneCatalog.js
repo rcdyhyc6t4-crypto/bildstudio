@@ -496,8 +496,11 @@ const FACE_ANCHOR = {
 // Block 8: sexuell Machbares wird nicht gesperrt, das Spielzeug ist dort erlaubt.
 const TOY_SCENES = [
   "anal_sex", "anal_fingers", "anal_creampie", "oral_giving", "oral_kneeling", "deepthroat",
-  "deepthroat_edge", "balls_licking", "cum_face", "cum_mouth", "cum_belly", "cum_breasts",
+  "deepthroat_edge", "balls_licking", "oral_receiving", "face_sitting",
+  "cum_face", "cum_mouth", "cum_belly", "cum_breasts",
   "cum_back", "after_sex", "after_squirt",
+  // Beim Vaginalsex ist der anale Dildo möglich, deshalb gilt toy_allowed auch hier.
+  "vag_sex",
 ];
 
 // Werte der Endfassung, die vom alten Katalog abweichen.

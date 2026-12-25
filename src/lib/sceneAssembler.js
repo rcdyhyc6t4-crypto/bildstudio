@@ -307,6 +307,8 @@ export function buildScenePrompt(input) {
   const himIdentified = hisHeadMode === "visible";
   const pov = cameraId === "cam_pov" || cameraId === "cam_pov_low";
   const supine = /on (her|their) back|collapsed on their backs/.test(scene.action_en);
+  // Ein gewähltes Spielzeug ist Kerninhalt: es darf nicht stillschweigend verschwinden.
+  const coreRoles = toy ? [...CORE_ROLES, "toy", "toyState", "holder", "toyRef"] : CORE_ROLES;
   const warnings = [];
   const dropped = [];
   const parts = [];
@@ -473,6 +475,10 @@ export function buildScenePrompt(input) {
     if (toy.id === "toy_next") {
       // R62: das Spielzeug liegt konkret im Bild, nicht irgendwo daneben.
       push("toy", "a dildo beside her hip on the sheet, right of frame", "ein Dildo neben ihrer Hüfte auf dem Laken, rechts im Bild");
+    } else if (toy.id === "toy_him") {
+      // Er führt ihn ein: eigener Satz, sonst steht "a dildo he pushes it in" im Prompt.
+      push("toy", "he pushes a dildo into her, his fingers around the base", "er führt ihr einen Dildo ein, seine Finger am Ansatz");
+      if (toyStateEntry && toyStateEntry.id !== "toy_inserted") push("toyState", toyStateEntry.en, toyStateEntry.de);
     } else if (toyStateEntry?.id === "toy_outside") {
       push("toy", toyStateEntry.en, toyStateEntry.de);
     } else {
@@ -481,7 +487,7 @@ export function buildScenePrompt(input) {
       // R60: Ausrichtung des Dildos.
       push("toyDirection", "tip entering first, base toward camera", "Spitze zuerst, Basis zur Kamera");
     }
-    if (holder?.en) push("holder", holder.en, holder.de);
+    if (holder?.en && toy.id !== "toy_him") push("holder", holder.en, holder.de);
   }
 
   // 11 SQUIRT | SEMEN (R2, R3, R6, R7, R14)
@@ -621,7 +627,7 @@ export function buildScenePrompt(input) {
     { label: "Kernset", run: () => {
       let changed = false;
       for (let index = parts.length - 1; index >= 0; index -= 1) {
-        if (CORE_ROLES.includes(parts[index].role)) continue;
+        if (coreRoles.includes(parts[index].role)) continue;
         parts.splice(index, 1);
         changed = true;
       }

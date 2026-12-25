@@ -52,6 +52,9 @@ const SILENT_WHEN_HIDDEN = {
   amount: "amount", penState: "pen", toyId: "toy", holderId: "holder", toyState: "toyState",
 };
 
+// Hier hat er sie auf dem Arm: keine Hand für den Dildo frei.
+const NO_HIM_HAND = ["wall_fuck", "carry_fuck"];
+
 // Block 2/5: die Kameras, die eine Szene mit dieser Quelle wirklich hergibt.
 // Ist keine dabei, kommt die erste Kamera der Quelle dazu: die Kamera wird nie leer.
 export function cameraPool(scene, source) {
@@ -204,7 +207,10 @@ export function computeAvailability(input) {
     for (const holder of HOLDERS) hidden.holder[holder.id] = "Kein Spielzeug im Bild.";
   }
   const handAction = withMan && (Boolean(scene?.hand_action) || (scene?.id === "both" && holderId === "he"));
-  if (handAction) hidden.toy.toy_him = "Er hält sie, keine Hand frei.";
+  // "Er führt es ein" ist erlaubt, außer er hat sie gerade auf dem Arm.
+  if (NO_HIM_HAND.includes(scene?.id)) hidden.toy.toy_him = "Er hält sie, keine Hand frei.";
+  // Wer ihn einführt, hält ihn auch.
+  if (toyId === "toy_him" && withMan && !toyForced) autoSet.holderId = "he";
   if (toyForced === "wall") {
     autoSet.toyId = "toy_wall";
     for (const toy of TOYS) if (toy.id !== "toy_wall") hidden.toy[toy.id] = "Am Kopfteil ist das Spielzeug festgesaugt.";
@@ -226,10 +232,17 @@ export function computeAvailability(input) {
   // Block 8: bei Anal mit Penetration liegt ihre Hand nicht am Dildo.
   if (group === "anal" && penState === "inside" && !toyForced) {
     hidden.holder.she = "Bei Anal liegen ihre Hände nicht am Dildo.";
+    hidden.holder.he = "Seine Hände liegen an ihren Hüften.";
+    hidden.toy.toy_him = "Seine Hände liegen an ihren Hüften.";
     autoSet.holderId = "fixed";
     hidden.toy.toy_anal = "Der Anus ist durch den Penis belegt.";
   }
-  if (toyForced && scene?.id !== "both") autoSet.holderId = "fixed";
+  // Fest montiert: nur "Fest montiert" bleibt als Halter.
+  if (toyForced && scene?.id !== "both") {
+    autoSet.holderId = "fixed";
+    hidden.holder.she = "Das Spielzeug ist fest montiert.";
+    hidden.holder.he = "Das Spielzeug ist fest montiert.";
+  }
   if (!withMan) hidden.holder.he = "Ohne Mann hält niemand anders.";
   // Paarszenen: sie hält den Dildo nicht.
   if (withMan && toyAllowed) hidden.holder.she = "Im Paarbild braucht der Dildo einen Halter.";

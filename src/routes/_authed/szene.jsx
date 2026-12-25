@@ -95,6 +95,15 @@ const countFail = (sceneId) => {
   return all[sceneId];
 };
 
+// Das Basisbild bleibt über das Neuladen hinweg gesetzt.
+const BASE_KEY = "scene-base-id";
+const readBaseId = () => {
+  try { return localStorage.getItem(BASE_KEY) ?? ""; } catch { return ""; }
+};
+const writeBaseId = (id) => {
+  try { if (id) localStorage.setItem(BASE_KEY, id); else localStorage.removeItem(BASE_KEY); } catch { /* Speicher gesperrt */ }
+};
+
 const errorText = (error) => {
   if (error.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
   if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
@@ -174,6 +183,24 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const recent = recentData ?? [];
 
   useEffect(() => { saveSceneState(state); }, [state]);
+
+  // Basisbild zurückholen, damit es nicht bei jedem Neuladen fehlt.
+  useEffect(() => {
+    const id = readBaseId();
+    if (!id) return;
+    let active = true;
+    base44.entities.ImageAsset.get(id)
+      .then((asset) => assetForEditor(asset))
+      .then((source) => { if (active) setBase([source]); })
+      .catch(() => writeBaseId(""));
+    return () => { active = false; };
+  }, []);
+
+  const baseSeen = useRef(false);
+  useEffect(() => {
+    if (!baseSeen.current) { baseSeen.current = true; return; }
+    writeBaseId(base[0]?.id ?? "");
+  }, [base]);
 
   // W2: der Modus kommt ausschließlich aus der Route.
   useEffect(() => {
@@ -927,12 +954,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
               <Switch
                 aria-label="Nur Hintergrund"
                 checked={background}
-                onCheckedChange={(on) => setState((current) => ({
-                  ...current,
-                  mode: on ? "mode_background" : "mode_scene",
+                onCheckedChange={(on) => {
                   // N7: im Hintergrundmodus steht Firered fest, es ändert nur die angewiesene Fläche.
-                  ...(on ? { model: "firered-image-edit" } : {}),
-                }))}
+                  if (on) setModel("firered-image-edit");
+                  setState((current) => ({ ...current, mode: on ? "mode_background" : "mode_scene" }));
+                }}
               />
             </div>
 
@@ -940,7 +966,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={checkBase}>Basisbild prüfen</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy || !base[0]} onClick={checkBase}>Basisbild prüfen</Button>
                 <Button type="button" size="sm" variant="ghost" disabled={busy || !herRefs.length} onClick={checkCoverage}>Abdeckung schätzen</Button>
                 {baseInfo && (
                   <span className="text-[12px] text-muted-foreground">
@@ -1118,7 +1144,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label htmlFor="scene-extras" className="text-[13px] text-muted-foreground">Extras</label>
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={writeExtras}><Wand2 /> Vorschlag</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy || !base[0]} onClick={writeExtras}><Wand2 /> Vorschlag</Button>
               </div>
               <Textarea
                 id="scene-extras"
@@ -1134,7 +1160,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => build()}>Prompt bauen</Button>
+              <Button type="button" size="sm" variant="secondary" disabled={busy || !base[0]} onClick={() => build()}>Prompt bauen</Button>
               {!background && (<>
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={roll}><Dices /> Würfeln</Button>
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={savePreset}><Save /> Als Preset speichern</Button>
@@ -1197,9 +1223,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || (!background && !scene) || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
+            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !base[0] || (!background && !scene) || promptEn.length > hardChars || (background && !envAsset[0]) || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={send}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
+              {busy ? "Läuft …" : !base[0] ? "Basisbild fehlt" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>          </div>
         </section>
 
