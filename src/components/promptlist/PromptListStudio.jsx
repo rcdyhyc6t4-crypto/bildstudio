@@ -11,7 +11,7 @@ import SignedImage from "@/components/studio/SignedImage";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { ASPECTS, localFix, splitPrompts } from "@/lib/promptRules";
-import { checkPrompts, editImage } from "@/lib/server-fns";
+import { addPromptPerson, checkPrompts, editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Geprüft wird in kleinen Gruppen, damit die Liste nach und nach fertig wird.
@@ -81,7 +81,7 @@ export default function PromptListStudio() {
         setItems((current) => current.map((item, index) => {
           const hit = result?.items?.[index - start];
           if (index < start || index >= start + CHUNK || !hit) return item;
-          return { ...item, prompt: hit.prompt, title: hit.title ?? item.title, tags: (hit.tags ?? []).length ? hit.tags : item.tags, problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
+          return { ...item, prompt: hit.prompt, title: hit.title ?? item.title, tags: (hit.tags ?? []).length ? hit.tags : item.tags, persons: hit.persons ?? [], toys: hit.toys ?? [], problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
         }));
       }
     } catch {
@@ -119,6 +119,25 @@ export default function PromptListStudio() {
     } catch {
       patch(item.key, { saving: false });
       toast.error("Speichern hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
+
+  // Eine weitere Person aus dem Prompt wird als Referenz erzeugt und als Set gespeichert.
+  const addPerson = async (item, person) => {
+    const mark = (data) => setItems((current) => current.map((row) => (row.key === item.key
+      ? { ...row, persons: (row.persons ?? []).map((entry) => (entry.name === person.name ? { ...entry, ...data } : entry)) }
+      : row)));
+    mark({ busy: true });
+    try {
+      const result = await addPromptPerson({ data: { name: person.name, description: person.description, kind: person.kind } });
+      if (result?.error) throw new Error(result.error);
+      mark({ busy: false, done: true });
+      queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success(`„${person.name}" ist als Referenz angelegt.`);
+    } catch (error) {
+      mark({ busy: false });
+      toast.error(String(error?.message ?? error));
     }
   };
 
@@ -214,6 +233,7 @@ export default function PromptListStudio() {
               onAspect={(aspect) => patch(item.key, { aspect })}
               onGenerate={() => generate(item)}
               onSave={() => saveSnippet(item, index)}
+              onPerson={(person) => addPerson(item, person)}
             />
           ))}
         </section>

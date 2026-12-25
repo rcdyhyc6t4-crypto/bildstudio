@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
+import { createPerson, ensureToy } from "@/lib/promptExtras.server";
 import { localFix } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
@@ -163,10 +164,34 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
         : local;
       // Ein fest eingestelltes Format bleibt gesetzt, auch wenn das Modell etwas anderes zurückgibt.
+      // Fehlende Spielzeuge wandern automatisch in die Bibliothek: höchstens zwei je Anfrage.
+      const toys = [];
+      for (const toy of (merged.toys ?? []).slice(0, 2)) {
+        const entry = await ensureToy(service, toy).catch(() => null);
+        if (entry) toys.push(entry);
+      }
       // Der Name vor @Image1 gilt, sonst der Titel des Modells.
-      items.push({ ...merged, title: local.title || merged.title, aspect: data.aspect !== "auto" ? data.aspect : merged.aspect });
+      items.push({
+        ...merged,
+        toys,
+        title: local.title || merged.title,
+        aspect: data.aspect !== "auto" ? data.aspect : merged.aspect,
+      });
     }
     return { items, limit, hard: hardLimit(limit) };
+  });
+
+// Eine im Prompt genannte dritte Person wird als Referenz erzeugt und als Set gespeichert.
+export const addPromptPerson = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    name: z.string().trim().min(1).max(60),
+    description: z.string().max(400).default(""),
+    kind: z.enum(["her", "him"]).default("her"),
+  }))
+  .handler(async ({ data, context }) => {
+    const result = await createPerson(context.getBase44(), data);
+    return result.error ? { status: 0, error: result.error } : result;
   });
 
 export const improvePrompt = createServerFn({ method: "POST" })

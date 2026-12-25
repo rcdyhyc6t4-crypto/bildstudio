@@ -1,4 +1,4 @@
-import { Bookmark, ImagePlus, Loader2 } from "lucide-react";
+import { Bookmark, ImagePlus, Loader2, UserPlus } from "lucide-react";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { ASPECTS } from "@/lib/promptRules";
 const ASPECT_OPTIONS = [["auto", "Automatisch"], ...ASPECTS.map((token) => [token, token])];
 
 // Ein geprüfter Prompt: Bezeichnung, Befunde, korrigierter Text, Format und der Lauf daraus.
-export default function PromptCard({ item, index, hard, canGenerate, busy, onPrompt, onTitle, onAspect, onGenerate, onSave }) {
+export default function PromptCard({ item, index, hard, canGenerate, busy, onPrompt, onTitle, onAspect, onGenerate, onSave, onPerson }) {
   const chars = item.prompt.length;
   return (
     <div className="space-y-2 rounded-xl border p-3">
@@ -33,6 +33,34 @@ export default function PromptCard({ item, index, hard, canGenerate, busy, onPro
         <div className="flex flex-wrap gap-1">
           {item.tags.map((tag) => (
             <span key={tag} className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">{tag}</span>
+          ))}
+        </div>
+      )}
+
+      {/* Spielzeuge landen automatisch in der Bibliothek, Personen lassen sich anlegen. */}
+      {((item.toys ?? []).length > 0 || (item.persons ?? []).length > 0) && (
+        <div className="space-y-1.5 rounded-lg border bg-secondary/30 p-2">
+          {(item.toys ?? []).map((toy) => (
+            <p key={toy.name} className="text-[12px]">
+              Spielzeug <span className="font-medium">{toy.name}</span>
+              {toy.error ? ` – ${toy.error}` : toy.created ? " – neu in der Bibliothek" : toy.catalog ? " – im Katalog" : " – schon vorhanden"}
+            </p>
+          ))}
+          {(item.persons ?? []).map((person) => (
+            <div key={person.name} className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px]">Weitere Person: <span className="font-medium">{person.name}</span></span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7"
+                disabled={person.busy || person.done}
+                onClick={() => onPerson(person)}
+              >
+                {person.busy ? <Loader2 className="animate-spin" /> : <UserPlus />}
+                {person.done ? "Angelegt" : "Person anlegen"}
+              </Button>
+            </div>
           ))}
         </div>
       )}

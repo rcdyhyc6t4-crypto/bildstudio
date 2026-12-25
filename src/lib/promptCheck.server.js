@@ -22,6 +22,9 @@ Aufgaben:
 7. Seitenverhältnis nur nennen, wenn es im Text stand.
 8. Gib einen kurzen deutschen Titel (höchstens 6 Wörter), der die Szene benennt, z. B. "Hockend auf Dildo · Froschperspektive".
 9. Gib 3 bis 6 Schlagwörter auf Deutsch, klein geschrieben, ohne Doppelte: Handlung (anal, vaginal, oral, solo, squirting, creampie), Spielzeug (dildo, vibrator, satisfyer), Haltung (doggy, reitend, liegend, hockend, stehend), Kamera (pov, nah, frontal, tief). Keine Zahlen, keine Formatangaben.
+10. Nenne unter toys jedes Spielzeug, das im Prompt vorkommt, auf Deutsch und in der Einzahl (dildo, vibrator, satisfyer, plug, ei). Leer lassen, wenn keins vorkommt.
+11. Nenne unter persons jede weitere Person, die nicht die Frau aus den Referenzbildern ist, mit kurzem Namen und einer englischen Beschreibung für ein Referenzfoto (Haare, Gesicht, Körperbau). kind ist "her" oder "him". Leer lassen, wenn nur die Frau aus den Referenzen vorkommt.
+12. Der Prompt enthält keine Bezeichnung und keine Überschrift, nur den Bildinhalt.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 
@@ -35,6 +38,20 @@ const SCHEMA = {
     problems: { type: "array", items: { type: "string" }, description: "Was falsch war, auf Deutsch, je ein kurzer Satz" },
     aspect_ratio: { type: "string", description: "9:16, 3:4, 1:1, 16:9 oder leer" },
     tags: { type: "array", items: { type: "string" }, description: "3 bis 6 deutsche Schlagwörter, klein geschrieben" },
+    toys: { type: "array", items: { type: "string" }, description: "Spielzeuge aus dem Prompt, deutsch, Einzahl" },
+    persons: {
+      type: "array",
+      description: "Weitere Personen im Prompt, die nicht die Frau aus den Referenzen sind",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Kurzer Name, z. B. rothaarige Frau" },
+          description: { type: "string", description: "Englische Beschreibung für ein Referenzfoto" },
+          kind: { type: "string", description: "her oder him" },
+        },
+        required: ["name", "description", "kind"],
+      },
+    },
   },
   required: ["corrected", "problems", "title", "tags"],
 };
@@ -57,5 +74,14 @@ ${prompt}`,
     problems: (answer.problems ?? []).map(String).slice(0, 6),
     aspect: String(answer.aspect_ratio ?? aspect ?? "").trim(),
     tags: [...new Set((answer.tags ?? []).map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 6),
+    toys: [...new Set((answer.toys ?? []).map((toy) => String(toy).trim().toLowerCase()).filter(Boolean))].slice(0, 4),
+    persons: (answer.persons ?? [])
+      .map((person) => ({
+        name: String(person?.name ?? "").trim().slice(0, 60),
+        description: String(person?.description ?? "").trim().slice(0, 400),
+        kind: person?.kind === "him" ? "him" : "her",
+      }))
+      .filter((person) => person.name)
+      .slice(0, 3),
   };
 }
