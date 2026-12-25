@@ -206,14 +206,14 @@ const OHNE_CAR = ALL_ENVS.filter((id) => id !== "env_car");
 const OHNE_CAR_SHOWER = OHNE_CAR.filter((id) => id !== "env_shower");
 
 export const TOYS = [
-  { id: "toy_vag", label: "in der Scheide", en: "in her vagina", de: "in ihrer Scheide" },
-  { id: "toy_anal", label: "im Anus", en: "in her anus", de: "in ihrem Anus" },
-  { id: "toy_clit", label: "am Kitzler", en: "against her clit", de: "an ihrem Kitzler" },
-  { id: "toy_mouth", label: "im Mund", en: "in her mouth", de: "in ihrem Mund" },
-  { id: "toy_hand", label: "in der Hand", en: "held in her hand", de: "in ihrer Hand" },
-  { id: "toy_next", label: "neben ihr", en: "lying beside her", de: "neben ihr" },
-  { id: "toy_wall", label: "am Kopfteil", en: "suction-cupped to the headboard", de: "am Kopfteil festgesaugt" },
-  { id: "toy_him", label: "er führt es ein", en: "he pushes it in", de: "er führt es ein" },
+  { id: "toy_vag", label: "Dildo vaginal", en: "in her vagina", de: "in ihrer Scheide" },
+  { id: "toy_anal", label: "Dildo anal", en: "in her anus", de: "in ihrem Anus" },
+  { id: "toy_clit", label: "Dildo am Kitzler", en: "against her clit", de: "an ihrem Kitzler" },
+  { id: "toy_mouth", label: "Dildo im Mund", en: "in her mouth", de: "in ihrem Mund" },
+  { id: "toy_hand", label: "Dildo in der Hand", en: "held in her hand", de: "in ihrer Hand" },
+  { id: "toy_next", label: "Dildo neben ihr", en: "lying beside her", de: "neben ihr" },
+  { id: "toy_wall", label: "Dildo am Kopfteil", en: "suction-cupped to the headboard", de: "am Kopfteil festgesaugt" },
+  { id: "toy_him", label: "Er führt ihn ein", en: "he pushes it in", de: "er führt es ein" },
 ];
 
 export const HOLDERS = [
@@ -601,10 +601,10 @@ export const ANATOMY_ITEMS = ["two_arms", "two_legs", "one_head_per_person"];
 
 // Full catalog from the brief. Seed source for the Scene entity.
 const RAW_SCENES = [
-  { id: "solo_toy_vag", group: "solo", label_de: "Sie mit Dildo vaginal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, holding the dildo", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, hält den Dildo", anatomy_en: "her vulva and pubic hair visible, legs spread", anatomy_de: "Vulva und Schamhaar sichtbar, Beine gespreizt", default_env: "env_bed", sort: 1 },
-  { id: "solo_toy_anal", group: "solo", label_de: "Sie mit Dildo anal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: false, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR_SHOWER, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her side, knees pulled up, holding the dildo", action_de: "Sie liegt auf der Seite, Knie angezogen, hält den Dildo", anatomy_en: "her anus visible from the side", anatomy_de: "Anus von der Seite sichtbar", default_env: "env_bed", sort: 2 },
-  { id: "solo_toy_squirt", group: "solo", label_de: "Sie mit Dildo squirten", with_man: false, fluid: "squirt", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_pov_low", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, dildo in hand", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, Dildo in der Hand", anatomy_en: "her vulva visible, wet skin", anatomy_de: "Vulva sichtbar, nasse Haut", default_env: "env_bed", sort: 3 },
-  { id: "solo_clit", group: "solo", label_de: "Dildo am Kitzler", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_detail"], pen_state_fixed: "", toy_state_fixed: "toy_outside", action_en: "she lies on her back, dildo pressed on her clit", action_de: "Sie liegt auf dem Rücken, Dildo am Kitzler", anatomy_en: "close view of her vulva", anatomy_de: "Nahaufnahme ihrer Vulva", default_env: "env_bed", sort: 4 },
+  { id: "solo_toy_vag", group: "solo", label_de: "Sie mit Dildo vaginal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "toy_vag", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, holding the dildo", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, hält den Dildo", anatomy_en: "her vulva and pubic hair visible, legs spread", anatomy_de: "Vulva und Schamhaar sichtbar, Beine gespreizt", default_env: "env_bed", sort: 1 },
+  { id: "solo_toy_anal", group: "solo", label_de: "Sie mit Dildo anal", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "toy_anal", needs_visible_vulva: false, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: OHNE_CAR_SHOWER, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her side, knees pulled up, holding the dildo", action_de: "Sie liegt auf der Seite, Knie angezogen, hält den Dildo", anatomy_en: "her anus visible from the side", anatomy_de: "Anus von der Seite sichtbar", default_env: "env_bed", sort: 2 },
+  { id: "solo_toy_squirt", group: "solo", label_de: "Sie mit Dildo squirten", with_man: false, fluid: "squirt", toy_allowed: true, toy_forced_id: "toy_vag", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_pov_low", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, legs apart, dildo in hand", action_de: "Sie liegt auf dem Rücken, Beine gespreizt, Dildo in der Hand", anatomy_en: "her vulva visible, wet skin", anatomy_de: "Vulva sichtbar, nasse Haut", default_env: "env_bed", sort: 3 },
+  { id: "solo_clit", group: "solo", label_de: "Dildo am Kitzler", with_man: false, fluid: "none", toy_allowed: true, toy_forced_id: "toy_clit", needs_visible_vulva: true, hand_action: false, risk: "risk_low", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_detail"], pen_state_fixed: "", toy_state_fixed: "toy_outside", action_en: "she lies on her back, dildo pressed on her clit", action_de: "Sie liegt auf dem Rücken, Dildo am Kitzler", anatomy_en: "close view of her vulva", anatomy_de: "Nahaufnahme ihrer Vulva", default_env: "env_bed", sort: 4 },
   { id: "solo_fingers", group: "solo", label_de: "Sie mit Fingern", with_man: false, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: true, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she lies on her back, one hand between her legs", action_de: "Sie liegt auf dem Rücken, eine Hand zwischen den Beinen", anatomy_en: "her vulva visible, fingers", anatomy_de: "Vulva sichtbar, Finger", default_env: "env_bed", sort: 5 },
 
   { id: "oral_giving", group: "oral", label_de: "Sie bläst ihm einen", with_man: true, fluid: "none", toy_allowed: false, toy_forced_id: "", needs_visible_vulva: false, hand_action: false, risk: "risk_mid", his_face_possible: false, env_allowed: ALL_ENVS, cameras: ["cam_pov", "cam_pov_low", "cam_third", "cam_detail"], pen_state_fixed: "", toy_state_fixed: "", action_en: "she leans over his lap, head lowered", action_de: "Sie beugt sich über seinen Schoß, Kopf gesenkt", anatomy_en: "his shaft between her lips", anatomy_de: "Sein Schaft zwischen ihren Lippen", default_env: "env_sofa", sort: 6 },
@@ -716,7 +716,11 @@ const TOY_SCENES = [
 
 // Werte der Endfassung, die vom alten Katalog abweichen.
 const OVERRIDES = {
-  solo_toy_vag: { risk: "risk_mid", cameras: ["cam_third", "cam_detail", "cam_face_detail"] },
+  // Diese Akte legen das Spielzeug fest: es steht schon in der Auswahl, der Rest baut darauf auf.
+  solo_toy_vag: { risk: "risk_mid", cameras: ["cam_third", "cam_detail", "cam_face_detail"], toy_forced_id: "toy_vag" },
+  solo_toy_anal: { toy_forced_id: "toy_anal" },
+  solo_toy_squirt: { toy_forced_id: "toy_vag" },
+  solo_clit: { toy_forced_id: "toy_clit" },
   cum_face: { risk: "risk_high" },
   cum_mouth: { risk: "risk_high" },
   both: { cameras: ["cam_third_low", "cam_detail"] },

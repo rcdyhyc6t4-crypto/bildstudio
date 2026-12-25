@@ -276,13 +276,17 @@ export function computeAvailability(input) {
   if (toyAllowed && !toyForced && !HEADBOARD_ENVS.includes(envId)) hidden.toy.toy_wall = "Hier gibt es kein Kopfteil.";
   // Wer ihn einführt, hält ihn auch.
   if (toyId === "toy_him" && withMan && !toyForced) autoSet.holderId = "he";
-  if (toyForced === "wall") {
-    autoSet.toyId = "toy_wall";
-    for (const toy of TOYS) if (toy.id !== "toy_wall") hidden.toy[toy.id] = "Am Kopfteil ist das Spielzeug festgesaugt.";
-  }
-  if (toyForced === "clit") {
-    autoSet.toyId = "toy_clit";
-    for (const toy of TOYS) if (toy.id !== "toy_clit") hidden.toy[toy.id] = "Der Kitzler ist hier schon belegt.";
+  // Ein festgelegtes Spielzeug wird gesetzt, alle anderen fallen weg.
+  const forcedToyId = toyForced === "wall" ? "toy_wall" : toyForced === "clit" ? "toy_clit" : toyForced;
+  const mountedToy = toyForced === "wall" || toyForced === "clit";
+  if (forcedToyId && TOYS.some((toy) => toy.id === forcedToyId)) {
+    autoSet.toyId = forcedToyId;
+    for (const toy of TOYS) {
+      if (toy.id === forcedToyId) continue;
+      hidden.toy[toy.id] = toyForced === "wall" ? "Am Kopfteil ist das Spielzeug festgesaugt."
+        : toyForced === "clit" ? "Der Kitzler ist hier schon belegt."
+          : "Diese Szene legt das Spielzeug fest.";
+    }
   }
   // Anal: der vaginale Dildo ist erlaubt, der anale gesperrt.
   if (group === "anal" && toyAllowed && !toyForced) {
@@ -303,7 +307,7 @@ export function computeAvailability(input) {
     hidden.toy.toy_anal = "Der Anus ist durch den Penis belegt.";
   }
   // Fest montiert: nur "Fest montiert" bleibt als Halter.
-  if (toyForced && scene?.id !== "both") {
+  if (mountedToy && scene?.id !== "both") {
     autoSet.holderId = "fixed";
     hidden.holder.she = "Das Spielzeug ist fest montiert.";
     hidden.holder.he = "Das Spielzeug ist fest montiert.";
@@ -472,6 +476,8 @@ export function resolveSelection({ scene, scenes = [], selection, hasHimSet = fa
     }
 
     for (const [field, key] of Object.entries(FIELD_KEYS)) {
+      // Festgelegte Werte bleiben stehen, auch wenn ihre Gruppe gesperrt ist.
+      if (availability.autoSet[field] != null && availability.autoSet[field] === current[field]) continue;
       const reason = availability.hidden[key][current[field]];
       if (!reason) continue;
       const options = FIELD_OPTIONS[field].filter((option) => !availability.hidden[key][option.id]);
