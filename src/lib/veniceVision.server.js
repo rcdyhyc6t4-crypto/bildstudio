@@ -28,8 +28,14 @@ async function visionModels() {
   if (cachedVision) return { ids: cachedVision };
   const { models, error } = await veniceModels("text");
   if (error) return { error };
-  const vision = (models ?? []).filter((entry) => entry.model_spec?.capabilities?.supportsVision === true).map((entry) => entry.id);
-  const group = (test) => vision.filter(test).sort((a, b) => preferred(a) - preferred(b));
+  const vision = (models ?? [])
+    .filter((entry) => entry.model_spec?.capabilities?.supportsVision === true)
+    // Ein Denkmodell verbrennt das Token-Budget, bevor es antwortet: erst die anderen.
+    .map((entry) => ({ id: entry.id, thinking: entry.model_spec?.capabilities?.supportsReasoning === true ? 1 : 0 }));
+  const group = (test) => vision
+    .filter((entry) => test(entry.id))
+    .sort((a, b) => (a.thinking - b.thinking) || (preferred(a.id) - preferred(b.id)))
+    .map((entry) => entry.id);
   const ranked = [
     ...group((id) => /qwen/i.test(id)),
     ...group((id) => /mistral/i.test(id)),
@@ -48,12 +54,16 @@ async function once(id, { system, text, images }) {
   const result = await venicePost("/chat/completions", {
     model: id,
     temperature: 0.4,
-    max_tokens: 500,
+    // Genug Luft, damit ein Denkmodell nach dem Nachdenken noch antworten kann.
+    max_tokens: 1500,
     messages: [{ role: "system", content: system }, { role: "user", content }],
   });
   if (!result.response) return { error: result.error };
   const body = await result.response.json().catch(() => null);
-  const answer = clean(body?.choices?.[0]?.message?.content);
+  const raw = body?.choices?.[0]?.message?.content;
+  const answer = clean(Array.isArray(raw) ? raw.map((part) => part?.text ?? "").join(" ") : raw);
+  // Ein abgeschnittener Satz ist schlechter als ein zweiter Versuch.
+  if (answer && body?.choices?.[0]?.finish_reason === "length") return { error: "Das Modell hat mitten im Satz abgebrochen." };
   return answer ? { text: answer } : { error: "Das Modell hat keinen Text geliefert." };
 }
 
