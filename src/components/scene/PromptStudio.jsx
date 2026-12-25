@@ -94,26 +94,37 @@ export default function PromptStudio() {
   useEffect(() => {
     let active = true;
     setExcluded([]);
-    const ids = personIds.flatMap((id) => sets.find((row) => row.id === id)?.asset_ids ?? []).filter(Boolean);
-    if (!ids.length) {
+    const wanted = personIds.flatMap((id) => (sets.find((row) => row.id === id)?.asset_ids ?? [])
+      .filter(Boolean)
+      .map((assetId) => ({ assetId, setId: id })));
+    if (!wanted.length) {
       setPersonAssets([]);
       return () => { active = false; };
     }
-    Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
+    Promise.all(wanted.map(({ assetId, setId }) => base44.entities.ImageAsset.get(assetId)
+      .then((asset) => ({ ...asset, setId }))
+      .catch(() => null)))
       .then((list) => { if (active) setPersonAssets(list.filter(Boolean)); });
     return () => { active = false; };
   }, [personIds, sets]);
 
+  const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
+  // Das erste Bild jeder Person ist Pflicht, das erste überhaupt ist das Basisbild.
+  const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
+  const requiredPerson = personIds.map(firstOfPerson).filter(Boolean);
+  const baseAsset = requiredPerson[0] ?? null;
+
   const imageItems = [
     ...personAssets.map((asset) => ({
       key: asset.id,
-      label: asset.name || "Person",
+      label: asset.id === baseAsset?.id ? `${nameOfSet(asset.setId)} · Basis` : nameOfSet(asset.setId),
+      required: requiredPerson.some((entry) => entry.id === asset.id),
       image: { file_uri: asset.thumbnail_url || asset.file_url },
     })),
-    ...(envAsset[0] ? [{ key: "env", label: "Umfeld", src: envAsset[0].preview ?? envAsset[0].dataUrl }] : []),
+    ...(envAsset[0] ? [{ key: "env", label: "Umfeld", required: true, src: envAsset[0].preview ?? envAsset[0].dataUrl }] : []),
     ...(toyAsset[0]
-      ? [{ key: "toy", label: "Spielzeug", src: toyAsset[0].preview ?? toyAsset[0].dataUrl }]
-      : toy ? [{ key: "toy", label: "Spielzeug", src: toy.img }] : []),
+      ? [{ key: "toy", label: "Spielzeug", required: true, src: toyAsset[0].preview ?? toyAsset[0].dataUrl }]
+      : toy ? [{ key: "toy", label: "Spielzeug", required: true, src: toy.img }] : []),
   ];
   const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
@@ -127,10 +138,13 @@ export default function PromptStudio() {
       // Nur die ausgewählten Bilder reisen mit: jedes weitere kostet zusätzlich.
       const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
       if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
-      const baseAsset = usable.find((asset) => (asset.coverage ?? []).includes("full")) ?? usable[0];
-      const base = await assetForEditor(baseAsset);
+      // Basis ist das als Pflicht markierte Bild, sonst das erste brauchbare.
+      const baseAsset2 = usable.find((asset) => asset.id === baseAsset?.id)
+        ?? usable.find((asset) => (asset.coverage ?? []).includes("full"))
+        ?? usable[0];
+      const base = await assetForEditor(baseAsset2);
       const references = [];
-      for (const asset of usable.filter((entry) => entry.id !== baseAsset.id).slice(0, 3)) {
+      for (const asset of usable.filter((entry) => entry.id !== baseAsset2.id).slice(0, 3)) {
         references.push((await assetForEditor(asset)).dataUrl);
       }
 
