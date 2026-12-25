@@ -81,7 +81,8 @@ export function cameraPool(scene, source) {
 // Block 4: Szenen, die mit dieser Quelle gar nicht gehen.
 export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anonymous" } = {}) {
   const sources = allowedSources(entry);
-  if (!sources.includes(source)) {
+  // Ohne gewählte Quelle bleibt jeder Akt wählbar: die Quelle entscheidet erst danach.
+  if (source && !sources.includes(source)) {
     const noSelf = Boolean(entry.no_self) || NO_SELF.includes(entry.id);
     return noSelf && source === "her" ? "Sie hat in dieser Stellung keine Hand frei." : "Aus dieser Quelle nicht aufnehmbar.";
   }
@@ -90,16 +91,19 @@ export function sceneHiddenReason(entry, { source = "third", hisHeadMode = "anon
     return "Ohne dritt-Perspektive nicht drehbar, solange dein Gesicht im Bild ist.";
   }
   // Ein Ausschnitt kann dein Gesicht nicht zeigen: dann fehlt die weite Perspektive.
-  if (hisHeadMode === "visible" && entry.with_man) {
+  if (source && hisHeadMode === "visible" && entry.with_man) {
     const wide = cameraPool(entry, source).filter((id) => !DETAIL_CAMERAS.includes(id));
     if (!wide.length) return "Diese Szene zeigt nur einen Ausschnitt: dein Gesicht wäre nicht im Bild.";
   }
   if ((entry.fluid ?? "none") === "squirt" && !entry.needs_visible_vulva) return "Squirt braucht eine sichtbare Vulva.";
   // Pronebone-Regel: auf dem Bauch fließt nichts.
   if (entry.id === "pronebone" && (entry.fluid ?? "none") !== "none") return "Auf dem Bauch fließt nichts.";
-  const pool = cameraPool(entry, source);
-  const details = (entry.cameras ?? []).some((id) => DETAIL_CAMERAS.includes(id));
-  if (!pool.length && !details) return "Keine Perspektive für diese Quelle.";
+  // Der Ausschnitt hängt an der Quelle: ohne Quelle gibt es hier nichts zu prüfen.
+  if (source) {
+    const pool = cameraPool(entry, source);
+    const details = (entry.cameras ?? []).some((id) => DETAIL_CAMERAS.includes(id));
+    if (!pool.length && !details) return "Keine Perspektive für diese Quelle.";
+  }
   return "";
 }
 
@@ -534,9 +538,8 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (hidden.scene[scene.id]) problems.push(hidden.scene[scene.id]);
   if (selection.source && hidden.source[selection.source]) problems.push(hidden.source[selection.source]);
   if (selection.cameraId && hidden.camera[selection.cameraId]) problems.push(hidden.camera[selection.cameraId]);
-  // Block 5: 409 nur, wenn die Kamera leer ist und die Quelle gar keine besitzt.
-  const sourceCameras = SOURCES.find((entry) => entry.id === selection.source)?.cameras ?? [];
-  if (!selection.cameraId && !sourceCameras.length) problems.push("Diese Quelle hat in der Szene keine Kamera.");
+  // Block 5: mit gewählter Quelle gehört ein Ausschnitt dazu, ohne Quelle prüft nichts.
+  if (selection.source && !selection.cameraId) problems.push("Bitte eine Perspektive wählen.");
   if (selection.envId && hidden.env[selection.envId]) problems.push(hidden.env[selection.envId]);
   if (selection.lightId && hidden.light[selection.lightId]) problems.push(hidden.light[selection.lightId]);
   // Gruppen, die die Szene gar nicht zeigt, prüfen nichts: der Restwert ist kein Fehler.

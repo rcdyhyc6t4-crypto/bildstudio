@@ -5,9 +5,10 @@ import { allowedSources, SCENE_GROUPS } from "@/lib/sceneCatalog";
 // genannt, nicht gezählt. Gruppen ohne sichtbare Szene fallen weg.
 export default function ScenePicker({ scenes = [], value, onChange, hidden = {}, source }) {
   const visible = scenes.filter((scene) => !hidden[scene.id]);
-  const blocked = scenes.filter((scene) => hidden[scene.id] && !allowedSources(scene).includes(source));
+  // Ohne gewählte Quelle fällt keine Szene weg: die Quelle entscheidet erst danach.
+  const blocked = source ? scenes.filter((scene) => hidden[scene.id] && !allowedSources(scene).includes(source)) : [];
   // Was aus einem anderen Grund fehlt (Kopfmodus, Flüssigkeit), wird gezählt und nicht benannt.
-  const byReason = scenes.filter((scene) => hidden[scene.id] && allowedSources(scene).includes(source)).length;
+  const byReason = scenes.filter((scene) => hidden[scene.id] && (!source || allowedSources(scene).includes(source))).length;
 
   return (
     <div>
