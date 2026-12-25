@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { PLACES, PRODUCTS, SIZES, placeOf, viewsOf } from "@/lib/insertOptions";
+import { HOLD, PLACES, PRODUCTS, SIZES, placeOf, viewsOf } from "@/lib/insertOptions";
 
 const Chip = ({ active, children, onClick }) => (
   <button
@@ -112,6 +112,20 @@ export default function InsertQuestions({ value, onChange, toys = [] }) {
             onChange={(event) => onChange({ ...value, depth: event.target.value })}
             className="h-9 w-28"
           />
+        </div>
+      )}
+
+      {/* Gehalten oder nur gesteckt: bei "In ihrer Hand" ist es ohnehin gehalten. */}
+      {value.place !== "hand" && (
+        <div>
+          <p className="mb-1.5 text-[13px] text-muted-foreground">Wird es gehalten?</p>
+          <div className="flex flex-wrap gap-1.5">
+            {HOLD.map((entry) => (
+              <Chip key={entry.id} active={(value.held || "held") === entry.id} onClick={() => onChange({ ...value, held: entry.id })}>
+                {entry.label}
+              </Chip>
+            ))}
+          </div>
         </div>
       )}
 

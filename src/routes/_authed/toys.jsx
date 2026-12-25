@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authed/toys")({
 
 const KIND_LABEL = { dildo: "Dildo", plug: "Plug", wand: "Satisfyer", bullet: "Bullet", ring: "Cockring", other: "Anderes" };
 // Die Ansicht, die auf der Karte zu sehen ist.
-const VIEWS = ["full", "side", "front", "top", "back"];
+const VIEWS = ["full", "side", "front", "top", "back", "bottom"];
 
 const measure = (toy) => [
   toy.length_cm ? `${toy.length_cm} cm lang` : "",

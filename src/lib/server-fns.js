@@ -279,8 +279,8 @@ export const checkPromptResult = createServerFn({ method: "POST" })
   });
 
 // Ein Toy aus einem Produktlink anlegen: Angaben lesen, Bilder privat speichern.
-const TOY_VIEWS = ["full", "side", "front", "back", "top"];
-const TOY_VIEW_LABEL = { full: "Ganzes", side: "Seite", front: "Vorne", back: "Hinten", top: "Oben" };
+const TOY_VIEWS = ["full", "side", "front", "back", "top", "bottom"];
+const TOY_VIEW_LABEL = { full: "Ganzes", side: "Seite", front: "Vorne", back: "Hinten", top: "Oben", bottom: "Unten" };
 const TOY_KINDS = ["dildo", "plug", "wand", "bullet", "ring", "other"];
 
 export const importToy = createServerFn({ method: "POST" })
@@ -370,11 +370,12 @@ const TOY_VIEW_PROMPT = {
   side: "exact side profile product photo of exactly this object, its full length visible",
   back: "product photo of exactly this object seen from behind",
   top: "product photo of exactly this object from straight above",
+  bottom: "product photo of exactly this object from straight below, its underside and base visible",
 };
 
 export const generateToyView = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ toyId: z.string().max(64), view: z.enum(["front", "side", "back", "top"]) }))
+  .validator(z.object({ toyId: z.string().max(64), view: z.enum(["front", "side", "back", "top", "bottom"]) }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const toy = await base44.entities.Toy.get(data.toyId);

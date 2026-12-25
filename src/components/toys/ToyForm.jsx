@@ -21,6 +21,7 @@ const VIEWS = [
   ["side", "Seite"],
   ["back", "Hinten"],
   ["top", "Oben"],
+  ["bottom", "Unten"],
 ];
 const EMPTY = { name: "", kind: "dildo", color: "", material: "", length_cm: "", diameter_cm: "", notes: "", usage: "insert", insertable_cm: "", markers: [] };
 

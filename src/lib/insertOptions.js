@@ -12,6 +12,7 @@ export const VIEWS = [
   { id: "side", label: "Seite" },
   { id: "back", label: "Hinten" },
   { id: "top", label: "Oben" },
+  { id: "bottom", label: "Unten" },
 ];
 
 export const viewOf = (id) => VIEWS.find((entry) => entry.id === id) ?? VIEWS[0];
@@ -21,7 +22,7 @@ export const viewsOf = (toy) => VIEWS.filter((view) => Boolean(toy?.[`${view.id}
 
 // Das Bild, das als Vorlage mitreist: die gewählte Ansicht, sonst irgendeine vorhandene.
 export const viewAssetId = (toy, view) => toy?.[`${view}_asset_id`]
-  || toy?.side_asset_id || toy?.full_asset_id || toy?.front_asset_id || toy?.top_asset_id || toy?.back_asset_id || "";
+  || toy?.side_asset_id || toy?.full_asset_id || toy?.front_asset_id || toy?.top_asset_id || toy?.bottom_asset_id || toy?.back_asset_id || "";
 
 const KIND_EN = { dildo: "dildo", plug: "butt plug", wand: "wand vibrator", bullet: "bullet vibrator", ring: "cock ring", other: "sex toy" };
 
@@ -89,6 +90,14 @@ export const placeOf = (id) => PLACES.find((entry) => entry.id === id) ?? PLACES
 // Wie weit es drin ist: der Rest bleibt draußen.
 export const depthTextOf = (cm) => (Number(cm) > 0 ? ` It is pushed about ${Number(cm)} cm deep, the rest stays outside.` : "");
 
+// Gehalten oder nur gesteckt: das ist eine eigene Entscheidung.
+export const HOLD = [
+  { id: "held", label: "Wird gehalten", en: "" },
+  { id: "alone", label: "Nur gesteckt", en: " No hand is touching it, it stays where it is on its own." },
+];
+
+export const holdOf = (id) => HOLD.find((entry) => entry.id === id) ?? HOLD[0];
+
 export const SIZES = [
   { id: "match", label: "Passend zur Person", en: "Its size fits the person and the scene." },
   { id: "small", label: "Klein", en: "It is clearly smaller than the person's hand." },
@@ -98,13 +107,14 @@ export const SIZES = [
 export const sizeOf = (id) => SIZES.find((entry) => entry.id === id) ?? SIZES[0];
 
 // toy: { description, sizeText } – aus dem Katalog oder aus einem eigenen Toy.
-export function buildInsertPrompt({ toy, place, size, detail, depth }) {
+export function buildInsertPrompt({ toy, place, size, detail, depth, held = true }) {
   const where = placeOf(place);
   const scale = sizeOf(size);
   const extra = detail?.trim() ? ` Exact position: ${detail.trim()}.` : "";
   // Wie tief es drin ist, gilt nur für eine Öffnung oder die eigene Markierung.
   const deep = where.inside ? depthTextOf(depth) : "";
-  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${deep}${toy.sizeText ?? ""}${toy.usageText ?? ""}${toy.gripText ?? ""} `
+  const hold = held ? "" : holdOf("alone").en;
+  return `Insert the object from image 2 into the marked area: ${toy.description}, ${where.en}.${extra}${deep}${hold}${toy.sizeText ?? ""}${toy.usageText ?? ""}${held ? (toy.gripText ?? "") : ""} `
     + "It must be exactly the object from image 2: same shape, same colour, same material, same details. "
     + `Match the perspective, the scale and the light of the photo, and give it a realistic contact shadow. ${scale.en} `
     + "Change only the marked area. Keep everything else exactly as it is: same person, same face, same pose, same background, same colours, no text, no watermark.";

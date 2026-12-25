@@ -65,7 +65,7 @@
         "properties": {
           "view": {
             "type": "string",
-            "description": "full, front, side, back oder top"
+            "description": "full, front, side, back, top oder bottom"
           },
           "kind": {
             "type": "string",
@@ -99,6 +99,10 @@
     },
     "top_asset_id": {
       "type": "string"
+    },
+    "bottom_asset_id": {
+      "type": "string",
+      "description": "Bild von unten, f\u00fcr die Unterseite und den Sockel"
     }
   },
   "required": [

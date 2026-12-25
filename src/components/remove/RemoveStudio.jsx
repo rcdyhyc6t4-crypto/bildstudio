@@ -18,7 +18,7 @@ import { editImage } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 const ANSWERS = { subject: "object", fill: "background", scope: "exact", detail: "" };
-const INSERT = { product: "dildo", place: "vagina", size: "match", detail: "", view: "", depth: "" };
+const INSERT = { product: "dildo", place: "vagina", size: "match", detail: "", view: "", depth: "", held: "held" };
 
 // Etwas entfernen oder etwas hinzufügen: Stelle markieren, Fragen beantworten, Bild neu erzeugen.
 export default function RemoveStudio() {
@@ -46,6 +46,8 @@ export default function RemoveStudio() {
 
   // Katalogprodukt oder eigenes Toy: Beschreibung und Vorlagenbild.
   const resolveToy = async () => {
+    // In der Hand wird es immer gehalten, sonst entscheidet die Auswahl.
+    const heldNow = insert.place === "hand" || insert.held !== "alone";
     if (!insert.product.startsWith("toy:")) {
       const entry = productOf(insert.product);
       return { label: entry.label, description: entry.label.toLowerCase(), sizeText: "", img: entry.img };
@@ -64,7 +66,7 @@ export default function RemoveStudio() {
       // In einer Öffnung entscheidet die gewählte Tiefe, nicht die Angabe am Toy.
       usageText: placeOf(insert.place).inside ? "" : usageTextOf(toy),
       // Die Hand hält es nur, wenn es auch gehalten wird.
-      gripText: insert.place === "hand" || placeOf(insert.place).inside ? gripTextOf(toy, insert.view) : "",
+      gripText: heldNow && placeOf(insert.place).inside ? gripTextOf(toy, insert.view) : "",
       img: signed_url ?? null,
     };
   };
@@ -79,7 +81,10 @@ export default function RemoveStudio() {
       const product = inserting ? await resolveToy() : null;
       if (inserting && !product) throw new Error("Das Toy wurde nicht gefunden.");
       const prompt = inserting
-        ? buildInsertPrompt({ toy: product, place: insert.place, size: insert.size, detail: insert.detail, depth: insert.depth })
+        ? buildInsertPrompt({
+          toy: product, place: insert.place, size: insert.size, detail: insert.detail, depth: insert.depth,
+          held: insert.place === "hand" || insert.held !== "alone",
+        })
         : buildRemovePrompt({ subjectId: answers.subject, fillId: answers.fill, scopeId: answers.scope, detail: answers.detail });
       const response = await editImage({
         data: {
