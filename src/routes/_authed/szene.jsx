@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { fluidMask, headMask, imageSize, protectHeadMask } from "@/lib/editorUtils";
-import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, FEET, HER_POSES, HIS_HEAD_MODES, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, himFrame, withSlug } from "@/lib/sceneCatalog";
+import { AMOUNTS, BLOCKS, CAMERAS, DETAIL_CAMERAS, ENVIRONMENTS, HOLDERS, IDENTITY_MARKER, LIGHTS, OUTFITS, PEN_STATES, SOURCES, SQUIRT_MODES, TOYS, TOY_STATES, himFrame, withSlug } from "@/lib/sceneCatalog";
 import { markPending } from "@/lib/pendingPrompt";
 import { cameraPool, computeAvailability, referencePlan, repeatedFindings, resolveSelection, sceneAssertions } from "@/lib/rules";
 import { loadSceneState, saveSceneState } from "@/lib/sceneState";
@@ -609,12 +609,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const wantFace = availability.faceCheck && Boolean(identityRef);
       const wantBody = availability.bodyCheck && Boolean(identityRef);
       const wantHim = availability.faceCheck && state.hisHeadMode === "visible" && Boolean(himRef?.id);
-      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId }).length > 0;
+      // Block 3/5: die Anatomieprüfung liest dieselbe Auswahl wie der Prompt.
+      const frame = himFrame(scene, selection.hisHeadMode);
+      const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId, himInFrame: frame.present, feet: state.feet }).length > 0;
+      const anatomyArgs = { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId, hisHeadMode: selection.hisHeadMode, feet: state.feet };
       const [face, body, him, anatomy] = await Promise.all([
         wantFace ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantBody ? checkBody({ data: { resultAssetId: asset.id, identityAssetId: identityRef } }).catch(() => null) : null,
         wantHim ? checkFace({ data: { resultAssetId: asset.id, identityAssetId: himRef.id } }).catch(() => null) : null,
-        wantAnatomy ? checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId } }).catch(() => null) : null,
+        wantAnatomy ? checkAnatomy({ data: anatomyArgs }).catch(() => null) : null,
       ]);
       const identity = face && !face.error ? face : body && !body.error ? body : null;
 
@@ -742,7 +745,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null, squirt: state.squirt, toyId: state.toyId } }).catch(() => null);
+      const anatomy = await checkAnatomy({ data: { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envAsset[0]?.id ?? null, squirt: state.squirt, toyId: state.toyId, hisHeadMode: selection.hisHeadMode, feet: state.feet } }).catch(() => null);
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];
@@ -775,7 +778,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
         outfit_id: state.outfit, outfit_color: state.outfitColor,
-        mode: state.mode, his_head_mode: hasHimSet && state.hisHeadMode ? state.hisHeadMode : "as_in_template",
+        mode: state.mode, his_head_mode: state.hisHeadMode || (scene.with_man ? "anonymous" : "off"),
         source: state.source, squirt: state.squirt || "off",
         camera_id: state.cameraId, light_id: state.lightId || "", fluid_amount: state.amount || "",
         model: model || "", resolution: state.resolution, extras: state.extras, usage_count: 0,
@@ -801,8 +804,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
       amount: preset.fluid_amount || state.amount,
       outfit: preset.outfit_id || state.outfit,
       outfitColor: preset.outfit_color || state.outfitColor,
-      // Block 3: alte Presets wandern auf den neuen Kopfmodus.
-      hisHeadMode: preset.his_head_mode === "visible" || preset.him_visible ? "visible" : "anonymous",
+      // Block 3: alte Presets wandern auf "Du im Bild", ohne Wahl entscheidet die Szene.
+      hisHeadMode: preset.his_head_mode === "visible" || preset.him_visible
+        ? "visible"
+        : preset.his_head_mode === "anonymous" ? "anonymous" : "",
       source: preset.source ?? state.source,
       squirt: preset.squirt ?? "off",
       resolution: preset.resolution || "1K",
@@ -932,7 +937,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     ...(herRefs.length < plan.need ? [{ label: "Sie", ok: false, reason: `${plan.need} Pflicht` }] : []),
     ...(himRef ? [{ label: "Du", ok: true }] : []),
     ...(envAsset[0] ? [{ label: "Umfeld", ok: true }] : []),
-    ...(toyAsset[0] ? [{ label: "Spielzeug", ok: true }] : []),
+    ...(toyAsset[0] && state.toyId ? [{ label: "Spielzeug", ok: true }] : []),
     ...(poseAsset[0] ? [{ label: "Pose", ok: true }] : []),
   ];
 
@@ -1074,6 +1079,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 availability={availability}
                 cameraHint={cameraHint}
                 scene={scene}
+                hasPoseRef={Boolean(poseAsset[0])}
                 onChange={(key, value) => setState((current) => ({ ...current, [key]: value }))}
                 onSource={pickSource}
               />
@@ -1091,28 +1097,6 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && hasHimSet && Boolean(himRef) && (
               <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
-            )}
-
-            {/* Block 4/5: ihre Körperhaltung und ihre Füße. */}
-            {!background && availability.show.pose && (
-              <GatedChips
-                label="Körperhaltung"
-                value={state.hisPose}
-                onChange={(hisPose) => setState((current) => ({ ...current, hisPose }))}
-                options={HER_POSES}
-                hidden={availability.hidden.pose}
-                hint="Die Haltung der Szene steht im Prompt, eine andere wird ausdrücklich darüber gestellt."
-              />
-            )}
-            {!background && availability.show.feet && (
-              <GatedChips
-                label="Füße"
-                value={state.feet}
-                onChange={(feet) => setState((current) => ({ ...current, feet }))}
-                options={FEET}
-                hidden={availability.hidden.feet}
-                hint="Ohne Wahl bleiben die Füße draußen, wo die Szene sie nicht braucht."
-              />
             )}
 
             {availability.show.pen && (

@@ -240,7 +240,8 @@ const sceneSlots = (ids) => [
   ["identityHim", ids.hisHeadMode === "visible" ? ids.himAssetId : null],
   ["identityHimFace", ids.hisHeadMode === "visible" ? ids.himFaceAssetId : null],
   ["env", ids.envAssetId],
-  ["toy", ids.toyAssetId],
+  // Ein Spielzeugbild zählt nur, wenn ein Spielzeug gewählt ist und die Szene es zulässt.
+  ["toy", ids.toyWanted ? ids.toyAssetId : null],
   ["pose", ids.poseAssetId],
 ];
 
@@ -301,10 +302,12 @@ export const prepareScene = createServerFn({ method: "POST" })
       ...data, hasHimSet: Boolean(data.himAssetId || data.himFaceAssetId), refCount: data.identityAssetIds.length, scene, scenes,
     });
     const info = await readEditModelInfo(data.model);
+    // Ein Bild, das der Prompt nicht nennt, wird auch nicht gesendet.
+    const sending = { ...data, toyWanted: Boolean(scene?.toy_allowed && data.toyId) };
     // R68: mit Gesichtsschutz reist die Maske als zweites Bild mit, alle Positionen verschieben sich.
     const slots = data.faceMask
-      ? [["base", data.baseAssetId], ["mask", "mask"], ...sceneSlots(data).slice(1)]
-      : sceneSlots(data);
+      ? [["base", data.baseAssetId], ["mask", "mask"], ...sceneSlots(sending).slice(1)]
+      : sceneSlots(sending);
     const { kept, dropped } = orderSlots(slots, info.maxInputImages);
     // R69: der Gesichtsschutz hebt die Auflösung serverseitig an.
     const resolution = availability.autoSet.resolution ?? data.resolution;
@@ -392,7 +395,8 @@ export const runScene = createServerFn({ method: "POST" })
       };
     }
     const urls = {};
-    for (const [role, id] of sceneSlots(data)) {
+    // Nur was der Prompt braucht, reist mit: ohne Spielzeug kein Spielzeugbild.
+    for (const [role, id] of sceneSlots({ ...data, toyWanted: Boolean(scene?.toy_allowed && data.toyId) })) {
       if (id) urls[role] = await loadAssetImage(base44, id);
     }
     // R84: mit weniger als vier Bildern tritt das Umfeldbild an die Stelle des Basisbilds.

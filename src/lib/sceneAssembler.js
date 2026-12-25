@@ -14,7 +14,7 @@ export const BUDGETS = {
   maleAnon: 110, maleAnonCompact: 90,
   maleIdentity: 130, maleIdentityCompact: 105,
   penis: 150, penisCompact: 100,
-  action: 70, intro: 55, anatomy: 70, outfit: 70, env: 90, envRef: 200, anchor: 60, camera: 70, light: 50,
+  action: 100, intro: 55, anatomy: 150, outfit: 70, env: 90, envRef: 200, anchor: 60, camera: 70, light: 50,
   amateurCore: 130, amateurDetails: 200, negativeCore: 85, negativeDetails: 180,
 };
 
@@ -30,7 +30,7 @@ export const CORE_ROLES = [
 // Die sechzehn Stufen der Kürzungsleiter, eingefroren.
 export const LADDER_STAGES = [
   "Extras", "AMATEUR_DETAILS", "NEGATIVE_DETAILS", "POSE_REF", "TOY_REF", "Menge", "Knie/Auflage",
-  "AMATEUR", "NEGATIVE", "env", "light", "SQUIRT/SEMEN", "IDENTITY", "PENIS", "MALE", "Kernset",
+  "AMATEUR", "NEGATIVE", "env", "light", "SQUIRT/SEMEN", "IDENTITY", "PENIS", "MALE", "Kernset", "Notkürzung",
 ];
 
 const LABELS = {
@@ -55,7 +55,9 @@ const cut = (text, max) => {
   if (!max || value.length <= max) return value;
   const head = value.slice(0, max);
   const atWord = head.slice(0, head.lastIndexOf(" "));
-  return (atWord.length > max * 0.5 ? atWord : head).replace(/[\s,;:.]+$/, "");
+  const out = (atWord.length > max * 0.5 ? atWord : head).replace(/[\s,;:.]+$/, "");
+  // Ein gekürzter Satz endet sauber, sonst hängt er am nächsten Block.
+  return out ? `${out}.` : out;
 };
 
 const SHEET_ENVS = ["env_bed", "env_sofa", "env_hotel"];
@@ -76,7 +78,29 @@ const VAGINAL_OPEN = [
 export const aspectOf = (cameraId) => CAMERAS.find((camera) => camera.id === cameraId)?.aspect ?? "9:16";
 export const camerasFor = (scene) => (scene?.cameras ?? []).filter((id) => CAMERAS.some((camera) => camera.id === id));
 const find = (list, id) => list.find((entry) => entry.id === id) ?? null;
-// R81/R82: {n} wird durch die tatsächliche Bildposition ersetzt.
+
+// Block 4: die Lage, mit der eine Szene beginnt. Wird eine andere Haltung gewählt,
+// ersetzt sie diese Lage, statt sich mit ihr zu widersprechen.
+const POSE_OPENERS = {
+  back: { en: /^she lies on her back,?\s*/i, de: /^sie liegt auf dem rücken,?\s*/i },
+  side: { en: /^she lies on her side,?\s*/i, de: /^sie liegt auf der seite,?\s*/i },
+  stomach: { en: /^she lies (flat )?on her stomach,?\s*/i, de: /^sie liegt (flach )?auf dem bauch,?\s*/i },
+  kneel: { en: /^she kneels[^,]*,\s*/i, de: /^sie kniet[^,]*,\s*/i },
+  sit: { en: /^she sits[^,]*,\s*/i, de: /^sie sitzt[^,]*,\s*/i },
+  allfours: { en: /^she (kneels face down, ass up|is on all fours)[^,]*,\s*/i, de: /^sie (kniet mit dem gesicht nach unten|ist auf allen vieren)[^,]*,\s*/i },
+  stand_bent: { en: /^she (stands bent|bends over)[^,]*,\s*/i, de: /^sie (steht gebeugt|beugt sich)[^,]*,\s*/i },
+  stand: { en: /^she stands[^,]*,\s*/i, de: /^sie steht[^,]*,\s*/i },
+};
+
+// Gibt die Szene ihre Lage nicht am Satzanfang her, bleibt null und die Haltung
+// steht als eigener Satz dahinter.
+function swapPose(actionEn, actionDe, defaultPose, poseEntry) {
+  const opener = POSE_OPENERS[defaultPose];
+  if (!opener || !opener.en.test(String(actionEn ?? ""))) return null;
+  const restEn = String(actionEn).replace(opener.en, "");
+  const restDe = opener.de.test(String(actionDe ?? "")) ? String(actionDe).replace(opener.de, "") : String(actionDe ?? "");
+  return { en: `${poseEntry.en}, ${restEn}`, de: `${poseEntry.de}, ${restDe}` };
+}// R81/R82: {n} wird durch die tatsächliche Bildposition ersetzt.
 const fillN = (text, n) => String(text ?? "").replaceAll("{n}", String(n));
 
 // R59: jede Penetration nennt neben der Öffnung auch die Eindringrichtung.
@@ -406,13 +430,16 @@ export function buildScenePrompt(input) {
   const clothing = Boolean(outfitEntry && !outfitEntry.keep && outfitEntry.id !== "nude");
   if (outfitEntry?.id === "nude" && sourceClothed) push("undress", "remove all clothing", "alle Kleidung entfernen");
 
-  // 5 action
-  push("action", scene.action_en, scene.action_de, { budget: BUDGETS.action });
-
-  // Block 4: eine andere Körperhaltung wird ausdrücklich über die Szene gestellt.
+  // 5 action — mit einer anderen Haltung tauscht sie die Lage der Szene aus.
   const poseEntry = find(HER_POSES, hisPose);
   const defaultPose = scenePose(scene);
-  if (poseEntry && poseEntry.id !== defaultPose) {
+  // Eine Posereferenz ist genauer als Text: dann steht die Haltung nicht doppelt im Prompt.
+  const poseFromText = Boolean(poseEntry) && poseEntry.id !== defaultPose && !poseAssetId;
+  const poseSwap = poseFromText ? swapPose(scene.action_en, scene.action_de, defaultPose, poseEntry) : null;
+  push("action", poseSwap ? poseSwap.en : scene.action_en, poseSwap ? poseSwap.de : scene.action_de, { budget: BUDGETS.action });
+
+  // Ohne bekannten Satzanfang steht die Haltung als eigener Satz dahinter.
+  if (poseFromText && !poseSwap) {
     push("poseBody", `her body position: ${poseEntry.en}`, `ihre Körperhaltung: ${poseEntry.de}`);
   }
 
@@ -659,8 +686,10 @@ export function buildScenePrompt(input) {
     { label: "Knie/Auflage", run: () => drop("support") },
     { label: "AMATEUR", run: () => replaceWith("amateurCore", BLOCKS.amateurCore.en) },
     { label: "NEGATIVE", run: () => replaceWith("negativeCore", BLOCKS.negativeCore.en) },
-    { label: "env", run: () => shorten("env", part("env")?.ref ? 120 : 45, "env") },
-    { label: "light", run: () => shorten("light", 25, "light") },
+    { label: "env", run: () => part("env")?.ref
+      ? shorten("env", 120, "env")
+      : replaceWith("env", sentence(env?.short_en ?? "")) },
+    { label: "light", run: () => replaceWith("light", sentence(light?.en ?? "")) },
     { label: "SQUIRT/SEMEN", run: () => {
       if (part("fluid") && fluid === "squirt") return replaceWith("fluid", BLOCKS.squirtCompact.en);
       if (part("fluid") && fluid === "semen") return replaceWith("fluid", BLOCKS.semenCompact.en);
@@ -678,10 +707,20 @@ export function buildScenePrompt(input) {
       }
       return changed;
     } },
+    // Letzte Stufe: das Kernset selbst wird auf das harte Maß gebracht.
+    { label: "Notkürzung", run: () => {
+      let changed = false;
+      for (const [role, max] of [["anatomy", 110], ["amateurCore", 90], ["identity", 105], ["male", 90], ["penis", 90], ["action", 85], ["camera", 55], ["negativeCore", 70]]) {
+        if (shorten(role, max, "Notkürzung")) changed = true;
+        if (length() <= TARGET_CHARS) break;
+      }
+      return changed;
+    } },
   ];
 
   for (const step of ladder) {
-    if (length() <= TARGET_CHARS) break;
+    // Gekürzt wird nur, was über dem harten Maß des Modells liegt.
+    if (length() <= hard) break;
     if (step.run()) note(step.label);
   }
 

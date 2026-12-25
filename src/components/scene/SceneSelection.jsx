@@ -3,7 +3,7 @@ import { CAMERAS, FEET, HER_POSES, HIS_HEAD_MODES, SOURCES } from "@/lib/sceneCa
 
 // Block 1 bis 5: Quelle, Ausschnitt, du im Bild, ihre Haltung, ihre Füße.
 // Alles hängt an derselben hidden-Map aus den Regeln.
-export default function SceneSelection({ state, availability, cameraHint, scene, onChange, onSource }) {
+export default function SceneSelection({ state, availability, cameraHint, scene, hasPoseRef = false, onChange, onSource }) {
   return (
     <>
       <GatedChips
@@ -37,7 +37,7 @@ export default function SceneSelection({ state, availability, cameraHint, scene,
           )}
         </>
       )}
-      {availability.show.pose && (
+      {availability.show.pose && !hasPoseRef && (
         <GatedChips
           label="Körperhaltung"
           value={state.hisPose}
