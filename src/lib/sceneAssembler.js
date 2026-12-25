@@ -170,10 +170,9 @@ export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1
 }
 
 // V13: Modus "Vorlage nachstellen". Die Vorlage liefert alles Sichtbare, getauscht werden nur Personen und Raum.
-export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "shaved", headMode = "as_in_template", templateHasHead = null, extras = "", charLimit = 1500 } = {}) {
+export function buildRecreatePrompt({ hasMan = true, toyPos = 0, headMode = "as_in_template", templateHasHead = null, extras = "", charLimit = 1500 } = {}) {
   const hard = hardLimit(charLimit);
   const envPos = hasMan ? 4 : 3;
-  const pubic = find(PUBIC_HAIR, pubicHair);
   const extra = String(extras ?? "").trim();
   // X1: "Kopf wie in der Vorlage" fordert nichts, jede andere Wahl fordert einen Kopf.
   const head = HEAD_MODES.find((entry) => entry.id === headMode && entry.id !== "as_in_template") ?? null;
@@ -195,7 +194,8 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "sh
     identityBlock.en,
     hasMan ? BLOCKS.maleIdentity.en : "",
     hasMan ? BLOCKS.penisCompact.en : "",
-    pubic ? sentence(pubic.en) : "",
+    hasMan ? sentence(BLOCKS.shavedPenis.en) : "",
+    sentence(BLOCKS.shaved.en),
     head ? head.en : "",
     head ? "Framing may be wider than in image 1." : "",
     head ? HEAD_PHRASE.en : "",
@@ -250,10 +250,10 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "sh
 export function buildScenePrompt(input) {
   const { scene, cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, extras } = input;
   const { envAssetId, toyAssetId, poseAssetId, identityFeatures = [], charLimit = 1500, compact = false } = input;
-  const { outfit = "nude", outfitColor = "black", sourceClothed = false, himVisible = false } = input;
-  const { faceProtect = true, slotRoles = null, pubicHair = "shaved" } = input;
-  // Q4/Q13: ohne Referenz für den Unterkörper entfällt "same pubic hair" und Detailwissen.
-  const { lowerRef = false, detailRef = false } = input;
+  const { outfit = "nude", outfitColor = "black", sourceClothed = false, hisHeadMode = "as_in_template" } = input;
+  const { faceProtect = true, slotRoles = null } = input;
+  // Q13: ohne Detail-Referenz entfällt Detailwissen.
+  const { detailRef = false } = input;
   const identityIds = input.identityAssetIds ?? (input.identityAssetId ? [input.identityAssetId] : []);
 
   const hard = hardLimit(charLimit);
@@ -274,7 +274,9 @@ export function buildScenePrompt(input) {
   const withMan = Boolean(scene.with_man);
   const group = scene.group;
   const fluid = scene.fluid ?? "none";
-  const his = Boolean(himVisible && withMan);
+  // Block 1: der Kopfmodus trennt "nur Körper" von "Gesicht sichtbar".
+  const himPresent = hisHeadMode !== "as_in_template" && withMan;
+  const himIdentified = hisHeadMode === "visible";
   const pov = cameraId === "cam_pov" || cameraId === "cam_pov_low";
   const supine = /on (her|their) back|collapsed on their backs/.test(scene.action_en);
   const warnings = [];
@@ -316,9 +318,7 @@ export function buildScenePrompt(input) {
   const features = allFeatures.filter((label) => detailRef || !DETAIL_WORDS.test(label));
   const stripped = allFeatures.filter((label) => !features.includes(label));
   if (stripped.length) warnings.push(`Ohne Detail-Referenz gestrichen: ${stripped.join(", ")}.`);
-  // Q4: ohne Referenz für den Unterkörper entfällt "same pubic hair".
-  const identityText = (compact ? BLOCKS.identityCompact.en : BLOCKS.identity.en)
-    .replace(lowerRef ? /$^/ : /,\s*same pubic hair/i, "");
+  const identityText = compact ? BLOCKS.identityCompact.en : BLOCKS.identity.en;
   const identityBudget = compact ? BUDGETS.identityCompact : BUDGETS.identity;
   const featureTail = features.length ? ` Keep visible: ${features.join(", ")}.` : "";
   push("identity",
@@ -332,7 +332,7 @@ export function buildScenePrompt(input) {
 
   // 2 MALE_ANON oder MALE_IDENTITY (R63)
   if (withMan) {
-    if (his) {
+    if (himIdentified) {
       push("male", compact ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleIdentity.en,
         compact ? BLOCKS.maleIdentityCompact.de : BLOCKS.maleIdentity.de,
         { budget: compact ? BUDGETS.maleIdentityCompact : BUDGETS.maleIdentity });
@@ -344,7 +344,7 @@ export function buildScenePrompt(input) {
     }
     push("bodies", compact ? "two clearly separate bodies" : "two clearly separate bodies, camera slightly to the side", "zwei klar getrennte Körper, Kamera leicht seitlich"); // R44, R90
     // R47 gilt nur mit Mann: bei Soloszenen zeigt POV keine Körperteile von ihm.
-    if (pov) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild");
+    if (pov && himPresent && !himIdentified) push("povFrame", "his thighs and one hand in frame", "seine Oberschenkel und eine Hand im Bild");
   }
 
   // 3 PENIS (not for the after group: there it may be visible but soft)
@@ -352,6 +352,7 @@ export function buildScenePrompt(input) {
     push("penis", compact ? BLOCKS.penisCompact.en : BLOCKS.penis.en,
       compact ? BLOCKS.penisCompact.de : BLOCKS.penis.de,
       { budget: compact ? BUDGETS.penisCompact : BUDGETS.penis });
+    push("penisShaved", BLOCKS.shavedPenis.en, BLOCKS.shavedPenis.de, { budget: 40 });
   }
 
   // 4 R56: a clothed source becomes nude before anything else happens.
@@ -408,9 +409,8 @@ export function buildScenePrompt(input) {
   if (["cam_detail", "cam_face_detail"].includes(cameraId) && scene.id !== "guide_in") anatomyBits.push("hands not the main motif");
   push("anatomy", anatomyBits.join(", "), scene.anatomy_de, { budget: BUDGETS.anatomy });
 
-  // Q2: Schamhaar steht direkt nach der Anatomie, vor dem Anker.
-  const pubic = find(PUBIC_HAIR, pubicHair);
-  if (pubic) push("pubicHair", pubic.en, pubic.de, { budget: 70 });
+  // Block 2: Rasur steht fest, direkt nach der Anatomie, vor dem Anker.
+  push("pubicHair", BLOCKS.shaved.en, BLOCKS.shaved.de, { budget: 70 });
 
   // R66: frame_anchor ist Pflichtfeld jeder Szene und steht immer im Prompt.
   if (scene.frame_anchor) push("anchor", scene.frame_anchor, scene.frame_anchor, { budget: BUDGETS.anchor });
@@ -490,7 +490,7 @@ export function buildScenePrompt(input) {
       ? "shot from outside through the open window"
       : camera.en;
     push("camera", cameraEn, camera.de, { budget: BUDGETS.camera });
-    if (his) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild");
+    if (himIdentified) push("framing", "camera from the side, both faces in frame", "Kamera von der Seite, beide Gesichter im Bild");
     if (pov && group === "after") push("phoneEdge", "phone edge in frame", "Handykante im Bild");
   }
 
@@ -523,11 +523,11 @@ export function buildScenePrompt(input) {
   }
 
   push("negativeCore", BLOCKS.negativeCore.en, BLOCKS.negativeCore.de, { raw: true, budget: BUDGETS.negativeCore });
-  // Q3: Schamhaar-Negativ als eigener Block, nicht im Kern.
-  if (pubic?.negative) push("negativeDetail", pubic.negative, "", { raw: true });
+  // Block 2: das Rasur-Negativ als eigener Block, nicht im Kern.
+  push("negativeDetail", BLOCKS.shaved.negative, "", { raw: true });
   const negativeBits = [];
-  if (withMan && his) negativeBits.push("no stranger's face, no model look");
-  else if (withMan) negativeBits.push("no male face");
+  if (himIdentified) negativeBits.push("no stranger's face, no model look");
+  else if (himPresent) negativeBits.push("no male face");
   if (fluid !== "none") negativeBits.push("no fountain, no jet, no spray, no thick gel, no paint-like semen, no oversized amount");
   negativeBits.push(withMan ? "one man, never more than two people" : "no man in frame");
   negativeBits.push("no body part without a person, no oversized hands, no oversized heads");
@@ -576,10 +576,9 @@ export function buildScenePrompt(input) {
       if (part("fluid") && fluid === "semen") return replaceWith("fluid", BLOCKS.semenCompact.en);
       return false;
     } },
-    // Q4: auch die Kurzfassung lässt "same pubic hair" weg, wenn der Unterkörper fehlt.
-    { label: "IDENTITY", run: () => replaceWith("identity", BLOCKS.identityCompact.en.replace(lowerRef ? /$^/ : /,\s*same pubic hair/i, "")) },
+    { label: "IDENTITY", run: () => replaceWith("identity", BLOCKS.identityCompact.en) },
     { label: "PENIS", run: () => replaceWith("penis", BLOCKS.penisCompact.en) },
-    { label: "MALE", run: () => replaceWith("male", his ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleAnonCompact.en) },
+    { label: "MALE", run: () => replaceWith("male", himIdentified ? BLOCKS.maleIdentityCompact.en : BLOCKS.maleAnonCompact.en) },
     { label: "Kernset", run: () => {
       let changed = false;
       for (let index = parts.length - 1; index >= 0; index -= 1) {

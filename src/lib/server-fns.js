@@ -16,7 +16,7 @@ import {
 import {
   buildBackgroundPrompt, buildRecreatePrompt, buildScenePrompt, hardLimit, RESOLUTION_RANK, resolutionFloor,
 } from "@/lib/sceneAssembler";
-import { LIGHTS, withSlug } from "@/lib/sceneCatalog";
+import { LIGHTS, SCENES, withSlug } from "@/lib/sceneCatalog";
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 
 const Source = z.union([
@@ -50,6 +50,31 @@ export const getStatus = createServerFn({ method: "GET" })
       hasVeniceKey: Boolean(veniceKey()),
       monthCost: totals ? (totals.rows?.[0]?.sum_cost ?? 0) : null,
     };
+  });
+
+// Block 0: der Katalog ist eingefroren, die Datenbank bekommt ihn als Kopie.
+export const seedScenes = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    if (context.user?.role !== "admin") return { error: "Nur als Admin." };
+    const admin = context.getBase44().asServiceRole;
+    const existing = await admin.entities.Scene.list({ limit: 200 });
+    const bySlug = new Map((existing.items ?? []).map((row) => [row.slug || row.id, row]));
+    let created = 0;
+    let updated = 0;
+    for (const scene of SCENES) {
+      const { id, ...rest } = scene;
+      const payload = { ...rest, slug: id };
+      const hit = bySlug.get(id);
+      if (hit) {
+        await admin.entities.Scene.update(hit.id, payload);
+        updated += 1;
+      } else {
+        await admin.entities.Scene.create(payload);
+        created += 1;
+      }
+    }
+    return { created, updated };
   });
 
 export const listImages = createServerFn({ method: "GET" })

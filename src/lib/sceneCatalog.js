@@ -3,8 +3,18 @@
 
 export const BLOCKS = {
   identity: {
-    en: "SAME WOMAN as in all reference images. Identical face, identical hair in color, length and texture, identical body proportions, identical breast shape and size, identical hips, same skin tone, same moles and tattoos, same pubic hair. Do not beautify, do not slim, do not enlarge the breasts, keep her exact body.",
-    de: "Dieselbe Frau wie auf allen Referenzbildern. Gesicht, Haarfarbe, -länge und -struktur, Proportionen, Brustform und -größe, Hüften, Hautton, Muttermale, Tattoos und Schamhaar identisch. Nicht verschönern, nicht schlanker, die Brüste nicht vergrößern.",
+    en: "SAME WOMAN as in all reference images. Identical face, identical hair in color, length and texture, identical body proportions, identical breast shape and size, identical hips, same skin tone, same moles and tattoos. Do not beautify, do not slim, do not enlarge the breasts, keep her exact body.",
+    de: "Dieselbe Frau wie auf allen Referenzbildern. Gesicht, Haarfarbe, -länge und -struktur, Proportionen, Brustform und -größe, Hüften, Hautton, Muttermale und Tattoos identisch. Nicht verschönern, nicht schlanker, die Brüste nicht vergrößern.",
+  },
+  // Block 2: Rasur ist ein fester Zustand.
+  shaved: {
+    en: "completely shaved, smooth vulva, no pubic hair at all",
+    de: "komplett rasiert, glatte Vulva, kein Schamhaar",
+    negative: "no pubic hair, no stubble shadow",
+  },
+  shavedPenis: {
+    en: "his penis is cleanly shaved at the base",
+    de: "sein Penis ist an der Basis rasiert",
   },
   maleAnon: {
     en: "The man is anonymous: only his torso, arms, thighs and hips visible, his head out of frame. One hand partly out of frame. No male face visible.",
@@ -55,8 +65,8 @@ export const BLOCKS = {
 
   // Kompaktfassungen: greifen im Kurzmodus und auf der Kürzungsleiter.
   identityCompact: {
-    en: "SAME WOMAN as in the reference images: identical face, identical hair, identical body, same moles, same pubic hair. Do not beautify.",
-    de: "Dieselbe Frau wie auf den Referenzbildern: Gesicht, Haare, Körper, Muttermale und Schamhaar identisch. Nicht verschönern.",
+    en: "SAME WOMAN as in the reference images: identical face, identical hair, identical body, same moles. Do not beautify.",
+    de: "Dieselbe Frau wie auf den Referenzbildern: Gesicht, Haare, Körper und Muttermale identisch. Nicht verschönern.",
   },
   maleAnonCompact: {
     en: "The man is anonymous, only torso, arms and thighs visible, head out of frame, no male face.",
@@ -203,6 +213,13 @@ export const HEAD_MODES = [
   { id: "turned_away", label: "Abgewandt", en: "Head turned away from the camera, back of the head or hard profile, face not toward the viewer.", de: "Kopf von der Kamera abgewandt, Hinterkopf oder hartes Profil, Gesicht nicht zum Betrachter." },
   { id: "looking_back", label: "Über die Schulter", en: "Head turned back over the shoulder toward the camera.", de: "Kopf über die Schulter zurück zur Kamera gedreht." },
   { id: "looking_at_camera", label: "Blick in die Kamera", en: "Head turned toward the camera, eyes to the lens.", de: "Kopf zur Kamera gedreht, Blick in die Linse." },
+];
+
+// Block 1: der Mann im Bild ist eine Kopfwahl, kein Schalter.
+export const HIS_HEAD_MODES = [
+  { id: "as_in_template", label: "Nicht im Bild" },
+  { id: "anonymous", label: "Nur Koerper" },
+  { id: "visible", label: "Gesicht sichtbar" },
 ];
 
 // X4: Pflichtphrase, sobald ein Kopf gefordert ist.
@@ -435,7 +452,14 @@ const OVERRIDES = {
 
 // Die Datenbank kennt nur ihre eigene id: der Slug steht im Feld "slug" und wird zur Arbeits-id.
 export const withSlug = (rows = []) =>
-  (rows ?? []).map((row) => ({ ...row, dbId: row.id, id: row.slug || row.id }));
+  (rows ?? []).map((row) => {
+    const slug = row.slug || row.id;
+    return { ...row, id: slug,
+      ...(OVERRIDES[slug] ?? {}),
+      her_face_in_frame: FACE_ANCHOR[slug]?.[0] ?? true,
+      frame_anchor: FACE_ANCHOR[slug]?.[1] ?? "",
+      dbId: row.id };
+  });
 
 export const SCENES = RAW_SCENES.map((scene) => ({
   ...scene,

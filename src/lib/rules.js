@@ -1,7 +1,7 @@
 // Availability engine and prompt checks. Used unchanged by the page and by the server.
 import {
-  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HOLDERS, KEEP_LOCKED, LIGHTS,
-  OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
+  ACCESS_SCENES, AMOUNTS, ANATOMY_ITEMS, ASSERTIONS, CAMERAS, ENVIRONMENTS, HIS_HEAD_MODES, HOLDERS, KEEP_LOCKED,
+  LIGHTS, OUTFIT_ACCESS, OUTFITS, PEN_STATES, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
 // R81
@@ -32,10 +32,11 @@ const FIXED_PEN_REASON = {
 
 const FIELD_OPTIONS = {
   cameraId: CAMERAS, lightId: LIGHTS, envId: ENVIRONMENTS, toyId: TOYS, holderId: HOLDERS,
-  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS,
+  penState: PEN_STATES, toyState: TOY_STATES, amount: AMOUNTS, outfit: OUTFITS, hisHeadMode: HIS_HEAD_MODES,
 };
 
 const FIELD_KEYS = {
+  hisHeadMode: "hisHead",
   cameraId: "camera", lightId: "light", envId: "env", toyId: "toy",
   holderId: "holder", penState: "pen", toyState: "toyState", amount: "amount", outfit: "outfit",
 };
@@ -46,19 +47,19 @@ const HIM_DETAIL_OK = ["guide_in"];
 const DETAIL_CAMERAS = ["cam_detail", "cam_face_detail"];
 
 // Q11/Q12: wie viele Referenzen gebraucht werden und ob ein Gesicht Pflicht ist.
-export function minReferences(scene, { himVisible = false, baseUsable = true, baseFrontal = true } = {}) {
+export function minReferences(scene, { himIdentified = false, baseUsable = true, baseFrontal = true } = {}) {
   // Szenen ohne Gesicht: eine untere Referenz, Gesichtsregel aus.
   if (scene?.her_face_in_frame === false) return 1;
   if (!baseUsable || !baseFrontal) return 2;
-  return himVisible || riskOf(scene) === "high" ? 2 : 1;
+  return himIdentified || riskOf(scene) === "high" ? 2 : 1;
 }
 
 // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der gewählten Referenzen.
-export function referencePlan({ scene, mode, himVisible = false, baseUsable = true, baseFrontal = true, refs = [] }) {
+export function referencePlan({ scene, mode, himIdentified = false, baseUsable = true, baseFrontal = true, refs = [] }) {
   if (mode === "mode_background") return { need: 0, faceRequired: false, blocked: false, warn: "" };
   const faceRule = scene?.her_face_in_frame !== false;
   const tags = new Set((refs ?? []).flatMap((ref) => ref?.coverage ?? []));
-  const need = minReferences(scene, { himVisible, baseUsable, baseFrontal });
+  const need = minReferences(scene, { himIdentified, baseUsable, baseFrontal });
   const hasFace = tags.has("face") || tags.has("full");
   return {
     need,
@@ -77,9 +78,9 @@ export function referencePlan({ scene, mode, himVisible = false, baseUsable = tr
 // Greyed-out options, their reason and the values the scene forces.
 export function computeAvailability(input) {
   const { scene, scenes = [], cameraId, envId, lightId, toyId, holderId, penState, toyState, amount, resolution } = input;
-  const { outfit = "nude", himVisible = false, hasHimSet = false, sourceIsResult = false } = input;
+  const { outfit = "nude", hasHimSet = false, sourceIsResult = false, hisHeadMode = "as_in_template" } = input;
   const { refCount = 0, faceProtect = true } = input;
-  const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {} };
+  const disabled = { camera: {}, light: {}, env: {}, toy: {}, holder: {}, pen: {}, toyState: {}, amount: {}, outfit: {}, resolution: {}, scene: {}, hisHead: {} };
   const autoSet = {};
   const warnings = [];
   const withMan = Boolean(scene?.with_man);
@@ -90,6 +91,11 @@ export function computeAvailability(input) {
   const allowedCameras = scene?.cameras ?? [];
   const allowedEnvs = scene?.env_allowed ?? [];
   const risk = riskOf(scene);
+
+  // Block 1: der Kopfmodus entscheidet, ob und wie du im Bild bist.
+  const himPresent = hisHeadMode !== "as_in_template" && withMan;
+  const himIdentified = hisHeadMode === "visible" && withMan;
+  const hisHead = {};
 
   // Cameras
   for (const camera of CAMERAS) {
@@ -187,19 +193,20 @@ export function computeAvailability(input) {
   }
 
   // Du im Bild (R62–R72)
-  const himOn = himVisible && withMan;
-  if (himVisible && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
-  if (himOn) {
+  if (hisHeadMode !== "as_in_template" && !withMan) warnings.push("Soloszene, du bist nicht im Bild.");
+  if (himPresent && !hasHimSet) warnings.push("Referenzen von dir noetig.");
+  if (himIdentified) {
     disabled.camera.cam_pov = "POV zeigt dein Gesicht nicht.";
     disabled.camera.cam_pov_low = "POV zeigt dein Gesicht nicht.";
     if (!HIM_DETAIL_OK.includes(scene?.id)) {
-      disabled.camera.cam_detail = "Detailaufnahme zeigt dich nicht vollständig.";
-      disabled.camera.cam_face_detail = "Detailaufnahme zeigt dich nicht vollständig.";
+      disabled.camera.cam_detail = "Detailaufnahme zeigt dein Gesicht nicht.";
+      disabled.camera.cam_face_detail = "Detailaufnahme zeigt dein Gesicht nicht.";
     }
     if (!scene?.his_face_possible) warnings.push("Dein Gesicht ist in dieser Position nicht sichtbar.");
-    if (scene?.id === "cum_face" || scene?.id === "face_sitting") warnings.push("Torso meist außerhalb, keine Wiedererkennung.");
     if (resolution === "1K") warnings.push("2K ist mit dir im Bild empfohlen.");
-    if (!hasHimSet) warnings.push("Referenzen von dir nötig.");
+  }
+  if (himIdentified && allowedCameras.length && !allowedCameras.some((id) => !disabled.camera[id])) {
+    hisHead.visible = "Diese Szene bietet nur POV. Waehle 'Nur Koerper'.";
   }
 
   // Warnings
@@ -224,9 +231,9 @@ export function computeAvailability(input) {
     if (risk === "high" && resolution !== "4K") warnings.push("Risikoszene mit Gesicht: 4K empfohlen.");
   }
   // R67/R72/R73: Mindestzahl der Referenzen.
-  const needed = minReferences(scene, { himVisible: himVisible && withMan });
+  const needed = minReferences(scene, { himIdentified });
   if (refCount < needed) {
-    warnings.push(`${needed} Referenzen nötig${himVisible ? " (du bist im Bild)" : risk === "high" ? " (Risikoszene)" : ""}.`);
+    warnings.push(`${needed} Referenzen nötig${himIdentified ? " (du bist im Bild)" : risk === "high" ? " (Risikoszene)" : ""}.`);
   }
   if (outfit === "keep" && sourceIsResult) warnings.push("Drift: das Ergebnis als Vorlage verändert die Frau. Besser das Original als Referenz setzen.");
 
@@ -245,7 +252,7 @@ export function computeAvailability(input) {
   const bodyCheck = Boolean(scene) && scene.her_face_in_frame === false;
 
   return {
-    disabled, autoSet, warnings, risk,
+    disabled, autoSet, warnings, risk, hisHead,
     handAction,
     suggestedResolution: risk === "high" || fluid !== "none" ? "2K" : "1K",
     show: {
@@ -297,8 +304,10 @@ export function resolveSelection({ scene, scenes = [], selection }) {
         changes.push({ field, reason });
         changed = true;
       } else if (field === "cameraId") {
-        current.envId = scene?.default_env ?? "env_bed";
-        changes.push({ field, reason: "Keine Perspektive für dieses Umfeld, Umfeld zurückgesetzt." });
+        const fallback = ["cam_third", "cam_third_low", "cam_detail", "cam_face_detail"]
+          .find((id) => !availability.disabled.camera[id] && (scene?.cameras ?? []).includes(id));
+        current.cameraId = fallback ?? "";
+        changes.push({ field, reason: fallback ? "Perspektive gewechselt." : "Keine Perspektive moeglich." });
         changed = true;
       } else if (current[field]) {
         current[field] = "";
@@ -344,21 +353,26 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   const availability = computeAvailability({ ...selection, scene, scenes });
   const disabled = availability.disabled;
   const problems = [];
+  // Block 1: festgelegte Werte sind keine Fehler, auch wenn sie als gesperrt gelten.
+  const forced = availability.autoSet;
+  const isForced = (field, value) => forced[field] != null && forced[field] === value;
 
   if (disabled.camera[selection.cameraId]) problems.push(disabled.camera[selection.cameraId]);
   if (selection.envId && disabled.env[selection.envId]) problems.push(disabled.env[selection.envId]);
   if (selection.lightId && disabled.light[selection.lightId]) problems.push(disabled.light[selection.lightId]);
   if (selection.toyId && disabled.toy[selection.toyId]) problems.push(disabled.toy[selection.toyId]);
   if (selection.holderId && disabled.holder[selection.holderId]) problems.push(disabled.holder[selection.holderId]);
-  if (selection.penState && disabled.pen[selection.penState]) problems.push(disabled.pen[selection.penState]);
-  if (selection.toyState && disabled.toyState[selection.toyState]) problems.push(disabled.toyState[selection.toyState]);
+  if (selection.penState && disabled.pen[selection.penState] && !isForced("penState", selection.penState)) problems.push(disabled.pen[selection.penState]);
+  if (selection.toyState && disabled.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(disabled.toyState[selection.toyState]);
   if (selection.amount && disabled.amount[selection.amount]) problems.push(disabled.amount[selection.amount]);
   if (selection.outfit && disabled.outfit[selection.outfit]) problems.push(disabled.outfit[selection.outfit]);
-  if (selection.himVisible && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
+  if (selection.hisHeadMode !== "as_in_template" && selection.hisHeadMode && !selection.himAssetId) problems.push("Referenzen von dir noetig.");
+  if (availability.disabled.hisHead?.[selection.hisHeadMode]) problems.push(availability.disabled.hisHead[selection.hisHeadMode]);
+  if (!selection.cameraId) problems.push("Keine Perspektive moeglich.");
 
   // R67/R72/R73: ohne genug Referenzen startet kein Lauf.
   const refs = (selection.identityAssetIds ?? []).filter(Boolean).length;
-  const needed = minReferences(scene, { himVisible: Boolean(selection.himVisible) });
+  const needed = minReferences(scene, { himIdentified: selection.hisHeadMode === "visible" });
   if (refs < needed) {
     problems.push(scene.her_face_in_frame === false
       ? "Mindestens eine Referenz nötig."
