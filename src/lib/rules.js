@@ -7,9 +7,10 @@ import {
 } from "@/lib/sceneCatalog";
 
 // R81
+// Nur Übertreibungen, die das Bild kaputt machen. Qualitätswörter wie "photorealistic",
+// "cinematic" oder "8k" stehen hier nicht: die Prüfung verlangt sie selbst im Look-Block.
 export const FORBIDDEN = [
-  "photorealistic", "8k", "cinematic", "hyperdetailed", "explosive", "massive", "fountain",
-  "jet", "spray", "gush", "huge load", "thick white", "bokeh", "studio light", "shallow depth of field",
+  "explosive", "massive", "fountain", "jet", "spray", "gush", "huge load", "thick white",
 ];
 
 // Risiko als Enum risk_low | risk_mid | risk_high; alte Werte bleiben lesbar.
