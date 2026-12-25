@@ -241,6 +241,24 @@ const sceneSlots = (ids) => [
   ["pose", ids.poseAssetId],
 ];
 
+// Verankerte Referenzen: was in den IdentitySets steht, gilt bei jedem Lauf.
+// Fehlt die Auswahl im Aufruf, kommen sie zum Zug, statt den Lauf abzulehnen.
+const withAnchored = async (base44, input) => {
+  const sets = (await base44.entities.IdentitySet.list({ limit: 20 })).items ?? [];
+  const her = sets
+    .filter((set) => (set.kind ?? "her") !== "him")
+    .sort((a, b) => Number(Boolean(b.is_default)) - Number(Boolean(a.is_default)))[0];
+  const him = sets.find((set) => set.kind === "him");
+  const herIds = (her?.asset_ids ?? []).filter(Boolean).slice(0, 3);
+  const himIds = (him?.asset_ids ?? []).filter(Boolean).slice(0, 2);
+  return {
+    ...input,
+    identityAssetIds: input.identityAssetIds?.length ? input.identityAssetIds : herIds,
+    himAssetId: input.himAssetId || himIds[0] || null,
+    himFaceAssetId: input.himFaceAssetId || himIds[1] || null,
+  };
+};
+
 // Szenen werden über ihren Slug angesprochen, nicht über die Datenbank-id.
 const loadScenes = async (base44, sceneId) => {
   const scenes = withSlug((await base44.entities.Scene.list({ limit: 100 })).items ?? []);
@@ -258,7 +276,8 @@ export const prepareScene = createServerFn({ method: "POST" })
     ...SelectionInput,
     ...SlotInput,
   }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data: input, context }) => {
+    const data = await withAnchored(context.getBase44(), input);
     if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
     const { scene, scenes } = await loadScenes(context.getBase44(), data.sceneId);
     if (!scene) return { status: 400, error: "Szene nicht gefunden." };
@@ -342,9 +361,11 @@ export const runScene = createServerFn({ method: "POST" })
     ...SelectionInput,
     ...SlotInput,
   }))
-  .handler(async ({ data, context }) => {
-    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
+  .handler(async ({ data: input, context }) => {
     const base44 = context.getBase44();
+    // Die verankerten Referenzen gelten auch dann, wenn die Auswahl leer ankommt.
+    const data = await withAnchored(base44, input);
+    if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
     const { scene, scenes } = await loadScenes(base44, data.sceneId);
 
     // Section 7: the same rules as the page, answered with 409.
