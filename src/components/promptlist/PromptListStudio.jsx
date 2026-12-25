@@ -65,7 +65,7 @@ export default function PromptListStudio() {
     if (all.length > prompts.length) toast(`Es werden die ersten ${prompts.length} von ${all.length} Prompts geprüft.`);
     setChecking(true);
     const draft = prompts.map((prompt, index) => ({
-      key: `${Date.now()}-${index}`, original: prompt, prompt, title: "", problems: [], aspect: "", status: "checking", image: null, assetId: null, error: null, saved: false, saving: false,
+      key: `${Date.now()}-${index}`, original: prompt, prompt, title: "", tags: [], problems: [], aspect: "", status: "checking", image: null, assetId: null, error: null, saved: false, saving: false,
     }));
     setItems(draft);
     try {
@@ -81,7 +81,7 @@ export default function PromptListStudio() {
         setItems((current) => current.map((item, index) => {
           const hit = result?.items?.[index - start];
           if (index < start || index >= start + CHUNK || !hit) return item;
-          return { ...item, prompt: hit.prompt, title: hit.title ?? item.title, problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
+          return { ...item, prompt: hit.prompt, title: hit.title ?? item.title, tags: (hit.tags ?? []).length ? hit.tags : item.tags, problems: hit.problems ?? [], aspect: hit.aspect ?? "", status: "ready" };
         }));
       }
     } catch {
@@ -109,7 +109,7 @@ export default function PromptListStudio() {
         title: (item.title || `Prompt ${index + 1}`).slice(0, 60),
         text: item.prompt,
         target_model: model,
-        tags: [],
+        tags: item.tags ?? [],
         is_favorite: false,
         usage_count: 0,
       });

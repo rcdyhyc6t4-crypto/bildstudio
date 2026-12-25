@@ -163,8 +163,8 @@ export const checkPrompts = createServerFn({ method: "POST" })
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
         : local;
       // Ein fest eingestelltes Format bleibt gesetzt, auch wenn das Modell etwas anderes zurückgibt.
-      // Der Titel aus der ersten Zeile gilt, wenn das Modell keinen liefert.
-      items.push({ ...merged, title: merged.title || local.title, aspect: data.aspect !== "auto" ? data.aspect : merged.aspect });
+      // Der Name vor @Image1 gilt, sonst der Titel des Modells.
+      items.push({ ...merged, title: local.title || merged.title, aspect: data.aspect !== "auto" ? data.aspect : merged.aspect });
     }
     return { items, limit, hard: hardLimit(limit) };
   });

@@ -81,8 +81,21 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
 
   // Viele Listen beginnen mit einer deutschen Bezeichnung: die gehört in den Titel.
   let suggested = "";
+  // Der Name ist genau der Teil vor @Image1.
+  const marker = text.search(/@\s*(?:image|img|ref|bild)\s*1\b/i);
+  if (marker > 0) {
+    const name = text.slice(0, marker)
+      .replace(/\s*[–-]\s*\d{1,2}\s*:\s*\d{1,2}\s*$/, "")
+      .replace(/[\s:–-]+$/, "")
+      .trim();
+    if (name) {
+      suggested = name.slice(0, 60);
+      text = text.slice(marker);
+      problems.push("Der Name ist der Teil vor @Image1.");
+    }
+  }
   const head = text.match(/^([^\n\u2028]{3,80})[\n\u2028]\s*([\s\S]{120,})$/);
-  if (head && !/\.\s*$/.test(head[1])) {
+  if (!suggested && head && !/\.\s*$/.test(head[1])) {
     suggested = head[1].replace(/\s*[–-]\s*\d{1,2}\s*:\s*\d{1,2}\s*$/, "").trim();
     text = head[2].trim();
     if (suggested) problems.push("Die Bezeichnung aus der ersten Zeile wurde als Titel übernommen.");

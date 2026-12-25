@@ -21,6 +21,7 @@ Aufgaben:
 6. Probleme kurz auf Deutsch auflisten (je ein Satz), leer lassen, wenn nichts zu ändern war.
 7. Seitenverhältnis nur nennen, wenn es im Text stand.
 8. Gib einen kurzen deutschen Titel (höchstens 6 Wörter), der die Szene benennt, z. B. "Hockend auf Dildo · Froschperspektive".
+9. Gib 3 bis 6 Schlagwörter auf Deutsch, klein geschrieben, ohne Doppelte: Handlung (anal, vaginal, oral, solo, squirting, creampie), Spielzeug (dildo, vibrator, satisfyer), Haltung (doggy, reitend, liegend, hockend, stehend), Kamera (pov, nah, frontal, tief). Keine Zahlen, keine Formatangaben.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 
@@ -33,8 +34,9 @@ const SCHEMA = {
     title: { type: "string", description: "Kurzer deutscher Name der Szene, höchstens 6 Wörter" },
     problems: { type: "array", items: { type: "string" }, description: "Was falsch war, auf Deutsch, je ein kurzer Satz" },
     aspect_ratio: { type: "string", description: "9:16, 3:4, 1:1, 16:9 oder leer" },
+    tags: { type: "array", items: { type: "string" }, description: "3 bis 6 deutsche Schlagwörter, klein geschrieben" },
   },
-  required: ["corrected", "problems", "title"],
+  required: ["corrected", "problems", "title", "tags"],
 };
 
 export async function checkPrompt(base44, { prompt, limit, aspect, format }) {
@@ -54,5 +56,6 @@ ${prompt}`,
     title: String(answer?.title ?? "").trim().slice(0, 60),
     problems: (answer.problems ?? []).map(String).slice(0, 6),
     aspect: String(answer.aspect_ratio ?? aspect ?? "").trim(),
+    tags: [...new Set((answer.tags ?? []).map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 6),
   };
 }

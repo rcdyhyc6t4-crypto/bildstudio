@@ -29,6 +29,13 @@ export default function PromptCard({ item, index, hard, canGenerate, busy, onPro
         onChange={(event) => onTitle(event.target.value)}
         className="h-9"
       />
+      {(item.tags ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {item.tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">{tag}</span>
+          ))}
+        </div>
+      )}
 
       {item.problems.length > 0 && (
         <ul className="space-y-0.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-[12px]">

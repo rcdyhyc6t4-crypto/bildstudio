@@ -100,6 +100,8 @@ function PromptsPage() {
         return base44.entities.PromptSnippet.update(snippet.id, {
           text: hit.prompt,
           title: (hit.title || snippet.title || "").slice(0, 60),
+          // Schlagwörter entstehen bei der Prüfung mit.
+          tags: (hit.tags ?? []).length ? hit.tags : (snippet.tags ?? []),
           target_model: snippet.target_model || DEFAULT_EDIT_MODEL,
         }).catch(() => null);
       }));
@@ -124,11 +126,29 @@ function PromptsPage() {
           <Button size="sm" onClick={() => setCreating(true)}><Plus /> Neuer Prompt</Button>
         </div>
       </div>
-      <div className="mb-4 grid gap-2 md:grid-cols-[2fr_1fr_1fr]">
+      <div className="mb-2 grid gap-2 md:grid-cols-[2fr_1fr]">
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Titel oder Text suchen" className="h-11 md:h-9" />
-        <OptionSelect label="Tag" value={tag} onChange={setTag} options={[["all", "Alle Tags"], ...tags.map((entry) => [entry, entry])]} />
         <OptionSelect label="Modell" value={model} onChange={setModel} options={[["all", "Alle Modelle"], ...VENICE_EDIT_MODEL_OPTIONS]} />
       </div>
+
+      {/* Schlagwörter zum Antippen: das findet einen Prompt am schnellsten. */}
+      {tags.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
+          <span className="text-[13px] text-muted-foreground">Tags</span>
+          <Button size="sm" variant={tag === "all" ? "secondary" : "outline"} onClick={() => setTag("all")}>Alle</Button>
+          {tags.map((entry) => (
+            <Button
+              key={entry}
+              size="sm"
+              variant={tag === entry ? "secondary" : "outline"}
+              onClick={() => setTag(tag === entry ? "all" : entry)}
+            >
+              {entry}
+            </Button>
+          ))}
+        </div>
+      )}
+      {!tags.length && <div className="mb-4" />}
 
       {!isPending && !items.length ? (
         <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">Hier erscheinen deine gespeicherten Prompts.</p>
