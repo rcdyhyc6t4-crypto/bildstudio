@@ -101,6 +101,14 @@ const writeBaseId = (id) => {
   try { if (id) localStorage.setItem(BASE_KEY, id); else localStorage.removeItem(BASE_KEY); } catch { /* Speicher gesperrt */ }
 };
 
+// Ein geworfener Fehler wird benannt, sonst sucht man ihn im Dunkeln.
+const thrownError = (thrown, step) => {
+  const status = thrown?.status ?? thrown?.response?.status ?? 0;
+  const raw = thrown?.data?.error || thrown?.data?.message || thrown?.message || thrown;
+  const message = typeof raw === "string" ? raw : JSON.stringify(raw);
+  return { status, error: `${step}: ${String(message).slice(0, 300)}`, retryable: status === 0 || status >= 500 };
+};
+
 const errorText = (error) => {
   if (error.status === 402) return "Dein Venice-Guthaben ist leer. Bitte im Venice-Dashboard aufladen.";
   if (error.status === 429) return "Gerade zu viele Anfragen. Bitte kurz warten und nochmal versuchen.";
@@ -430,8 +438,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
         setResult((current) => (current ? { ...current, verdictBackground, verdictSubject, findings: check.findings } : current));
         if (verdictSubject === "fail") setBgFails((value) => value + 1);
       }
-    } catch {
-      setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
+    } catch (thrown) {
+      setError(thrownError(thrown, "Der Lauf hat nicht geklappt"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -582,18 +590,28 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setDropped(response.dropped_roles ?? []);
 
       const { width, height } = await imageSize(response.image);
-      const asset = await uploadAsset({
-        dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
-      });
-      const run = await base44.entities.Run.create({
-        scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
-        asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
-        source: state.source,
-        identity_asset_id: herRefs[0]?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
-        env_asset_id: envAsset[0]?.id ?? "",
-        credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
-      });
+      // Ein bezahltes Bild darf nicht verloren gehen: scheitert das Speichern,
+      // bleibt das Bild sichtbar und der Grund steht daneben.
+      let asset = null;
+      let run = null;
+      try {
+        asset = await uploadAsset({
+          dataUrl: response.image, width, height, kind: "result",
+          extra: { prompt: payload.prompt, model, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
+        });
+        run = await base44.entities.Run.create({
+          scene_id: scene.id, prompt_en: payload.prompt, model, resolution: state.resolution,
+          asset_id: asset.id, parent_asset_id: base[0]?.id ?? "",
+          source: state.source,
+          identity_asset_id: herRefs[0]?.id ?? "", identity_asset_id_him: himRef?.id ?? "",
+          env_asset_id: envAsset[0]?.id ?? "",
+          credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
+        });
+      } catch (thrown) {
+        setResult({ image: response.image, width, height, credits: response.credits_estimate ?? null });
+        setError(thrownError(thrown, "Das Bild ist da, aber nicht in der Bibliothek gespeichert"));
+        return;
+      }
       setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
       setRefsChanged(false);
       markPending(false);
@@ -642,8 +660,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
         // R120: zwei Fehlschläge machen die Szene dauerhaft risikoreich.
         if (anatomy.verdict_anatomy === "fail") setFails((current) => ({ ...current, [scene.id]: countFail(scene.id) }));
       }
-    } catch {
-      setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
+    } catch (thrown) {
+      setError(thrownError(thrown, "Der Lauf hat nicht geklappt"));
     } finally {
       lock.current = false;
       setBusy(false);

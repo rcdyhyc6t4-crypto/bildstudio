@@ -107,8 +107,10 @@ export default function RecreateStudio() {
         await base44.entities.Run.update(record.id, { verdict_anatomy: verdictPose, findings: check.findings }).catch(() => {});
         setResult((current) => (current ? { ...current, verdictPose, verdictPersons, verdictHead, findings: check.findings } : current));
       }
-    } catch {
-      setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
+    } catch (thrown) {
+      // Der Grund wird benannt, sonst sucht man ihn im Dunkeln.
+      const raw = thrown?.data?.error || thrown?.data?.message || thrown?.message || thrown;
+      setError({ status: 0, error: `Der Lauf hat nicht geklappt: ${String(typeof raw === "string" ? raw : JSON.stringify(raw)).slice(0, 300)}`, retryable: true });
     } finally {
       setBusy(false);
     }

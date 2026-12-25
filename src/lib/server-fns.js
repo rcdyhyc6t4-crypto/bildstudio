@@ -260,11 +260,16 @@ const withAnchored = async (base44, input) => {
   const herIds = (her?.asset_ids ?? []).filter(Boolean).slice(0, 3);
   // Zwei feste Plätze: erst Ganzkörper, dann Gesicht.
   const himIds = (him?.asset_ids ?? []).slice(0, 2);
+  // Ein gelöschtes Bild in der Verankerung darf den Lauf nicht sprengen.
+  const alive = async (ids) => {
+    const checked = await Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).then(() => id).catch(() => null)));
+    return checked.filter(Boolean);
+  };
   return {
     ...input,
-    identityAssetIds: input.identityAssetIds?.length ? input.identityAssetIds : herIds,
-    himAssetId: input.himAssetId || himIds[0] || null,
-    himFaceAssetId: input.himFaceAssetId || himIds[1] || null,
+    identityAssetIds: input.identityAssetIds?.length ? input.identityAssetIds : await alive(herIds),
+    himAssetId: input.himAssetId || (await alive(himIds.slice(0, 1)))[0] || null,
+    himFaceAssetId: input.himFaceAssetId || (await alive(himIds.slice(1)))[0] || null,
   };
 };
 
@@ -406,9 +411,14 @@ export const runScene = createServerFn({ method: "POST" })
     // Nur was der Prompt braucht, reist mit: ohne Spielzeug kein Spielzeugbild.
     const toyWanted = Boolean(scene?.toy_allowed && data.toyId);
     const toyImageUrl = data.toyAssetId ? null : (TOYS.find((toy) => toy.id === data.toyId)?.img ?? null);
-    for (const [role, id] of sceneSlots({ ...data, toyWanted, toyImageUrl })) {
-      if (!id) continue;
-      urls[role] = String(id).startsWith("http") ? await fetchImageAsDataUrl(id) : await loadAssetImage(base44, id);
+    try {
+      for (const [role, id] of sceneSlots({ ...data, toyWanted, toyImageUrl })) {
+        if (!id) continue;
+        urls[role] = String(id).startsWith("http") ? await fetchImageAsDataUrl(id) : await loadAssetImage(base44, id);
+      }
+    } catch (error) {
+      // Ein fehlendes oder gesperrtes Bild wird benannt, nicht verschluckt.
+      return { status: 0, error: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}). Bitte Basisbild und Referenzen neu wählen.` };
     }
     // R84: mit weniger als vier Bildern tritt das Umfeldbild an die Stelle des Basisbilds.
     if (data.envAssetId && info.maxInputImages < 4 && urls.env) {
@@ -547,7 +557,9 @@ export const runBackground = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     const info = await readEditModelInfo(data.model);
     // N5: das Umfeldbild wird nie Basis, immer zweites Bild.
-    const images = [await loadAssetImage(base44, data.baseAssetId), await loadAssetImage(base44, data.envAssetId)];
+    const images = await Promise.all([loadAssetImage(base44, data.baseAssetId), loadAssetImage(base44, data.envAssetId)])
+      .catch((error) => ({ failed: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}).` }));
+    if (images.failed) return { status: 0, error: images.failed };
     if (data.mask) images.splice(1, 0, data.mask);
     if (images.length > info.maxInputImages) {
       return { status: 413, error: `Dieses Modell nimmt höchstens ${info.maxInputImages} Bilder.` };
@@ -816,7 +828,11 @@ export const runRecreate = createServerFn({ method: "POST" })
       return { status: 413, error: `Dieses Modell nimmt höchstens ${info.maxInputImages} Bilder.` };
     }
     const images = [];
-    for (const id of ids) images.push(await loadAssetImage(base44, id));
+    try {
+      for (const id of ids) images.push(await loadAssetImage(base44, id));
+    } catch (error) {
+      return { status: 0, error: `Ein Bild konnte nicht geladen werden (${String(error?.message ?? error)}).` };
+    }
     const result = await runEdit({
       model: data.model, prompt: data.prompt, images, aspect: "auto", resolution: data.resolution, resolutions: info.resolutions,
     });

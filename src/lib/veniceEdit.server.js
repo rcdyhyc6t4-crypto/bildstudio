@@ -93,7 +93,19 @@ export async function runEdit({ model, prompt, images, aspect, resolution, resol
   if (!result.response) return result;
 
   const mediaType = result.response.headers.get("content-type")?.split(";")[0] ?? "image/png";
+  // Antwortet Venice mit JSON statt Bytes, steht das Bild als URL darin.
+  if (mediaType.includes("json")) {
+    const body = await result.response.json().catch(() => null);
+    const url = body?.images?.[0] ?? body?.url ?? body?.data?.[0]?.url ?? null;
+    if (!url) return { status: 0, error: "Venice hat kein Bild geliefert." };
+    const download = await fetch(url).catch(() => null);
+    if (!download?.ok) return { status: 0, error: "Das Bild von Venice konnte nicht geladen werden." };
+    const type = download.headers.get("content-type")?.split(";")[0] ?? "image/png";
+    const bytes = Buffer.from(await download.arrayBuffer());
+    return { mediaType: type, bytes, image: `data:${type};base64,${bytes.toString("base64")}` };
+  }
   const bytes = Buffer.from(await result.response.arrayBuffer());
+  if (!bytes.length) return { status: 0, error: "Venice hat ein leeres Bild geliefert." };
   return { mediaType, bytes, image: `data:${mediaType};base64,${bytes.toString("base64")}` };
 }
 
