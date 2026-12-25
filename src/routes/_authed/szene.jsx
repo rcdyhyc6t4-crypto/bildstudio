@@ -224,28 +224,27 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   useEffect(() => { setFails(readFails()); }, []);
 
-  // Sets sind nur Komfort: beim Öffnen wird die letzte Wahl daraus geladen.
+  // Die verankerten Referenzen werden einmal beim Öffnen geladen. Danach gehört
+  // die Auswahl dem Nutzer: wer etwas entfernt, bekommt es nicht zurück.
+  const refsLoaded = useRef(false);
   useEffect(() => {
-    const list = (defaultSet?.asset_ids ?? []).filter(Boolean).slice(0, 3);
-    if (!list.length || herRefs.length) return;
+    if (refsLoaded.current) return;
+    const herIds = (defaultSet?.asset_ids ?? []).filter(Boolean).slice(0, 3);
+    const himIds = (himSet?.asset_ids ?? []).slice(0, 2);
+    if (!herIds.length && !himIds.some(Boolean)) return;
+    refsLoaded.current = true;
     let active = true;
-    Promise.all(list.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
-      .then((assets) => { if (active) setHerRefs(assets.filter(Boolean)); });
+    Promise.all([
+      Promise.all(herIds.map((id) => base44.entities.ImageAsset.get(id).catch(() => null))),
+      ...himIds.map((id) => (id ? base44.entities.ImageAsset.get(id).catch(() => null) : null)),
+    ]).then(([her, first, face]) => {
+      if (!active) return;
+      if (her?.length) setHerRefs(her.filter(Boolean));
+      if (first) setHimRef(first);
+      if (face) setHimFaceRef(face);
+    });
     return () => { active = false; };
-  }, [defaultSet?.id, herRefs.length]);
-
-  useEffect(() => {
-    const ids = (himSet?.asset_ids ?? []).filter(Boolean).slice(0, 2);
-    if (!ids.length || himRef) return;
-    let active = true;
-    Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)))
-      .then(([first, face]) => {
-        if (!active) return;
-        if (first) setHimRef(first);
-        if (face) setHimFaceRef(face);
-      });
-    return () => { active = false; };
-  }, [himSet?.id, himRef]);
+  }, [defaultSet?.id, himSet?.id]);
 
   // Ihre Auswahl bleibt verankert: zwei Bilder sind Pflicht, sie sollen nicht neu gewählt werden.
   const herAnchored = useRef("");
@@ -846,7 +845,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     const assetIds = refs.map((asset) => asset.id);
     try {
       if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: assetIds, is_default: true });
-      else await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
+      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Referenzen konnten nicht verankert werden.");
@@ -856,10 +855,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Die Du-Referenz bleibt verankert: Ganzkörper und Gesicht landen im Set
   // und werden beim nächsten Öffnen wieder gesetzt.
   const anchorHimRef = async (asset, face) => {
-    const assetIds = [asset?.id, face?.id].filter(Boolean);
+    // Zwei feste Plätze: Ganzkörper bleibt Ganzkörper, Gesicht bleibt Gesicht.
+    const assetIds = [asset?.id ?? "", face?.id ?? ""];
     try {
       if (himSet) await base44.entities.IdentitySet.update(himSet.id, { asset_ids: assetIds, is_default: true });
-      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
+      else if (assetIds.some(Boolean)) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Du-Referenz konnte nicht gespeichert werden.");
@@ -893,7 +893,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
     } else if (id === "himFace") {
       setHimFaceRef(null);
       anchorHimRef(himRef, null);
-    } else setHerRefs((current) => current.filter((entry) => entry.id !== id));
+    } else {
+      // Bewusst entfernt: auch die Verankerung wird leer, sonst käme das Bild zurück.
+      const next = herRefs.filter((entry) => entry.id !== id);
+      setHerRefs(next);
+      if (!next.length) anchorHerRefs([]);
+    }
     if (result) setRefsChanged(true);
   };
 

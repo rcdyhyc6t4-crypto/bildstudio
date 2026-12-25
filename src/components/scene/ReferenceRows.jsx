@@ -133,6 +133,16 @@ export default function ReferenceRows({ her = [], him, himFace, recent = [], onP
                 Gesicht
               </button>
             )}
+            <label className={`inline-flex h-8 items-center gap-1.5 self-center rounded-md border px-2.5 text-[13px] ${disabled || busy ? "opacity-50" : "cursor-pointer hover:border-primary"}`}>
+              <Upload className="h-3.5 w-3.5" /> Gesicht hochladen
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={disabled || busy}
+                onChange={(event) => { upload("himFace", event.target.files); event.target.value = ""; }}
+              />
+            </label>
           </div>
           <p className="text-[12px] text-muted-foreground">
             Beide bleiben verankert, bis du sie hier änderst. Das Gesichtsbild hilft nur, wenn dein Gesicht erkennbar sein soll.

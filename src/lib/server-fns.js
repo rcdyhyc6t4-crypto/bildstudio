@@ -244,13 +244,15 @@ const sceneSlots = (ids) => [
 // Verankerte Referenzen: was in den IdentitySets steht, gilt bei jedem Lauf.
 // Fehlt die Auswahl im Aufruf, kommen sie zum Zug, statt den Lauf abzulehnen.
 const withAnchored = async (base44, input) => {
-  const sets = (await base44.entities.IdentitySet.list({ limit: 20 })).items ?? [];
+  // Die Verankerung ist eine Zugabe: fällt sie aus, läuft der Aufruf trotzdem.
+  const sets = (await base44.entities.IdentitySet.list({ limit: 20 }).catch(() => null))?.items ?? [];
   const her = sets
     .filter((set) => (set.kind ?? "her") !== "him")
     .sort((a, b) => Number(Boolean(b.is_default)) - Number(Boolean(a.is_default)))[0];
   const him = sets.find((set) => set.kind === "him");
   const herIds = (her?.asset_ids ?? []).filter(Boolean).slice(0, 3);
-  const himIds = (him?.asset_ids ?? []).filter(Boolean).slice(0, 2);
+  // Zwei feste Plätze: erst Ganzkörper, dann Gesicht.
+  const himIds = (him?.asset_ids ?? []).slice(0, 2);
   return {
     ...input,
     identityAssetIds: input.identityAssetIds?.length ? input.identityAssetIds : herIds,
