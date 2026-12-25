@@ -512,6 +512,8 @@ const RecreateInput = {
   envAssetId: z.string().max(64),
   toyAssetId: z.string().max(64).nullish(),
   pubicHair: z.string().max(20).default("shaved"),
+  // X1: Kopfhaltung, nur in der Vorlagen-Nachstellung.
+  headMode: z.string().max(20).default("as_in_template"),
   extras: z.string().max(4000).default(""),
 };
 
@@ -541,10 +543,14 @@ export const prepareRecreate = createServerFn({ method: "POST" })
     // V12: zu kleine Vorlagen vorher hochskalieren.
     if (Math.min(template.width ?? 0, template.height ?? 0) < 1024) warnings.push("Die Vorlage ist kleiner als 1024 px. Sie wird vorher hochskaliert.");
     if (data.model === "qwen-edit-uncensored") warnings.push("Qwen hält die Vorlage oft nicht: Gesichter driften.");
+    // X3: ein Kopf im Bild braucht zwei Gesichtsreferenzen, sonst bleibt die Gesichtsprüfung aus.
+    const wantsHead = data.headMode !== "as_in_template";
+    if (wantsHead && !seen.man) warnings.push("Nur eine Gesichtsreferenz: eine zweite frontale Aufnahme macht das Gesicht im Bild stabiler.");
 
     const toyPos = data.toyAssetId ? (seen.man ? 5 : 4) : 0;
     const built = buildRecreatePrompt({
       hasMan: seen.man, toyPos, pubicHair: data.pubicHair, extras: data.extras,
+      headMode: data.headMode, templateHasHead: seen.head,
       charLimit: info.promptCharacterLimit ?? 1500,
     });
     const used = seen.man ? 4 : 3;
@@ -552,6 +558,8 @@ export const prepareRecreate = createServerFn({ method: "POST" })
     return {
       ...built,
       has_man: seen.man,
+      head_mode: data.headMode,
+      template_has_head: seen.head,
       warnings: [...warnings, ...built.warnings],
       cost_estimate: cost,
       credits_estimate: creditsOf(cost),
@@ -596,6 +604,7 @@ export const checkRecreate = createServerFn({ method: "POST" })
     templateAssetId: z.string().max(64),
     herAssetId: z.string().max(64).nullish(),
     himAssetId: z.string().max(64).nullish(),
+    headMode: z.string().max(20).default("as_in_template"),
   }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
@@ -605,7 +614,8 @@ export const checkRecreate = createServerFn({ method: "POST" })
       data.herAssetId ? loadAssetImage(base44, data.herAssetId).catch(() => null) : null,
       data.himAssetId ? loadAssetImage(base44, data.himAssetId).catch(() => null) : null,
     ]);
-    return recreateCheck({ resultImage, templateImage, herImage, himImage });
+    // X5/X7: Kopfhaltung entscheidet über head_visible und die abgeschwächte Pose-Prüfung.
+    return recreateCheck({ resultImage, templateImage, herImage, himImage, headMode: data.headMode });
   });
 
 export const getBalance = createServerFn({ method: "GET" })

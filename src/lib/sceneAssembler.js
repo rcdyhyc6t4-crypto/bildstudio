@@ -1,6 +1,6 @@
 // Assembles the prompt from the fixed blocks. Pure: the page shows it, the server sends it.
 import {
-  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET_OK, HOLDERS, LIGHTS, OUTFIT_COLORS,
+  AMOUNTS, BLOCKS, CAMERAS, ENVIRONMENTS, FEET_OK, HEAD_MODES, HEAD_PHRASE, HOLDERS, LIGHTS, OUTFIT_COLORS,
   OUTFIT_MODIFIERS, OUTFITS, PEN_STATES, PUBIC_HAIR, TOYS, TOY_STATES,
 } from "@/lib/sceneCatalog";
 
@@ -170,11 +170,19 @@ export function buildBackgroundPrompt({ light = null, extras = "", charLimit = 1
 }
 
 // V13: Modus "Vorlage nachstellen". Die Vorlage liefert alles Sichtbare, getauscht werden nur Personen und Raum.
-export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "shaved", extras = "", charLimit = 1500 } = {}) {
+export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "shaved", headMode = "as_in_template", templateHasHead = null, extras = "", charLimit = 1500 } = {}) {
   const hard = hardLimit(charLimit);
   const envPos = hasMan ? 4 : 3;
   const pubic = find(PUBIC_HAIR, pubicHair);
   const extra = String(extras ?? "").trim();
+  // X1: "Kopf wie in der Vorlage" fordert nichts, jede andere Wahl fordert einen Kopf.
+  const head = HEAD_MODES.find((entry) => entry.id === headMode && entry.id !== "as_in_template") ?? null;
+  // X2/X3: ohne Kopf in der Vorlage und ohne Kopfwunsch gilt IDENTITY_COMPACT, sonst die volle Form.
+  const headless = templateHasHead === false && !head;
+  const identityBlock = headless ? BLOCKS.identityCompact : BLOCKS.identity;
+  const warnings = [];
+  // X6: aus einem engen Ausschnitt wird ein weiterer.
+  if (head && templateHasHead === false) warnings.push("Bild muss weiter aufgezogen werden, Detailtiefe sinkt.");
 
   const en = [
     "Copy everything visible from image 1: pose, camera angle, framing, penetration point and depth, hand positions, toy and its position.",
@@ -184,10 +192,13 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "sh
     "Do not copy faces or bodies of the persons in image 1.",
     `Replace the room with the room in image ${envPos}.`,
     toyPos ? fillN(BLOCKS.toyRef.en, toyPos) : "",
-    BLOCKS.identity.en,
+    identityBlock.en,
     hasMan ? BLOCKS.maleIdentity.en : "",
     hasMan ? BLOCKS.penisCompact.en : "",
     pubic ? sentence(pubic.en) : "",
+    head ? head.en : "",
+    head ? "Framing may be wider than in image 1." : "",
+    head ? HEAD_PHRASE.en : "",
     extra,
     BLOCKS.amateurCore.en,
     BLOCKS.negativeCore.en,
@@ -202,10 +213,13 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "sh
     "Gesichter und Körper der Personen aus Bild 1 nicht übernehmen.",
     `Den Raum durch den Raum aus Bild ${envPos} ersetzen.`,
     toyPos ? fillN(BLOCKS.toyRef.de, toyPos) : "",
-    BLOCKS.identity.de,
+    identityBlock.de,
     hasMan ? BLOCKS.maleIdentity.de : "",
     hasMan ? BLOCKS.penisCompact.de : "",
     pubic ? sentence(pubic.de) : "",
+    head ? head.de : "",
+    head ? "Der Ausschnitt darf weiter sein als in Bild 1." : "",
+    head ? HEAD_PHRASE.de : "",
     extra,
     BLOCKS.amateurCore.de,
     BLOCKS.negativeCore.de,
@@ -222,9 +236,12 @@ export function buildRecreatePrompt({ hasMan = true, toyPos = 0, pubicHair = "sh
     limit: charLimit,
     hard,
     target: TARGET_CHARS,
-    // V8: das Seitenverhältnis hängt an der Vorlage.
+    // X8: das Seitenverhältnis hängt an der Vorlage, das Bild wird inhaltlich weiter.
     aspect_ratio: "auto",
-    warnings: over ? [`Der Prompt ist ${chars} Zeichen lang, erlaubt sind ${hard}. Bitte Extras leeren.`] : [],
+    // X2/X3: Gesichtsprüfung nur, wenn ein Kopf im Bild stehen soll.
+    head_visible: Boolean(head),
+    face_check: Boolean(head),
+    warnings: [...warnings, ...(over ? [`Der Prompt ist ${chars} Zeichen lang, erlaubt sind ${hard}. Bitte Extras leeren.`] : [])],
     dropped_roles: [],
     over,
   };

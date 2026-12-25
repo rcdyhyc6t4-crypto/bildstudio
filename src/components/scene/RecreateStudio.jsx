@@ -12,12 +12,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { downloadImage, imageSize } from "@/lib/editorUtils";
 import { markPending } from "@/lib/pendingPrompt";
-import { PUBIC_HAIR } from "@/lib/sceneCatalog";
+import { HEAD_MODES, PUBIC_HAIR } from "@/lib/sceneCatalog";
 import { checkRecreate, prepareRecreate, runRecreate } from "@/lib/server-fns";
 import { VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 const RESOLUTIONS = [["1K", "1K"], ["2K", "2K (empfohlen)"], ["4K", "4K"]];
-const DEFAULTS = { model: "flux-2-max-edit", resolution: "2K", pubicHair: "shaved", extras: "" };
+const DEFAULTS = { model: "flux-2-max-edit", resolution: "2K", pubicHair: "shaved", headMode: "as_in_template", extras: "" };
 
 // V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
 export default function RecreateStudio() {
@@ -92,15 +92,21 @@ export default function RecreateStudio() {
 
       // V17: Pose und Personen gegen die Vorlage prüfen.
       const check = await checkRecreate({
-        data: { resultAssetId: asset.id, templateAssetId: ids.templateAssetId, herAssetId: ids.herAssetId, himAssetId: ids.himAssetId },
+        data: {
+          resultAssetId: asset.id, templateAssetId: ids.templateAssetId, herAssetId: ids.herAssetId,
+          himAssetId: ids.himAssetId, headMode: settings.headMode,
+        },
       }).catch(() => null);
       if (check && !check.error) {
         const pose = (check.findings ?? []).find((finding) => finding.assertion === "pose_match");
         const persons = (check.findings ?? []).find((finding) => finding.assertion === "persons_match");
+        // X7: head_visible ist ein harter FAIL, sobald ein Kopf gefordert war.
+        const head = (check.findings ?? []).find((finding) => finding.assertion === "head_visible");
         const verdictPose = pose ? (pose.result === "ok" ? "ok" : "fail") : "none";
         const verdictPersons = persons ? (persons.result === "ok" ? "ok" : "fail") : "none";
+        const verdictHead = head ? (head.result === "ok" ? "ok" : "fail") : "none";
         await base44.entities.Run.update(record.id, { verdict_anatomy: verdictPose, findings: check.findings }).catch(() => {});
-        setResult((current) => (current ? { ...current, verdictPose, verdictPersons, findings: check.findings } : current));
+        setResult((current) => (current ? { ...current, verdictPose, verdictPersons, verdictHead, findings: check.findings } : current));
       }
     } catch {
       setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal versuchen.", retryable: true });
@@ -155,6 +161,17 @@ export default function RecreateStudio() {
               value={settings.pubicHair}
               onChange={(pubicHair) => setSettings((current) => ({ ...current, pubicHair }))}
               options={PUBIC_HAIR}
+            />
+
+            {/* X1: Kopfhaltung. Ohne Kopfwunsch gilt der Kopf der Vorlage. */}
+            <GatedChips
+              label="Kopf"
+              value={settings.headMode}
+              onChange={(headMode) => setSettings((current) => ({ ...current, headMode }))}
+              options={HEAD_MODES}
+              hint={settings.headMode === "as_in_template"
+                ? "Zeigt die Vorlage keinen Kopf, entfällt die Gesichtsprüfung."
+                : "Zwei Gesichtsreferenzen nötig: Sie und Er. Der Ausschnitt darf weiter werden."}
             />
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
@@ -223,9 +240,11 @@ export default function RecreateStudio() {
                 {result.verdictPose === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Vorlage zu komplex, engeren Ausschnitt wählen</span>}
                 {result.verdictPersons === "ok" && <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Personen stimmen</span>}
                 {result.verdictPersons === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Personen weichen ab</span>}
+                {result.verdictHead === "ok" && <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Kopf im Bild</span>}
+                {result.verdictHead === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Kopf fehlt oder sitzt nicht</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {result.verdictPersons === "fail" && (
+                {(result.verdictPersons === "fail" || result.verdictHead === "fail") && (
                   <Button size="sm" variant="default" disabled={busy} onClick={stricter}>Wiederholen, strenger</Button>
                 )}
                 <Button size="sm" variant="outline" onClick={() => downloadImage(result.image)}>Herunterladen</Button>

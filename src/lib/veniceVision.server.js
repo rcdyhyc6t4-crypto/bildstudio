@@ -173,7 +173,10 @@ export async function templateInfo({ image }) {
 PERSONS: <Zahl>
 MAN: ja|nein
 SCREENSHOT: ja|nein
+HEAD: ja|nein
+FRAMING: detail|wide
 REASON: <drei Wörter>`;
+  // X2/X6: Kopf und Ausschnitt entscheiden über Gesichtsprüfung und Warnung.
   const answer = await chat({ system, text: "Prüfe die Vorlage.", images: [image] });
   if (answer.error) return answer;
   const persons = Number(field(answer.text, "PERSONS").match(/\d+/)?.[0] ?? 0);
@@ -182,15 +185,26 @@ REASON: <drei Wörter>`;
     persons: Number.isFinite(persons) ? persons : 0,
     man: yes("MAN"),
     screenshot: yes("SCREENSHOT"),
+    head: yes("HEAD"),
+    framing: /detail/i.test(field(answer.text, "FRAMING")) ? "detail" : "wide",
     reason: field(answer.text, "REASON").slice(0, 60),
   };
 }
 
 // V17: Pose und Personen gegen die Vorlage prüfen.
-export async function recreateCheck({ resultImage, templateImage, herImage = null, himImage = null }) {
-  const assertions = ["pose_match", "persons_match"];
+export async function recreateCheck({ resultImage, templateImage, herImage = null, himImage = null, headMode = "as_in_template" }) {
+  // X7: nur mit gefordertem Kopf wird head_visible geprüft.
+  const head = Boolean(headMode) && headMode !== "as_in_template";
+  const assertions = ["pose_match", "persons_match", ...(head ? ["head_visible"] : [])];
   const images = [resultImage, templateImage, ...(herImage ? [herImage] : []), ...(himImage ? [himImage] : [])];
-  const system = `Bild 1 ist das Ergebnis, Bild 2 ist die Vorlage${herImage ? ", Bild 3 ist ihre Referenz" : ""}${himImage ? ", das letzte Bild ist seine Referenz" : ""}. pose_match: stimmen Pose, Kamerawinkel, Ausschnitt und Position des Spielzeugs mit der Vorlage überein? persons_match: zeigen die Personen im Ergebnis die Gesichter und Körper der Referenzen und nicht die der Vorlage? Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung.`;
+  // X5: mit Kopf zählt die Pose samt Kamerarichtung, der Ausschnitt darf abweichen.
+  const pose = head
+    ? "pose_match: stimmen Pose und Kamerarichtung mit der Vorlage überein? Der Ausschnitt darf weiter sein als in der Vorlage."
+    : "pose_match: stimmen Pose, Kamerawinkel, Ausschnitt und Position des Spielzeugs mit der Vorlage überein?";
+  const headLine = head
+    ? " head_visible: ist ein Kopf im Bild, natürlich zur Pose, Hals in der Achse der Wirbelsäule, nicht schwebend, richtige Proportionen zum Körper?"
+    : "";
+  const system = `Bild 1 ist das Ergebnis, Bild 2 ist die Vorlage${herImage ? ", Bild 3 ist ihre Referenz" : ""}${himImage ? ", das letzte Bild ist seine Referenz" : ""}. ${pose} persons_match: zeigen die Personen im Ergebnis die Gesichter und Körper der Referenzen und nicht die der Vorlage?${headLine} Antworte pro Punkt in einer Zeile mit OK oder FAIL und drei Wörtern Begründung.`;
   const answer = await chat({
     system,
     text: "Antworte für jeden Punkt in einer eigenen Zeile: <punkt>: OK oder FAIL, dann drei Wörter Begründung.",

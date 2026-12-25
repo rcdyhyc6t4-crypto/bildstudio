@@ -196,6 +196,21 @@ export const PUBIC_HAIR = [
   { id: "full", label: "Voll", en: "natural full, untrimmed", de: "natürlich voll, ungetrimmt", negative: "no shaved skin, no trimmed shape" },
 ];
 
+// X1: Kopfhaltung, nur in der Vorlagen-Nachstellung.
+export const HEAD_MODES = [
+  { id: "as_in_template", label: "Kopf wie in der Vorlage", en: "", de: "" },
+  { id: "visible", label: "Kopf im Bild", en: "Head fully in frame: widen the framing until the head is inside the picture.", de: "Kopf ganz im Bild: den Ausschnitt so weit aufziehen, dass der Kopf im Bild liegt." },
+  { id: "turned_away", label: "Abgewandt", en: "Head turned away from the camera, back of the head or hard profile, face not toward the viewer.", de: "Kopf von der Kamera abgewandt, Hinterkopf oder hartes Profil, Gesicht nicht zum Betrachter." },
+  { id: "looking_back", label: "Über die Schulter", en: "Head turned back over the shoulder toward the camera.", de: "Kopf über die Schulter zurück zur Kamera gedreht." },
+  { id: "looking_at_camera", label: "Blick in die Kamera", en: "Head turned toward the camera, eyes to the lens.", de: "Kopf zur Kamera gedreht, Blick in die Linse." },
+];
+
+// X4: Pflichtphrase, sobald ein Kopf gefordert ist.
+export const HEAD_PHRASE = {
+  en: "Head in a natural position for the pose, neck aligned with the spine, head not floating, correct proportions to the body.",
+  de: "Kopf in natürlicher Lage zur Pose, Hals in der Achse der Wirbelsäule, Kopf nicht schwebend, richtige Proportionen zum Körper.",
+};
+
 // Q7: welche Körperbereiche ein Bild abdeckt.
 export const COVERAGE = [
   { id: "face", label: "Gesicht" },
