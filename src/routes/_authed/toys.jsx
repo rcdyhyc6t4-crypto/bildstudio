@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link2, Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import ToyForm from "@/components/toys/ToyForm";
+import ToyImportDialog from "@/components/toys/ToyImportDialog";
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 
@@ -25,6 +26,7 @@ const measure = (toy) => [
 function ToysPage() {
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState(null);
   const queryClient = useQueryClient();
 
@@ -60,7 +62,8 @@ function ToysPage() {
       <div className="flex h-16 items-center gap-3">
         <h1 className="text-xl md:text-2xl">Toys</h1>
         {isPending && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
-        <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}><Plus /> Neues Toy</Button>
+        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setImporting(true)}><Link2 /> Aus Link</Button>
+        <Button size="sm" onClick={() => setCreating(true)}><Plus /> Neues Toy</Button>
       </div>
 
       {!isPending && !toys.length ? (
@@ -96,6 +99,12 @@ function ToysPage() {
         </div>
       )}
 
+      {importing && (
+        <ToyImportDialog
+          onClose={() => setImporting(false)}
+          onImported={(toy) => { setImporting(false); setEditing(toy); }}
+        />
+      )}
       {(creating || editing) && <ToyForm toy={editing} onClose={() => { setCreating(false); setEditing(null); }} />}
     </div>
   );

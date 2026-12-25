@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import { generateToyView } from "@/lib/server-fns";
 import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import ToyImageSlot from "@/components/toys/ToyImageSlot";
 import ToyMarkerEditor from "@/components/toys/ToyMarkerEditor";
@@ -29,6 +30,7 @@ export default function ToyForm({ toy, onClose }) {
   const [assets, setAssets] = useState({});
   const [picking, setPicking] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(null);
   const queryClient = useQueryClient();
 
   // Gespeicherte Bilder laden, damit sie im Formular zu sehen sind.
@@ -56,6 +58,23 @@ export default function ToyForm({ toy, onClose }) {
   const markerViews = VIEWS
     .map(([view, label]) => ({ id: view, label, asset: assets[view] }))
     .filter((entry) => entry.asset);
+
+  // Eine fehlende Ansicht aus dem vorhandenen Bild erzeugen.
+  const generate = async (view) => {
+    if (!toy) return toast.error("Bitte erst speichern, dann Ansichten erzeugen.");
+    setGenerating(view);
+    try {
+      const result = await generateToyView({ data: { toyId: toy.id, view } });
+      if (result?.error || !result?.asset) return toast.error(result?.error ?? "Das Bild konnte nicht erzeugt werden.");
+      setAssets((current) => ({ ...current, [view]: result.asset }));
+      queryClient.invalidateQueries({ queryKey: ["toys"] });
+      toast.success("Ansicht erzeugt.");
+    } catch {
+      toast.error("Das Bild konnte nicht erzeugt werden. Bitte nochmal versuchen.");
+    } finally {
+      setGenerating(null);
+    }
+  };
 
   const save = async () => {
     if (!fields.name.trim()) return toast.error("Bitte erst einen Namen eingeben.");
@@ -136,6 +155,8 @@ export default function ToyForm({ toy, onClose }) {
                 asset={assets[view] ?? null}
                 onAsset={(asset) => setAssets((current) => ({ ...current, [view]: asset }))}
                 onLibrary={() => setPicking(view)}
+                onGenerate={view === "full" ? undefined : () => generate(view)}
+                generating={generating === view}
               />
             ))}
             {/* Markierungen auf jedem vorhandenen Bild: Einführung und Hand. */}

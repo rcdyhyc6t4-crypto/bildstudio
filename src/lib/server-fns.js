@@ -8,7 +8,7 @@ import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy, ensureToyView } from "@/lib/promptExtras.server";
 import { localFix, normalizePrompt } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
-import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
+import { DEFAULT_EDIT_MODEL, GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
 import { veniceGet, venicePost } from "@/lib/veniceApi.server";
 import {
@@ -276,6 +276,130 @@ export const checkPromptResult = createServerFn({ method: "POST" })
       verdictKind: "Gesicht",
       score: face?.score,
     };
+  });
+
+// Ein Toy aus einem Produktlink anlegen: Angaben lesen, Bilder privat speichern.
+const TOY_VIEWS = ["full", "side", "front", "back", "top"];
+const TOY_VIEW_LABEL = { full: "Ganzes", side: "Seite", front: "Vorne", back: "Hinten", top: "Oben" };
+const TOY_KINDS = ["dildo", "plug", "wand", "bullet", "ring", "other"];
+
+export const importToy = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ url: z.string().max(600).regex(/^https?:\/\//i) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const page = await fetch(data.url, {
+      headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36" },
+    }).catch(() => null);
+    if (!page?.ok) return { status: 0, error: `Die Seite konnte nicht geladen werden (${page?.status ?? "keine Antwort"}).` };
+    const html = (await page.text()).slice(0, 600_000);
+    // Text ohne Markup: daraus liest das Modell die Angaben.
+    const text = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .slice(0, 14_000);
+
+    // Bilder: das Hauptbild zuerst, dann die Reihenfolge der Seite.
+    const found = [...html.matchAll(/<img[^>]+(?:src|data-src)="([^"]+)"/gi)].map((hit) => hit[1]);
+    const og = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1];
+    const urls = [...new Set([og, ...found].filter(Boolean))]
+      .map((src) => { try { return new URL(src, data.url).href; } catch { return null; } })
+      .filter((src) => src && /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(src))
+      .slice(0, 5);
+    if (!urls.length) return { status: 0, error: "Auf der Seite war kein Produktbild zu finden." };
+
+    const info = await base44.asServiceRole.integrations.Core.InvokeLLM({
+      prompt: `Lies aus diesem Produkttext eines Shops die Angaben zu genau einem Toy. Antworte im JSON.\n\n${text}`,
+      response_json_schema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Kurzer Name, z. B. Dildo dunkelrot" },
+          kind: { type: "string", description: "dildo, plug, wand, bullet, ring oder other" },
+          color: { type: "string", description: "Farbe, auf Deutsch" },
+          material: { type: "string", description: "Material, auf Deutsch" },
+          length_cm: { type: "number", description: "Gesamtlänge in cm, 0 wenn unbekannt" },
+          diameter_cm: { type: "number", description: "Durchmesser in cm, 0 wenn unbekannt" },
+          notes: { type: "string", description: "Was das Toy besonders macht, auf Englisch, ein Satz" },
+        },
+        required: ["name", "kind", "color", "material", "notes"],
+      },
+    }).catch(() => null);
+
+    const name = String(info?.name ?? "Toy").trim().slice(0, 60) || "Toy";
+    const kind = TOY_KINDS.includes(String(info?.kind ?? "").trim()) ? String(info.kind).trim() : "other";
+    const ids = [];
+    for (const [index, url] of urls.entries()) {
+      const image = await fetch(url).catch(() => null);
+      if (!image?.ok) continue;
+      const type = image.headers.get("content-type")?.split(";")[0] ?? "image/jpeg";
+      if (!type.startsWith("image/")) continue;
+      const bytes = Buffer.from(await image.arrayBuffer());
+      const extension = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+      const file = new File([bytes], `toy-${Date.now()}-${index}.${extension}`, { type });
+      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+      const asset = await base44.entities.ImageAsset.create({
+        file_url: file_uri,
+        thumbnail_url: file_uri,
+        kind: "toy",
+        name: `${name} · ${TOY_VIEW_LABEL[TOY_VIEWS[index]] ?? "Bild"}`,
+        created_at: new Date().toISOString(),
+      });
+      ids.push(asset.id);
+    }
+    if (!ids.length) return { status: 0, error: "Die Bilder der Seite konnten nicht geladen werden." };
+
+    const toy = await base44.entities.Toy.create({
+      name,
+      kind,
+      color: String(info?.color ?? "").trim().slice(0, 40),
+      material: String(info?.material ?? "").trim().slice(0, 40),
+      notes: String(info?.notes ?? "").trim().slice(0, 400),
+      ...(Number(info?.length_cm) > 0 && { length_cm: Number(info.length_cm) }),
+      ...(Number(info?.diameter_cm) > 0 && { diameter_cm: Number(info.diameter_cm) }),
+      usage: "insert",
+      ...Object.fromEntries(TOY_VIEWS.map((view, index) => [`${view}_asset_id`, ids[index] ?? ""])),
+    });
+    return { toy };
+  });
+
+// Eine fehlende Ansicht aus dem vorhandenen Bild erzeugen.
+const TOY_VIEW_PROMPT = {
+  front: "straight frontal product photo of exactly this object, upright, the whole object inside the frame",
+  side: "exact side profile product photo of exactly this object, its full length visible",
+  back: "product photo of exactly this object seen from behind",
+  top: "product photo of exactly this object from straight above",
+};
+
+export const generateToyView = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ toyId: z.string().max(64), view: z.enum(["front", "side", "back", "top"]) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const toy = await base44.entities.Toy.get(data.toyId);
+    const sourceId = TOY_VIEWS.map((view) => toy[`${view}_asset_id`]).find(Boolean);
+    if (!sourceId) return { status: 0, error: "Bitte erst ein Bild des Toys hochladen." };
+    const info = await readEditModelInfo(DEFAULT_EDIT_MODEL);
+    const images = [await loadAssetUrl(base44, sourceId)];
+    const prompt = `${TOY_VIEW_PROMPT[data.view]}. Same shape, same colour, same material, same details as in image 1. `
+      + "Plain light grey background, soft even light, sharp focus, photorealistic, no text, no watermark, one object only.";
+    const result = await runEdit({
+      model: DEFAULT_EDIT_MODEL, prompt, images, aspect: "auto", resolution: "2K", resolutions: info.resolutions,
+    });
+    if (result.error) return result;
+    const extension = result.mediaType === "image/jpeg" ? "jpg" : "png";
+    const file = new File([result.bytes], `toy-${data.view}-${Date.now()}.${extension}`, { type: result.mediaType });
+    const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+    const asset = await base44.entities.ImageAsset.create({
+      file_url: file_uri,
+      thumbnail_url: file_uri,
+      kind: "toy",
+      name: `${toy.name} · ${TOY_VIEW_LABEL[data.view]}`,
+      created_at: new Date().toISOString(),
+    });
+    await base44.entities.Toy.update(toy.id, { [`${data.view}_asset_id`]: asset.id });
+    return { asset };
   });
 
 export const improvePrompt = createServerFn({ method: "POST" })

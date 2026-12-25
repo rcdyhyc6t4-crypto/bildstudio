@@ -5,7 +5,7 @@ import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 
 // Ein Bild je Ansicht: hochladen oder aus der Bibliothek wählen.
-export default function ToyImageSlot({ label, asset, onAsset, onLibrary }) {
+export default function ToyImageSlot({ label, asset, onAsset, onLibrary, onGenerate, generating = false }) {
   const [busy, setBusy] = useState(false);
 
   const upload = async (fileList) => {
@@ -44,6 +44,16 @@ export default function ToyImageSlot({ label, asset, onAsset, onLibrary }) {
           <button type="button" onClick={onLibrary} className="h-8 rounded-md border px-2 text-[12px] hover:bg-secondary">
             Aus Bibliothek
           </button>
+          {onGenerate && !asset && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={onGenerate}
+              className="h-8 rounded-md border px-2 text-[12px] hover:bg-secondary disabled:opacity-50"
+            >
+              {generating ? "Wird erzeugt …" : "Erzeugen"}
+            </button>
+          )}
           {asset && (
             <button type="button" onClick={() => onAsset(null)} aria-label="Bild entfernen" className="h-8 rounded-md border px-2 text-[12px] hover:bg-secondary">
               <X className="h-3.5 w-3.5" />
