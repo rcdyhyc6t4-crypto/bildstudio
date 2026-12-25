@@ -11,6 +11,7 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { stashPrompt } from "@/lib/assets";
+import { localFix } from "@/lib/promptRules";
 import { checkPrompts } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
@@ -81,27 +82,27 @@ function PromptsPage() {
   };
 
   // Jeder gespeicherte Prompt wird gegen die Vorgaben geprüft und gleich korrigiert.
+  // Antwortet das Modell nicht, gilt die lokale Korrektur: kein Prompt bleibt ungeprüft.
   const checkAll = async () => {
     const list = all.filter((snippet) => snippet.text);
     if (!list.length) return;
     setProgress({ done: 0, total: list.length });
+    let local = 0;
     for (let start = 0; start < list.length; start += 5) {
       const slice = list.slice(start, start + 5);
       const result = await checkPrompts({
         data: { model: slice[0].target_model || DEFAULT_EDIT_MODEL, aspect: "auto", prompts: slice.map((snippet) => snippet.text) },
       }).catch(() => null);
-      if (!result || result.error) {
-        toast.error(result?.error ?? "Die Prüfung hat nicht geantwortet. Bitte nochmal versuchen.");
-        break;
-      }
+      const hits = result?.error ? [] : (result?.items ?? []);
+      if (!hits.length) local += slice.length;
       await Promise.all(slice.map((snippet, index) => {
-        const hit = result.items?.[index];
-        if (!hit) return null;
+        const hit = hits[index];
+        const ready = hit ?? localFix(snippet.text, { limit: 1500 });
         return base44.entities.PromptSnippet.update(snippet.id, {
-          text: hit.prompt,
-          title: (hit.title || snippet.title || "").slice(0, 60),
+          text: ready.prompt,
+          title: (ready.title || snippet.title || "").slice(0, 60),
           // Schlagwörter entstehen bei der Prüfung mit.
-          tags: (hit.tags ?? []).length ? hit.tags : (snippet.tags ?? []),
+          tags: (ready.tags ?? []).length ? ready.tags : (snippet.tags ?? []),
           target_model: snippet.target_model || DEFAULT_EDIT_MODEL,
         }).catch(() => null);
       }));
@@ -109,7 +110,9 @@ function PromptsPage() {
     }
     setProgress(null);
     await refresh();
-    toast.success("Prompts geprüft.");
+    toast.success(local
+      ? `${list.length - local} Prompts geprüft, ${local} nur nach den Grundregeln.`
+      : `${list.length} Prompts geprüft.`);
   };
 
   return (

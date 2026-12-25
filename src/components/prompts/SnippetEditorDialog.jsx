@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { localFix } from "@/lib/promptRules";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 export default function SnippetEditorDialog({ onClose }) {
@@ -22,9 +23,11 @@ export default function SnippetEditorDialog({ onClose }) {
     if (!text.trim()) return;
     setBusy(true);
     try {
+      // Auch ein selbst getippter Prompt hält die Vorgaben ein.
+      const ready = localFix(text, { limit: 1500 });
       await base44.entities.PromptSnippet.create({
-        title: title.trim() || text.trim().slice(0, 48),
-        text: text.trim(),
+        title: (title.trim() || ready.title || text.trim().slice(0, 48)).slice(0, 60),
+        text: ready.prompt,
         target_model: model,
         tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
         is_favorite: false,

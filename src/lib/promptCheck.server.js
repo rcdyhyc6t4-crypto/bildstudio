@@ -25,6 +25,8 @@ Aufgaben:
 10. Nenne unter toys jedes Spielzeug, das im Prompt vorkommt, auf Deutsch und in der Einzahl (dildo, vibrator, satisfyer, plug, ei). Leer lassen, wenn keins vorkommt.
 11. Nenne unter persons jede weitere Person, die nicht die Frau aus den Referenzbildern ist, mit kurzem Namen und einer englischen Beschreibung für ein Referenzfoto (Haare, Gesicht, Körperbau). kind ist "her" oder "him". Leer lassen, wenn nur die Frau aus den Referenzen vorkommt.
 12. Der Prompt enthält keine Bezeichnung und keine Überschrift, nur den Bildinhalt.
+13. Keine Doppelungen: kein Satz, kein Teilsatz und kein Merkmal steht zweimal im Prompt. Der Identitätsblock steht genau einmal am Anfang.
+14. Der Negativ-Teil steht genau einmal am Ende, eingeleitet mit "Negative:", jeder Punkt nur einmal. Nichts aus dem Negativ-Teil steht als Bildinhalt im Prompt.
 
 Das Bild wird im Format ${format} erzeugt. Steht im Text eine Formatangabe oder eine abweichende Lage (vertical, horizontal, Hochformat, Querformat, square), formuliere diese Stelle so um, dass sie zum eingestellten Format passt. Ändere dabei nur die Formatangabe, nicht beschriebene Inhalte wie Landschaft, Hintergrund oder Hochhaus. Das Format selbst gehört nicht in den Text.
 

@@ -9,13 +9,22 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { splitPrompts } from "@/lib/splitPrompts";
+import { localFix } from "@/lib/promptRules";
+import { checkPrompts } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+
+// Geprüft und gespeichert wird in kleinen Gruppen, damit auch große Listen durchlaufen.
+const CHUNK = 5;
+
+// Zwei gleiche Prompts sind derselbe Eintrag.
+const sameText = (text) => String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
 export default function SnippetImportDialog({ onClose }) {
   const [raw, setRaw] = useState("");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
   const queryClient = useQueryClient();
   const items = useMemo(() => splitPrompts(raw), [raw]);
 
@@ -23,26 +32,62 @@ export default function SnippetImportDialog({ onClose }) {
     if (file) setRaw(await file.text());
   };
 
+  // Jeder Prompt wird beim Import geprüft und korrigiert: Vorgaben, Negativ-Teil, Doppelungen.
   const save = async () => {
     if (!items.length) return;
     setBusy(true);
+    setProgress({ done: 0, total: items.length });
     try {
       const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
-      await base44.entities.PromptSnippet.bulkCreate(items.map((item) => ({
-        title: item.title,
-        text: item.text,
-        target_model: model,
-        tags: tagList,
-        is_favorite: false,
-        usage_count: 0,
-      })));
+      // Was schon in der Bibliothek steht, kommt nicht noch einmal hinein.
+      const existing = (await base44.entities.PromptSnippet.list({ limit: 200 }).catch(() => null))?.items ?? [];
+      const seen = new Set(existing.map((snippet) => sameText(snippet.text)));
+      const fresh = items.filter((item) => {
+        const key = sameText(item.text);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (!fresh.length) {
+        toast("Diese Prompts stehen schon in der Bibliothek.");
+        onClose();
+        return;
+      }
+
+      const rows = [];
+      for (let start = 0; start < fresh.length; start += CHUNK) {
+        const slice = fresh.slice(start, start + CHUNK);
+        // Die Prüfung läuft automatisch mit; fällt sie aus, gilt die lokale Korrektur.
+        const result = await checkPrompts({
+          data: { model, aspect: "auto", prompts: slice.map((item) => item.text) },
+        }).catch(() => null);
+        const hits = result?.error ? [] : (result?.items ?? []);
+        slice.forEach((item, index) => {
+          const ready = hits[index] ?? localFix(item.text, { limit: 1500 });
+          rows.push({
+            title: (ready.title || item.title || "").slice(0, 60) || `Prompt ${rows.length + 1}`,
+            text: ready.prompt,
+            target_model: model,
+            tags: [...new Set([...tagList, ...(hits[index]?.tags ?? [])])].slice(0, 8),
+            is_favorite: false,
+            usage_count: 0,
+          });
+        });
+        setProgress({ done: Math.min(start + CHUNK, fresh.length), total: fresh.length });
+      }
+
+      // In Paketen speichern: ein Fehler reißt nicht den ganzen Import mit.
+      for (let start = 0; start < rows.length; start += 50) {
+        await base44.entities.PromptSnippet.bulkCreate(rows.slice(start, start + 50));
+      }
       queryClient.invalidateQueries({ queryKey: ["snippets"] });
-      toast.success(items.length === 1 ? "Prompt gespeichert." : `${items.length} Prompts gespeichert.`);
+      toast.success(rows.length === 1 ? "Prompt geprüft und gespeichert." : `${rows.length} Prompts geprüft und gespeichert.`);
       onClose();
     } catch {
       toast.error("Import hat nicht geklappt. Bitte nochmal versuchen.");
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -51,7 +96,7 @@ export default function SnippetImportDialog({ onClose }) {
       <DialogContent aria-describedby={undefined} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogTitle className="pr-8 text-base font-medium">Mehrere Prompts importieren</DialogTitle>
         <div className="space-y-3">
-          <p className="text-[13px] text-muted-foreground">Prompts mit 1., 2., 3. nummerieren. Jede Nummer wird ein eigener Eintrag.</p>
+          <p className="text-[13px] text-muted-foreground">Prompts mit 1., 2., 3. nummerieren. Jede Nummer wird ein eigener Eintrag und beim Import geprüft: Vorgaben, Negativ-Teil, Doppelungen.</p>
           <label className="flex h-11 cursor-pointer items-center justify-center rounded-lg border border-dashed text-[13px] text-muted-foreground hover:border-primary">
             Textdatei wählen (.txt, .md)
             <input
@@ -84,7 +129,7 @@ export default function SnippetImportDialog({ onClose }) {
           )}
           <Button className="h-11 w-full" disabled={busy || !items.length} onClick={save}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {items.length > 1 ? `Alle ${items.length} speichern` : "Speichern"}
+            {progress ? `${progress.done} / ${progress.total} geprüft` : items.length > 1 ? `Alle ${items.length} prüfen und speichern` : "Prüfen und speichern"}
           </Button>
         </div>
       </DialogContent>

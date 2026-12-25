@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth-middleware";
 import { improveText } from "@/lib/improve.server";
 import { checkPrompt } from "@/lib/promptCheck.server";
 import { createPerson, ensureToy } from "@/lib/promptExtras.server";
-import { localFix } from "@/lib/promptRules";
+import { localFix, normalizePrompt } from "@/lib/promptRules";
 import { apiKey, callSeedream } from "@/lib/seedream.server";
 import { GENERATION_RESOLUTIONS, MAX_SOURCES, RATIOS, VENICE_EDIT_MODELS, VENICE_MODELS } from "@/lib/tools";
 import { callVenice, veniceKey } from "@/lib/venice.server";
@@ -158,11 +158,18 @@ export const checkPrompts = createServerFn({ method: "POST" })
     const service = context.getBase44().asServiceRole;
     const items = [];
     for (const raw of data.prompts) {
-      const local = localFix(raw, { limit, hard: hardLimit(limit), setting: data.aspect });
+      const hard = hardLimit(limit);
+      const local = localFix(raw, { limit, hard, setting: data.aspect });
       const checked = await checkPrompt(service, { prompt: local.prompt, limit, aspect: local.aspect, format: data.aspect });
       const merged = checked
         ? { ...local, ...checked, original: local.original, problems: [...new Set([...local.problems, ...checked.problems])] }
         : local;
+      // Auch das Modell darf keine Doppelungen und keinen zweiten Negativ-Teil einbauen.
+      const normalized = normalizePrompt(merged.prompt ?? local.prompt);
+      const finalProblems = [...new Set([...merged.problems, ...normalized.problems])];
+      if (normalized.prompt.length > hard) {
+        finalProblems.push(`Der Prompt ist ${normalized.prompt.length} Zeichen lang, erlaubt sind ${hard}.`);
+      }
       // Ein fest eingestelltes Format bleibt gesetzt, auch wenn das Modell etwas anderes zurückgibt.
       // Fehlende Spielzeuge wandern automatisch in die Bibliothek: höchstens zwei je Anfrage.
       const toys = [];
@@ -173,6 +180,8 @@ export const checkPrompts = createServerFn({ method: "POST" })
       // Der Name vor @Image1 gilt, sonst der Titel des Modells.
       items.push({
         ...merged,
+        prompt: normalized.prompt,
+        problems: finalProblems.slice(0, 8),
         toys,
         title: local.title || merged.title,
         aspect: data.aspect !== "auto" ? data.aspect : merged.aspect,

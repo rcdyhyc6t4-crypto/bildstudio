@@ -22,13 +22,103 @@ export const takeReferences = (text) => {
   return { count: numbers.size, numbers: [...numbers].sort((a, b) => a - b), text: cleaned.replace(/\s{2,}/g, " ").trim() };
 };
 
+// Der feste Negativ-Teil: diese Punkte stehen in jedem Prompt.
+export const FIXED_NEGATIVE = ["no extra limbs", "no deformed hands", "no text", "no watermark", "no additional people"];
+
+// Zwei Einträge mit gleichem Kern sind derselbe Eintrag.
+const keyOf = (value) => String(value ?? "")
+  .toLowerCase()
+  .replace(/\b(?:no|without|not|kein|keine|keinen|ohne)\b/g, " ")
+  .replace(/[^a-z0-9äöüß ]+/g, " ")
+  .replace(/\s+/g, " ")
+  .trim();
+
+const unique = (list) => {
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    const key = keyOf(entry);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+  }
+  return out;
+};
+
 // Eine EXCLUDE-Liste ist der Negativ-Teil, kein Bildinhalt.
-export const takeExclude = (text) => {
+// Stehen mehrere Listen im Text, werden sie zu einer zusammengefasst.
+export const takeNegative = (text) => {
   const raw = String(text ?? "");
-  const match = raw.match(/\b(?:exclude|excluded|avoid|negative)\s*:\s*([\s\S]*)$/i);
-  if (!match) return { body: raw.trim(), negative: "" };
-  const negative = match[1].replace(/\s+/g, " ").replace(/[.;]\s*$/, "").trim();
-  return { body: raw.slice(0, match.index).trim(), negative };
+  const pattern = /\b(?:negative|exclude|excluded|avoid)\s*:\s*/gi;
+  const cuts = [];
+  let match;
+  while ((match = pattern.exec(raw))) cuts.push({ start: match.index, end: match.index + match[0].length });
+  if (!cuts.length) return { body: raw.trim(), negative: [] };
+  const collected = [];
+  cuts.forEach((cut, index) => {
+    const end = cuts[index + 1]?.start ?? raw.length;
+    collected.push(...raw.slice(cut.end, end).split(/[,;\n]/));
+  });
+  const negative = unique(collected
+    .map((item) => item.replace(/^[-•*\s]+/, "").replace(/[.;\s]+$/, "").trim())
+    .filter(Boolean));
+  return { body: raw.slice(0, cuts[0].start).trim(), negative };
+};
+
+// Doppelungen fliegen raus: ein Satz, ein Identitätsblock, ein Negativ-Teil.
+export const normalizePrompt = (text, { negative = null } = {}) => {
+  const problems = [];
+  const split = negative === null ? takeNegative(text) : { body: String(text ?? "").trim(), negative };
+  if (split.negative.length) problems.push("Die EXCLUDE-Liste wurde als Negativ-Teil übernommen.");
+
+  const sentences = split.body.split(/(?<=[.!?])\s+/).map((entry) => entry.trim()).filter(Boolean);
+  const seen = new Set();
+  const kept = [];
+  const fromBody = [];
+  let hasIdentity = false;
+  for (const sentence of sentences) {
+    // Verneinungen gehören in den Negativ-Teil, nicht in den Bildtext.
+    const parts = sentence.split(/\s*,\s*/).filter(Boolean);
+    const content = [];
+    for (const part of parts) {
+      const trimmed = part.trim().replace(/[.;\s]+$/, "");
+      if (/^(?:no|not|without|kein|keine|keinen|ohne)\b/i.test(trimmed)) {
+        fromBody.push(trimmed.charAt(0).toLowerCase() + trimmed.slice(1));
+      } else {
+        content.push(part);
+      }
+    }
+    // Auch doppelte Teilstücke innerhalb eines Satzes bleiben einmal stehen.
+    const partKeys = new Set();
+    const partsKept = content.filter((part) => {
+      const key = keyOf(part);
+      if (!key || partKeys.has(key)) return false;
+      partKeys.add(key);
+      return true;
+    });
+    if (partsKept.length < content.length) problems.push("Ein doppelter Teilsatz wurde entfernt.");
+    const clean = partsKept.join(", ").trim();
+    const key = keyOf(clean);
+    if (!key) continue;
+    if (seen.has(key)) {
+      problems.push("Ein doppelter Satz wurde entfernt.");
+      continue;
+    }
+    seen.add(key);
+    if (new RegExp(IDENTITY_MARKER, "i").test(clean)) hasIdentity = true;
+    kept.push(clean);
+  }
+
+  let prompt = kept.join(" ");
+  if (!hasIdentity) {
+    prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
+    problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
+  }
+  // Die festen Punkte gehören dazu, doppelt steht keiner.
+  const negativeList = unique([...split.negative, ...fromBody, ...FIXED_NEGATIVE]);
+  if (fromBody.length) problems.push("Verneinungen aus dem Text wurden in den Negativ-Teil verschoben.");
+  if (negativeList.length) prompt = `${prompt} Negative: ${negativeList.join(", ")}.`;
+  return { prompt: prompt.replace(/\s{2,}/g, " ").trim(), negative: negativeList, problems };
 };
 
 // Das Seitenverhältnis ist eine Einstellung, kein Inhalt: es wird aus dem Text gelöst.
@@ -112,9 +202,8 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   }
 
   // Die EXCLUDE-Liste gehört nicht in den Bildtext, sie wird zum Negativ-Teil.
-  const excluded = takeExclude(text);
+  const excluded = takeNegative(text);
   text = excluded.body;
-  if (excluded.negative) problems.push("Die EXCLUDE-Liste wurde als Negativ-Teil übernommen.");
 
   // @Image1 und @Image2 werden zu Worten: die Bilder reisen als Referenzen mit.
   const references = takeReferences(text);
@@ -137,11 +226,10 @@ export const localFix = (raw, { limit = 1500, hard = null, setting = "auto" } = 
   }
   text = text.replace(/\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
 
-  if (!new RegExp(IDENTITY_MARKER, "i").test(text)) {
-    text = `${BLOCKS.identityCompact.en} ${text}`;
-    problems.push("Der Identitätsblock fehlte und wurde vorangestellt.");
-  }
-  if (excluded.negative) text = `${text} Negative: ${excluded.negative}.`;
+  // Identität und Negativ-Teil: genau einmal, ohne Doppelungen.
+  const normalized = normalizePrompt(text, { negative: excluded.negative });
+  text = normalized.prompt;
+  problems.push(...normalized.problems);
   const border = hard ?? Math.floor(limit * 0.9);
   if (text.length > border) problems.push(`Der Prompt ist ${text.length} Zeichen lang, erlaubt sind ${border}.`);
   return { original: String(raw ?? "").trim(), prompt: text, aspect, problems, title: suggested };
