@@ -435,7 +435,9 @@ export function scanPrompt(text) {
 // Section 9: the same checks on the server, answered with 409.
 export function validateSceneRequest({ scene, scenes = [], selection, prompt = "" }) {
   if (!scene) return ["Szene nicht gefunden."];
-  const availability = computeAvailability({ ...selection, scene, scenes });
+  // Der Server bekommt die Du-Referenz als Bild-id, nicht als Flag.
+  const hasHimSet = Boolean(selection.himAssetId);
+  const availability = computeAvailability({ ...selection, hasHimSet, scene, scenes });
   const hidden = availability.hidden;
   const problems = [];
   // Block 1: festgelegte Werte sind keine Fehler, auch wenn sie als verborgen gelten.
@@ -458,7 +460,6 @@ export function validateSceneRequest({ scene, scenes = [], selection, prompt = "
   if (show.toy && selection.toyState && hidden.toyState[selection.toyState] && !isForced("toyState", selection.toyState)) problems.push(hidden.toyState[selection.toyState]);
   if (show.amount && selection.amount && hidden.amount[selection.amount]) problems.push(hidden.amount[selection.amount]);
   if (selection.outfit && hidden.outfit[selection.outfit]) problems.push(hidden.outfit[selection.outfit]);
-  if (selection.hisHeadMode && selection.hisHeadMode !== "as_in_template" && !selection.himAssetId) problems.push("Referenzen von dir nötig.");
   if (hidden.headMode[selection.hisHeadMode]) problems.push(hidden.headMode[selection.hisHeadMode]);
 
   // R67/R72/R73: ohne genug Referenzen startet kein Lauf.
