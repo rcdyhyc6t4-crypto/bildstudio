@@ -3,7 +3,7 @@
 // Was zur Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
 // Spielart, Werkzeug, Tiefe und Personen reisen mit, damit die Prüfung sie kennt.
 import { useMemo, useState } from "react";
-import { RotateCcw, Table2, Wand2, X } from "lucide-react";
+import { List, RotateCcw, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -217,7 +217,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         className="gap-2"
         onClick={() => setZeigeUebersicht((offen) => !offen)}
       >
-        <Table2 /> {zeigeUebersicht ? "Übersicht schließen" : "Welche Haltung erlaubt welchen Winkel?"}
+        <List /> {zeigeUebersicht ? "Übersicht schließen" : "Welche Haltung erlaubt welchen Winkel?"}
       </Button>
 
       {zeigeUebersicht && (
