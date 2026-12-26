@@ -1,19 +1,68 @@
 // src/lib/promptBloecke.js
 // Konfiguration des Baukastens: Spielarten mit Werkzeug, Anatomie, Tiefen, Negativ, Posen, Handlungen.
-// Jedes Werkzeug hat eigenen Anatomie- und Negativ-Text, damit kein Penis im Dildo-Bild steht.
+// Jedes Werkzeug hat eigene Tiefenstufen, eigenen Anatomie- und Negativ-Text.
 // Jeder Anatomie-Block verankert die Wurzel: ohne sie schwebt das Objekt vor der Vulva.
 // {L} in den Tiefentexten wird durch contact der gewählten Pose ersetzt.
 // axes: welche Kameraachse die Pose zulässt. hands: die Handlung belegt beide Hände, also kein POV.
+
+const D_PENIS = [
+  { label: "nur die Eichel", key: "tip", text: "only the tip inside, {L}, his hips still back, most of it visible" },
+  { label: "mindestens halb", key: "half", text: "at least half buried, {L}, but not flush yet — a short piece still visible" },
+  { label: "komplett, Anschlag", key: "deep", text: "buried to the base, {L}, flush, bottomed out" },
+];
+
+const D_DILDO = [
+  { label: "nur die Spitze", key: "tip", text: "only the tip inside, {L}, the rest outside, a hand on the base" },
+  { label: "halb drin", key: "half", text: "pushed in halfway, {L}, the rear part still visible" },
+  { label: "ganz drin", key: "deep", text: "pushed in to the base, {L}, flush, nothing visible between the base and the skin" },
+];
+
+const D_FINGER = [
+  { label: "Finger außen", key: "outer", text: "fingertips outside at the opening, spreading her open, {L}" },
+  { label: "ein Finger", key: "one", text: "one finger inside her to the second knuckle, {L}" },
+  { label: "zwei Finger tief", key: "deep", text: "two fingers buried to the knuckles, {L}, nothing visible between the hand and the skin" },
+];
+
+const D_ZUNGE = [
+  { label: "nur die Zungenspitze", key: "tip", text: "only the tip of his tongue at the opening, {L}" },
+  { label: "Zunge halb drin", key: "half", text: "his tongue pushed halfway in, {L}, his mouth over her" },
+  { label: "Zunge ganz drin", key: "deep", text: "his tongue in as deep as it goes, {L}, nose pressed against her" },
+];
+
+const D_MUND_PENIS = [
+  { label: "Eichel im Mund", key: "tip", text: "only the glans inside her mouth, {L}, lips just behind the corona" },
+  { label: "halb im Mund", key: "half", text: "at least half the shaft inside her mouth, {L}, lips sealed at the middle" },
+  { label: "tief, Anschlag", key: "deep", text: "in to the root, {L}, nose against his pubic bone" },
+];
+
+const D_MUND_DILDO = [
+  { label: "Spitze im Mund", key: "tip", text: "only the tip inside her mouth, {L}, lips just behind it" },
+  { label: "halb im Mund", key: "half", text: "half of it inside her mouth, {L}, lips sealed at the middle" },
+  { label: "tief, Anschlag", key: "deep", text: "in to the base, {L}, nose pressed to it" },
+];
+
+const D_HAND = [
+  { label: "Hand am Schaft", key: "base", text: "hand at the lower shaft, {L}" },
+  { label: "Faust geschlossen", key: "fist", text: "fist closed around the middle, {L}" },
+  { label: "Hand an der Eichel", key: "glans", text: "fist at the base, glans free, {L}" },
+];
+
+const D_HAND_FINGER = [
+  { label: "Finger am Eingang", key: "rim", text: "fingertips at her opening, {L}" },
+  { label: "Finger eingedrungen", key: "inside", text: "two fingers inside her, {L}" },
+  { label: "Handfläche an der Vulva", key: "palm", text: "his palm flat on her, fingers deep, {L}" },
+];
 
 export const BLOECKE = {
   vag: {
     label: "Vaginal",
     personen: "both",
-    depthDefault: "half",
     werkzeuge: [
       {
         id: "penis",
         label: "mit seinem Penis",
+        depthDefault: "half",
+        depths: D_PENIS,
         anat: {
           half: "Anatomically correct insertion: his shaft enters at a shallow upward angle toward her lower back and disappears behind her labia. The base of the shaft is still outside at her opening, his body right behind it, nothing floating. The labia majora are pushed aside, the labia minora wrap around the shaft, stretched and drawn inward, the glans hidden behind the labia. Wet and slick along the contact line, contact shadow where the bodies meet — no gap, no air.",
           deep: "Anatomically correct insertion: he is buried to the base, the base of the shaft flat at her opening, his pubic bone against her, nothing visible between the bodies. The labia majora pushed aside, the labia minora stretched wide around the shaft, her vulva pulled taut. Wet and slick, contact shadow — no gap, no air, no visible shaft section.",
@@ -24,9 +73,11 @@ export const BLOECKE = {
       {
         id: "dildo",
         label: "mit einem Dildo",
+        depthDefault: "half",
+        depths: D_DILDO,
         anat: {
           half: "Anatomically correct insertion of a dildo: the dildo enters at a shallow upward angle toward her lower back and disappears behind her labia. The base of the dildo is still outside at her opening, a hand on it, nothing floating. The labia majora are pushed aside, the labia minora wrap around it, stretched and drawn inward. Wet and slick along the contact line, contact shadow where the dildo meets her — no gap, no air.",
-          deep: "Anatomically correct insertion of a dildo: it is pushed in to the base, the flat base at her opening, her vulva stretched wide, skin pulled taut. The labia majora pushed aside, the labia minora stretched around it. Wet and slick, contact shadow — no gap, no air, no visible shaft section between the labia.",
+          deep: "Anatomically correct insertion of a dildo: it is pushed in to the base, the flat base at her opening, her vulva stretched wide, skin pulled taut. The labia majora pushed aside, the labia minora stretched around it. Wet and slick, contact shadow — no gap, no air, no visible section between the labia.",
           tip: "Anatomically correct insertion of a dildo: only the tip inside, the tip just behind her labia, the rest outside at a shallow upward angle, a hand holding the base, nothing floating. Wet and slick at the opening, contact shadow — no gap, no air.",
         },
         neg: "penis instead of a dildo, cock with foreskin and glans, dildo floating, handless dildo, dildo lying on top, gap between dildo and skin, dildo bent, plastic shine, neon colors, toy packaging, labia drawn as two symmetric wings, dry matte contact point, hand covering the junction, cartoon, static pose",
@@ -34,16 +85,20 @@ export const BLOECKE = {
       {
         id: "finger",
         label: "mit seinen Fingern",
+        depthDefault: "one",
+        depths: D_FINGER,
         anat: {
-          half: "Anatomically correct fingering: two fingers enter her at a shallow upward angle and disappear behind her labia. The knuckles are still outside at her opening, his wrist right behind them, nothing floating. The labia minora wrap around the fingers, the clitoris exposed above. Wet along the fingers, contact shadow at the opening — no gap, no floating hand.",
-          deep: "Anatomically correct fingering: two fingers buried to the knuckles, the knuckles flat at her opening, his palm against her, nothing visible between the hand and the skin. The labia stretched around the fingers, the clitoris exposed. Wet, contact shadow — no gap, no floating hand, no visible finger section.",
-          tip: "Anatomically correct fingering: only the fingertips inside, just behind her labia, the rest of the hand outside, nothing floating. The labia minora parted around the fingertips, the clitoris exposed above. Wet at the opening, contact shadow — no gap, no floating hand.",
+          outer: "Anatomically correct fingering: two fingertips at her opening, the labia parted, the rim stretched, the clitoris exposed above. His hand sits right at her, nothing floating. Wetness shining on the fingertips, contact shadow — no gap, no floating hand.",
+          one: "Anatomically correct fingering: one finger inside her to the second knuckle, the labia closed around it, the clitoris exposed above. His knuckle at her opening, nothing floating. Wet along the finger, contact shadow — no gap, no floating hand.",
+          deep: "Anatomically correct fingering: two fingers buried to the knuckles, the knuckles flat at her opening, his palm against her, nothing visible between the hand and the skin. The labia stretched around the fingers, the clitoris exposed. Wet, contact shadow — no gap, no floating hand.",
         },
         neg: "penis inserted, cock, dildo, fingers floating, hand floating above her, fingers not touching, fingers merged, six fingers, blob hand, stiff wrist, dry skin, gap between fingers and skin, clitoris hidden, hand covering the opening, cartoon, static pose",
       },
       {
         id: "zunge",
         label: "mit seiner Zunge",
+        depthDefault: "half",
+        depths: D_ZUNGE,
         anat: {
           half: "Anatomically correct cunnilingus: his tongue enters her opening, the flat of the tongue inside, his mouth sealed over her vulva, his chin against her. The labia minora parted around his tongue, the clitoris exposed above and licked. Wet with saliva, contact shadow where his mouth meets her — no gap, no air.",
           deep: "Anatomically correct cunnilingus: his tongue pushed in as deep as it goes, his mouth pressed flat over her vulva, nose against her mound, chin wet. The opening stretched around the tongue, the clitoris exposed above. Wet with saliva running down, contact shadow — no gap, no air.",
@@ -51,11 +106,6 @@ export const BLOECKE = {
         },
         neg: "penis, cock, dildo, fingers inserted, tongue not touching, mouth closed, mouth above her, tongue on the clitoris only, gap between mouth and skin, dry, labia closed, clitoris hidden, cartoon, static pose",
       },
-    ],
-    depths: [
-      { label: "mindestens halb", key: "half", text: "at least half buried, {L}, but not flush yet — a short piece still visible, the glans past the entrance, not resting on top." },
-      { label: "komplett, Anschlag", key: "deep", text: "buried to the base, {L}, flush, bottomed out" },
-      { label: "nur die Eichel", key: "tip", text: "only the tip inside, {L}, his hips still back, most of it visible" },
     ],
     poses: [
       { label: "Rückenlage, Sohlen Bettkante", text: "She lies on her back beneath him, both soles flat on the bed edge, knees pulled back toward her chest, legs wide, flushed chest, sweat on her breasts.", contact: "his pubic bone pressed against her vulva", axes: ["pov", "top", "third"] },
@@ -97,11 +147,12 @@ export const BLOECKE = {
   anal: {
     label: "Anal",
     personen: "both",
-    depthDefault: "half",
     werkzeuge: [
       {
         id: "penis",
         label: "mit seinem Penis",
+        depthDefault: "half",
+        depths: D_PENIS,
         anat: {
           half: "Anatomically correct anal insertion: his shaft enters her from behind at a slight downward angle and disappears behind the ring. The base of the shaft is still outside at her opening, his body right behind it, nothing floating. The ring is stretched around the shaft and drawn inward, the rim taut and pale, the skin pulled smooth. Slick with lube, contact shadow — no gap, no air.",
           deep: "Anatomically correct anal insertion: he is buried to the base, the base of the shaft flat at her ring, his hips flush, nothing visible between the bodies. The ring stretched wide and pale, the skin pulled smooth. Slick with lube, contact shadow — no gap, no air, no visible shaft section.",
@@ -112,6 +163,8 @@ export const BLOECKE = {
       {
         id: "dildo",
         label: "mit einem Dildo",
+        depthDefault: "half",
+        depths: D_DILDO,
         anat: {
           half: "Anatomically correct anal insertion of a dildo: it enters her from behind at a slight downward angle and disappears behind the ring. The base of the dildo is still outside, a hand on it, nothing floating. The ring is stretched around it and drawn inward, the rim taut and pale. Slick with lube, contact shadow — no gap, no air.",
           deep: "Anatomically correct anal insertion of a dildo: it is pushed in to the base, the flat base at her ring, nothing visible between the base and the skin. The ring stretched wide and pale. Slick with lube, contact shadow — no gap, no air.",
@@ -122,16 +175,20 @@ export const BLOECKE = {
       {
         id: "finger",
         label: "mit seinen Fingern",
+        depthDefault: "one",
+        depths: D_FINGER,
         anat: {
-          half: "Anatomically correct anal fingering: two fingers enter her from behind and disappear behind the ring. The knuckles are still outside, his wrist behind them, nothing floating. The ring stretched around the fingers, the rim pale. Slick with lube, contact shadow at the ring — no gap, no floating hand.",
+          outer: "Anatomically correct anal fingering: two fingertips at her ring, the ring parted around them, the rim pale. His hand right at her, nothing floating. Slick with lube, contact shadow — no gap, no floating hand.",
+          one: "Anatomically correct anal fingering: one finger inside her to the second knuckle, the ring closed around it, the rim pale. His knuckle at her ring, nothing floating. Slick with lube, contact shadow — no gap, no floating hand.",
           deep: "Anatomically correct anal fingering: two fingers buried to the knuckles, the knuckles flat at her ring, his palm against her, nothing visible between hand and skin. The ring stretched wide and pale. Slick with lube, contact shadow — no gap, no floating hand.",
-          tip: "Anatomically correct anal fingering: only the fingertips inside, the ring stretched around them, the rest of the hand outside, nothing floating. Slick with lube, contact shadow at the ring — no gap, no floating hand.",
         },
         neg: "penis inserted, cock, dildo, fingers floating, hand floating, fingers not touching, fingers merged, six fingers, blob hand, stiff wrist, dry ring, anus drawn as a small dot, gap between fingers and skin, cartoon, static pose",
       },
       {
         id: "zunge",
         label: "mit seiner Zunge",
+        depthDefault: "half",
+        depths: D_ZUNGE,
         anat: {
           half: "Anatomically correct anilingus: his tongue at her anus, the tip pushed just past the ring, his mouth over her, his nose between her cheeks. The ring parted around the tongue, wet with saliva, contact shadow where the mouth meets her — no gap, no air.",
           deep: "Anatomically correct anilingus: his tongue pushed in as deep as it goes, his mouth pressed flat against her, chin and cheeks wet, her back arched. The ring stretched around the tongue, contact shadow — no gap, no air.",
@@ -139,11 +196,6 @@ export const BLOECKE = {
         },
         neg: "penis, cock, dildo, fingers inserted, tongue not touching, mouth closed, tongue beside the anus, gap between mouth and skin, dry, anus drawn as a small dot, cartoon, static pose",
       },
-    ],
-    depths: [
-      { label: "mindestens halb", key: "half", text: "at least half buried, {L}, but not flush yet — the rear part still visible, the tip past the ring." },
-      { label: "komplett, Anschlag", key: "deep", text: "buried to the base, {L}, flush, bottomed out" },
-      { label: "nur die Eichel", key: "tip", text: "only the tip inside, {L}, the rest still outside" },
     ],
     poses: [
       { label: "Auf allen Vieren", text: "She is on all fours, face turned into the pillow, back deeply arched, hips high, knees apart, lube shining.", contact: "her ass flush against his hips", axes: ["pov", "third"] },
@@ -178,11 +230,12 @@ export const BLOECKE = {
   oral: {
     label: "Oral",
     personen: "both",
-    depthDefault: "half",
     werkzeuge: [
       {
         id: "penis",
         label: "mit seinem Penis",
+        depthDefault: "half",
+        depths: D_MUND_PENIS,
         anat: {
           half: "Anatomically correct oral: the shaft lies over the flat of her tongue and disappears into her mouth, her lips sealed flat at the middle of it, teeth covered, cheeks slightly hollow, jaw wide. The base of the shaft is at his body below her chin, nothing floating. Wet with saliva, contact shadow where the lips meet the shaft — no gap, no air.",
           deep: "Anatomically correct oral: the shaft is in to the root, her lips at the base, nose pressed to his pubic bone, throat stretched, teeth covered, jaw wide. Nothing visible between her lips and his body. Wet with saliva, thin strands at the corner of her mouth — no gap, no air.",
@@ -193,6 +246,8 @@ export const BLOECKE = {
       {
         id: "dildo",
         label: "mit einem Dildo",
+        depthDefault: "half",
+        depths: D_MUND_DILDO,
         anat: {
           half: "Anatomically correct oral with a dildo: the dildo lies over the flat of her tongue and disappears into her mouth, her lips sealed flat at the middle of it, teeth covered, cheeks hollow, jaw wide. The base is at her chin, a hand on it, nothing floating. Wet with saliva, contact shadow where the lips meet it — no gap, no air.",
           deep: "Anatomically correct oral with a dildo: it is in to the base, her lips at the flat base, nose pressed to it, throat stretched, jaw wide. Nothing visible between her lips and the base. Wet with saliva, thin strands at the corner of her mouth — no gap, no air.",
@@ -200,11 +255,6 @@ export const BLOECKE = {
         },
         neg: "penis, cock with foreskin and glans, mouth closed, mouth not touching, dildo floating, handless dildo, gap between lips and dildo, dildo lying on the chin, plastic shine, neon colors, loose lips, hand covering the mouth, cartoon, static pose",
       },
-    ],
-    depths: [
-      { label: "Eichel im Mund", key: "tip", text: "only the tip inside her mouth, {L}, lips just behind it" },
-      { label: "halb im Mund", key: "half", text: "at least half inside her mouth, {L}, lips sealed at the middle" },
-      { label: "tief, Anschlag", key: "deep", text: "in to the root, {L}, nose against his pubic bone" },
     ],
     poses: [
       { label: "Sie kniet vor ihm, er steht", text: "She kneels in front of him, back straight, head tipped up, hands on his thighs, eyes up at him.", contact: "her lips sealed around the shaft", axes: ["pov", "top", "third"] },
@@ -234,41 +284,39 @@ export const BLOECKE = {
   solo: {
     label: "Selbstbefriedigung",
     personen: "her",
-    depthDefault: "one",
     werkzeuge: [
       {
         id: "finger",
         label: "mit ihren eigenen Fingern",
+        depthDefault: "one",
+        depths: D_FINGER,
         anat: {
-          outer: "Anatomically correct masturbation, she alone: two fingers of her own hand spread her labia apart, the clitoris exposed and slick, the opening visible, skin shiny with wetness. No penis in frame. Contact shadow where her fingers touch — no gap, no floating hand.",
-          one: "Anatomically correct masturbation, she alone: one finger of her own hand inside her to the second knuckle, the labia closed around it, the clitoris exposed above, wet and shining along the finger. No penis in frame. Contact shadow at the opening — no gap, no floating hand.",
-          deep: "Anatomically correct masturbation, she alone: two fingers of her own hand buried to the knuckles, the labia stretched around them, the wrist bent, palm turned up, wet running down. No penis in frame. Contact shadow at the opening — no gap, no floating hand.",
+          outer: "Anatomically correct masturbation, she alone: two fingertips at her opening, the labia parted, the clitoris exposed and slick. Her own hand right at her, nothing floating. No penis in frame. Wetness shining on the fingertips, contact shadow — no gap, no floating hand.",
+          one: "Anatomically correct masturbation, she alone: one finger inside her to the second knuckle, the labia closed around it, the clitoris exposed above. Her knuckle at her opening, nothing floating. No penis in frame. Wet along the finger, contact shadow — no gap, no floating hand.",
+          deep: "Anatomically correct masturbation, she alone: two fingers buried to the knuckles, the labia stretched around them, the wrist bent, palm turned up, wet running down. Her knuckles at her opening, nothing floating. No penis in frame. Contact shadow — no gap, no floating hand.",
         },
         neg: "hand floating above her, fingers not touching, his hand instead of hers, cock inside her, cock in frame, two pairs of hands, dry skin, clitoris hidden, clitoris covered by the hood, labia glued shut, fingers merged, six fingers, blob hand, wrist broken, hand at the wrong angle, gap between fingers and skin, toy-like anatomy, cartoon, static pose",
       },
       {
         id: "dildo",
         label: "mit einem Dildo",
+        depthDefault: "half",
+        depths: D_DILDO,
         anat: {
-          outer: "Anatomically correct masturbation with a dildo, she alone: the tip of the dildo at her opening, her labia parted around it, the clitoris exposed and slick. Her own hand on the base, nothing floating. No penis in frame. Contact shadow where the tip meets her — no gap.",
-          one: "Anatomically correct masturbation with a dildo, she alone: the dildo pushed in halfway, her labia closed around it, the clitoris exposed above. Her own hand on the base, nothing floating. No penis in frame. Wet along it, contact shadow at the opening — no gap.",
-          deep: "Anatomically correct masturbation with a dildo, she alone: the dildo pushed in to the base, the flat base at her opening, her vulva stretched, wrist bent. Her own hand on it, nothing floating. No penis in frame. Wet running down, contact shadow — no gap.",
+          half: "Anatomically correct masturbation with a dildo, she alone: the dildo is pushed in halfway, her labia closed around it, the clitoris exposed above. Her own hand on the base, nothing floating. No penis in frame. Wet along it, contact shadow at the opening — no gap.",
+          deep: "Anatomically correct masturbation with a dildo, she alone: the dildo is pushed in to the base, the flat base at her opening, her vulva stretched, wrist bent. Her own hand on it, nothing floating. No penis in frame. Wet running down, contact shadow — no gap.",
+          tip: "Anatomically correct masturbation with a dildo, she alone: only the tip at her opening, the labia parted around it, the clitoris exposed and slick. Her own hand on the base, nothing floating. No penis in frame. Contact shadow where the tip meets her — no gap.",
         },
         neg: "penis, cock with foreskin and glans, his hand instead of hers, dildo floating, handless dildo, gap between dildo and skin, dildo bent, plastic shine, neon colors, clitoris hidden, labia glued shut, wrist broken, cartoon, static pose",
       },
     ],
-    depths: [
-      { label: "Finger außen", key: "outer", text: "outside at the opening, spreading her open, {L}" },
-      { label: "ein Finger", key: "one", text: "one finger inside her, {L}" },
-      { label: "zwei Finger tief", key: "deep", text: "two fingers buried deep, {L}" },
-    ],
     poses: [
-      { label: "Rückenlage, Beine gespreizt", text: "She lies on her back, both legs spread wide, knees fallen outward, one hand between her legs, the other on her stomach, eyes closed.", contact: "her own fingers between her legs", axes: ["third"] },
+      { label: "Rückenlage, Beine gespreizt", text: "She lies on her back, both legs spread wide, knees fallen outward, one hand between her legs, the other on her stomach, eyes closed.", contact: "her own hand between her legs", axes: ["third"] },
       { label: "Rückenlage, Knie aufgestellt", text: "She lies on her back, one knee up and fallen outward, the other leg stretched, head turned into the pillow.", contact: "her own hand between her thighs", axes: ["third"] },
       { label: "Auf dem Bauch, Hand darunter", text: "She lies on her stomach, hips slightly lifted, one hand pushed underneath her body, cheek on the mattress.", contact: "her hand trapped under her hips", axes: ["third"] },
-      { label: "Sitzen an der Bettkante", text: "She sits on the bed edge, leaning back on one hand, legs spread, feet on the floor, chin down against her chest.", contact: "her own fingers between her legs", axes: ["third"] },
-      { label: "Becken auf einem Kissen", text: "She lies on her back with a pillow under her hips, tilted up, legs wide and pulled back, stomach taut.", contact: "her fingers at her opening", axes: ["third"] },
-      { label: "Blick in die Kamera", text: "She lies on her back, legs spread, looking up into the lens, mouth slightly open, hair fanned out on the pillow.", contact: "her own fingers between her legs", axes: ["third"] },
+      { label: "Sitzen an der Bettkante", text: "She sits on the bed edge, leaning back on one hand, legs spread, feet on the floor, chin down against her chest.", contact: "her own hand between her legs", axes: ["third"] },
+      { label: "Becken auf einem Kissen", text: "She lies on her back with a pillow under her hips, tilted up, legs wide and pulled back, stomach taut.", contact: "her hand at her opening", axes: ["third"] },
+      { label: "Blick in die Kamera", text: "She lies on her back, legs spread, looking up into the lens, mouth slightly open, hair fanned out on the pillow.", contact: "her own hand between her legs", axes: ["third"] },
     ],
     actions: [
       { label: "keine", text: "" },
@@ -286,11 +334,12 @@ export const BLOECKE = {
   handjob: {
     label: "Handjob",
     personen: "both",
-    depthDefault: "fist",
     werkzeuge: [
       {
         id: "hand",
         label: "mit ihrer Hand",
+        depthDefault: "fist",
+        depths: D_HAND,
         anat: {
           base: "Anatomically correct handjob: her fingers closed around the lower shaft, the glans free above, the foreskin pushed back a little, pre-cum shining at the tip. The base of the shaft disappears into his body below her fist, nothing floating. Contact shadow where her fingers meet the shaft — no gap.",
           fist: "Anatomically correct handjob: her fist closed tight around the middle of the shaft, the foreskin sliding with it, the glans exposed and slick, thumb over the top. The base of the shaft goes into his body below her hand, nothing floating. Contact shadow along her fingers — no gap.",
@@ -298,11 +347,6 @@ export const BLOECKE = {
         },
         neg: "hand not touching, hand sliding off, fist open, cock visible through the fingers, fingers not wrapping, thumb off the shaft, glans hidden by foreskin, dry friction, hand at the wrong height, two hands where one, fingers merged, six fingers, blob hand, wrist broken, cock bent, no root, gap between hand and skin, hand floating, toy-like anatomy, cartoon, limp shaft",
       },
-    ],
-    depths: [
-      { label: "Hand am Schaft", key: "base", text: "hand at the lower shaft, {L}" },
-      { label: "Faust geschlossen", key: "fist", text: "fist closed around the middle, {L}" },
-      { label: "Hand an der Eichel", key: "glans", text: "fist at the base, glans free, {L}" },
     ],
     poses: [
       { label: "Sie kniet vor ihm", text: "She kneels in front of him, back straight, one hand wrapped around him, the other on his thigh, eyes up.", contact: "her hand closed around the shaft", axes: ["pov", "top", "third"] },
@@ -327,11 +371,12 @@ export const BLOECKE = {
   fingering: {
     label: "Fingern",
     personen: "both",
-    depthDefault: "inside",
     werkzeuge: [
       {
         id: "finger",
         label: "mit seinen Fingern",
+        depthDefault: "inside",
+        depths: D_HAND_FINGER,
         anat: {
           rim: "Anatomically correct fingering: two fingertips at her opening, the labia parted, the rim of the entrance stretched, wetness shining on the fingertips. His hand sits right at her, nothing floating. His cock is out of frame. Contact shadow where the fingers meet her — no gap.",
           inside: "Anatomically correct fingering: two fingers inside her to the second knuckle, the labia closed around them, palm up, thumb resting on the clitoris. His knuckles at her opening, nothing floating. His cock is out of frame. Wet along the fingers, contact shadow — no gap.",
@@ -339,11 +384,6 @@ export const BLOECKE = {
         },
         neg: "hand floating above her, fingers not touching, fingers too short, thumb inside instead of on the clitoris, fingers dry, labia glued shut, clitoris hidden, wrist broken, hand at the wrong angle, fingers merged, six fingers, blob hand, cock inserted, cock in frame, gap between fingers and skin, toy-like anatomy, cartoon, stiff wrist",
       },
-    ],
-    depths: [
-      { label: "Finger am Eingang", key: "rim", text: "fingertips at her opening, {L}" },
-      { label: "Finger eingedrungen", key: "inside", text: "two fingers inside her, {L}" },
-      { label: "Handfläche an der Vulva", key: "palm", text: "his palm flat on her, fingers deep, {L}" },
     ],
     poses: [
       { label: "Rückenlage, Beine gespreizt", text: "She lies on her back, both legs spread wide, knees fallen outward, his hand between her thighs, her own hand on his wrist.", contact: "his fingers between her legs", axes: ["pov", "top", "third"] },
