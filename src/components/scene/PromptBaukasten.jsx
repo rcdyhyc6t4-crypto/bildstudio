@@ -9,7 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v16";
+const SPEICHER = "baukasten_wahl_v17";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -186,7 +186,7 @@ export default function PromptBaukasten() {
                   bei={waehleStellung} />
               ) : (
                 <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                  Für diesen Ort gibt es bei dieser Handlung keine Haltung.
+                  An dieser Position gibt es für diese Handlung keine Haltung.
                 </p>
               )}
             </Feld>
