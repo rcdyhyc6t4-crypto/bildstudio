@@ -3,7 +3,7 @@
 // steht in den Achsen: eine Pose erlaubt nur bestimmte Kameraachsen,
 // eine Aktion mit belegten Händen nimmt POV und Draufsicht heraus.
 
-export const NEGREF = "duplicate head, two faces, second head, hair across the face, studio light, softbox, portrait crop, changed face, swapped people";
+export const NEGREF = "duplicate head, two faces, hair across the face, studio light, softbox, portrait crop, changed face, swapped people";
 
 export const QUELLEN = [
   { id: "pov", label: "POV" },
@@ -74,7 +74,7 @@ const P = (label, en, anchor, axes) => ({ label, en, anchor, axes });
 export const ART = {
   vag: {
     label: "Vaginal",
-    neg: "cock floating in front of the vulva, tip only touching, shaft lying on top, penis rendered as a separate object, gap between bodies, labia drawn as two symmetric wings, penetration shown as a hole in a flat surface, glans fully visible outside, foreskin bunched over the glans, dry matte contact point, pubic hair drawn across the junction, hair merging into the shaft, kinked or bent shaft, hand covering the junction, toy-like anatomy, cartoon, limp shaft, static pose",
+    neg: "cock floating in front of the vulva, tip only touching, shaft lying on top, penis as a separate object, gap between bodies, labia as two symmetric wings, glans fully visible outside, dry contact point, pubic hair across the junction, kinked shaft, hand covering the junction, cartoon, limp shaft, static pose",
     anat: {
       half: "Anatomically correct insertion: his shaft enters at a shallow upward angle toward her lower back and disappears behind her labia. The labia majora are pushed aside, the labia minora wrap around the shaft, stretched and slightly drawn inward. The glans is hidden behind the labia; the vulva is stretched taut around the shaft, skin pulled smooth, a soft compressed depression where her body meets his." + VAGTAIL,
       deep: "Anatomically correct insertion: his shaft enters at a shallow upward angle toward her lower back and disappears behind her labia. The labia majora are pushed aside, the labia minora wrapped around the shaft, her vulva stretched wide, skin pulled taut, his pubic bone flat against her." + VAGTAIL,
@@ -120,7 +120,7 @@ export const ART = {
   },
   anal: {
     label: "Anal",
-    neg: "cock floating behind her, tip only touching, shaft lying on her back, anus drawn as a small dot, anus closed around nothing, dry ring, gap between bodies, penis rendered as a separate object, glans fully visible outside, kinked or bent shaft, hand covering the junction, toy-like anatomy, cartoon, limp shaft, static pose",
+    neg: "cock floating behind her, tip only touching, shaft lying on her back, anus as a small dot, anus closed around nothing, dry ring, gap between bodies, glans fully visible outside, kinked shaft, hand covering the junction, cartoon, limp shaft, static pose",
     anat: {
       half: ANAHEAD + " The glans is hidden inside, only the rear half of the shaft visible outside her." + ANATAIL,
       deep: ANAHEAD + " He is buried to the base, the ring stretched wide and pale, his hips flush against her." + ANATAIL,
@@ -159,7 +159,7 @@ export const ART = {
   },
   oral: {
     label: "Oral",
-    neg: "mouth closed, mouth not touching the shaft, cock floating in front of the lips, tip only at the lips, teeth bared over the shaft, tongue covering the shaft, gap between lips and shaft, shaft lying on the chin, loose lips, glans fully visible outside, hand covering the mouth, toy-like anatomy, cartoon, limp shaft, static pose",
+    neg: "mouth closed, mouth not touching the shaft, cock floating in front of the lips, tip only at the lips, teeth bared, tongue covering the shaft, gap between lips and shaft, shaft on the chin, loose lips, glans fully visible outside, hand covering the mouth, cartoon, limp shaft, static pose",
     anat: {
       half: ORAHEAD + " Half the shaft is inside her mouth, her lips sealed tight at the middle of the shaft." + ORATAIL,
       deep: ORAHEAD + " The shaft is in to the root, her lips at the base, nose pressed to his pubic bone, throat stretched." + ORATAIL,
@@ -245,6 +245,8 @@ export function buildPrompt(p) {
   return parts.join("\n\n");
 }
 
+// Kurz halten: das Negativfeld hat 600 Zeichen. Erst das Fehlerbild der Spielart,
+// dann die allgemeinen Fehler.
 export function buildNegative(p) {
   return p.art.neg + ", " + NEGREF;
 }
