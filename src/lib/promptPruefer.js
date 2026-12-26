@@ -15,22 +15,12 @@ const SPUREN = [
   ["vag", /\bvaginal\b|\bvulva\b|\blabia\b|\bclitoris\b|\bvagina\b|\bcunnilingus\b/i],
 ];
 
-// Woran das Werkzeug zu erkennen ist. Ohne Treffer bleibt das erste der Spielart.
 const WERKZEUG_SPUREN = [
   ["zunge", /\btongue\b|\bcunnilingus\b|\banilingus\b/i],
   ["dildo", /\bdildo\b/i],
   ["finger", /\bher own (?:hand|fingers)\b|\bhis (?:fingers|hand|palm)\b|\bfingertips\b|\bknuckles\b/i],
   ["hand", /\bher (?:fist|hand) (?:closed|wrapped)\b|\bfist closed\b/i],
 ];
-
-const TIEFE_MARKEN = {
-  vag: { half: [/at least half buried/i], deep: [/buried to the base/i], tip: [/only the tip inside/i] },
-  anal: { half: [/at least half buried/i], deep: [/buried to the base/i], tip: [/only the glans inside/i] },
-  oral: { half: [/at least half the shaft inside|at least half inside/i], deep: [/in to the root/i], tip: [/only the glans inside her mouth|only the tip inside her mouth/i] },
-  solo: { outer: [/outside at the opening|fingers outside, spreading/i], one: [/one finger inside/i], deep: [/two fingers buried deep|pushed in to the base/i] },
-  handjob: { base: [/hand at the lower shaft/i], fist: [/fist closed around the middle/i], glans: [/fist at the base, glans free/i] },
-  fingering: { rim: [/fingertips at her opening/i], inside: [/two fingers inside her/i], palm: [/his palm flat on her, fingers deep/i] },
-};
 
 const PERSONEN = /^(?:a man and a woman|a woman alone)\b/i;
 const KAMERA = /\bphoto\b|\bsnapshot\b|\bframe grab\b|\bmacro detail\b|\bphotograph\b/i;
@@ -41,6 +31,7 @@ const ANATOMIE = /\banatomically correct\b/i;
 const NEGATIV = /^-?\s*(?:negative|negativ):/i;
 
 const KLEIN = (text) => text.toLowerCase();
+const OHNE_PUNKT = (text) => text.replace(/[,.\s]+$/, "");
 
 export function spielartFinden(text) {
   for (const [art, spuren] of SPUREN) {
@@ -64,24 +55,24 @@ function werkzeugFinden(art, text) {
   return null;
 }
 
-function stufeFinden(art, absaetze) {
-  const marken = TIEFE_MARKEN[art] ?? {};
-  for (const [key, liste] of Object.entries(marken)) {
-    if (absaetze.some((absatz) => liste.some((muster) => muster.test(absatz)))) return key;
+// Erkannt wird an den Tiefensätzen des Werkzeugs, dann am Anfang seines Anatomie-Blocks.
+function stufeFinden(werkzeug, absaetze) {
+  for (const depth of werkzeug.depths) {
+    const marke = KLEIN(OHNE_PUNKT(depth.text.split("{L}")[0]));
+    if (marke.length > 5 && absaetze.some((absatz) => KLEIN(absatz).includes(marke))) return depth.key;
   }
   for (const absatz of absaetze) {
     const klein = KLEIN(absatz);
-    const treffer = ART[art].depths.find((depth) => klein.includes(KLEIN(ART[art].anat[depth.key]?.slice(0, 55) ?? "")));
+    const treffer = werkzeug.depths.find((depth) => klein.includes(KLEIN(werkzeug.anat[depth.key].slice(0, 55))));
     if (treffer) return treffer.key;
   }
   return null;
 }
 
-function einordnen(absatz, art) {
+function einordnen(absatz, werkzeug) {
   if (PERSONEN.test(absatz)) return -1;
   if (ANATOMIE.test(absatz)) return 4;
-  const marken = TIEFE_MARKEN[art] ?? {};
-  if (Object.values(marken).some((liste) => liste.some((muster) => muster.test(absatz)))) return 3;
+  if (werkzeug.depths.some((depth) => KLEIN(absatz).includes(KLEIN(OHNE_PUNKT(depth.text.split("{L}")[0]))))) return 3;
   if (REFERENZ.test(absatz)) return 1;
   if (SCHAERFE.test(absatz)) return 5;
   if (LOOK.test(absatz)) return 6;
@@ -102,7 +93,6 @@ export function pruefen(text, { art, womit, tiefe, negativ } = {}) {
     ?? ART[erkannt].werkzeuge.find((eintrag) => eintrag.id === werkzeugFinden(erkannt, roh))
     ?? ART[erkannt].werkzeuge[0];
 
-  // Ein Negativ im Text gehört nicht in den Prompt, sondern ins eigene Feld.
   const negativTeile = [];
   const absaetze = roh
     .replace(/\s+-?\s*(?:Negative|Negativ):\s*/gi, "\n\nNegative: ")
@@ -114,13 +104,13 @@ export function pruefen(text, { art, womit, tiefe, negativ } = {}) {
       return true;
     });
 
-  const stufeKey = (ART[erkannt].depths.some((depth) => depth.key === tiefe) ? tiefe : null)
-    ?? stufeFinden(erkannt, absaetze)
-    ?? ART[erkannt].depthDefault;
-  const stufe = ART[erkannt].depths.find((depth) => depth.key === stufeKey) ?? ART[erkannt].depths[0];
+  const stufeKey = (werkzeug.depths.some((depth) => depth.key === tiefe) ? tiefe : null)
+    ?? stufeFinden(werkzeug, absaetze)
+    ?? werkzeug.depthDefault;
+  const stufe = werkzeug.depths.find((depth) => depth.key === stufeKey) ?? werkzeug.depths[0];
 
   const ergaenzt = [];
-  const nach = (platz) => absaetze.filter((absatz) => einordnen(absatz, erkannt) === platz);
+  const nach = (platz) => absaetze.filter((absatz) => einordnen(absatz, werkzeug) === platz);
 
   let personen = nach(-1).join(" ");
   if (!personen) {
@@ -146,7 +136,7 @@ export function pruefen(text, { art, womit, tiefe, negativ } = {}) {
 
   let anatomie = nach(4).join("\n\n");
   if (!anatomie) {
-    anatomie = werkzeug.anat[stufe.key] ?? werkzeug.anat[ART[erkannt].depthDefault];
+    anatomie = werkzeug.anat[stufe.key] ?? werkzeug.anat[werkzeug.depthDefault];
     ergaenzt.push("Anatomie-Block ergänzt");
   }
 
