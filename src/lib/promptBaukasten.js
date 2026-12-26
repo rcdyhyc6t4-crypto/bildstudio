@@ -1,10 +1,10 @@
 // promptBaukasten.js
 import {
   ART, ART_ORDER, BLOECKE, CAMS, FOCUS, GRENZE, LEER, LOOKS, NEG_MAX,
-  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, POV_ACHSEN,
+  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, ORT_TYPEN, POV_ACHSEN,
   QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, THIRD_CAMERAS,
-  KLEIDUNG, FESSELN, FLUESSIG, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
-  POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
+  KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE, MENGE,
+  NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -44,6 +44,14 @@ function artVon(wahl) {
   return wahl.art ? ART[wahl.art] ?? null : null;
 }
 
+function allePosen(art) {
+  if (!art) return [];
+  if (art.werkzeuge) {
+    return art.werkzeuge.flatMap((w) => art[w]?.stellungen ?? []);
+  }
+  return art.stellungen ?? [];
+}
+
 function poseVon(wahl) {
   const art = artVon(wahl);
   if (!art) return null;
@@ -56,6 +64,10 @@ function haendeBelegt(wahl) {
   const pose = poseVon(wahl);
   if ((pose?.haende ?? 0) >= 2) return true;
   return Boolean(wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln));
+}
+
+function ortsTypen(ort) {
+  return ORT_TYPEN[ort] ?? [];
 }
 
 export function aktionenFuer(wahl) {
@@ -77,11 +89,21 @@ export function werkzeugeFuer(wahl) {
 export function posesFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
-  if (art.werkzeuge) {
-    if (!wahl.werkzeug) return [];
-    return art[wahl.werkzeug]?.stellungen ?? [];
-  }
-  return art.stellungen ?? [];
+  const liste = art.werkzeuge
+    ? wahl.werkzeug
+      ? art[wahl.werkzeug]?.stellungen ?? []
+      : []
+    : art.stellungen ?? [];
+  if (!wahl.ort) return liste;
+  const typen = ortsTypen(wahl.ort);
+  return liste.filter((p) => typen.includes(p.ort));
+}
+
+export function orteFuer(wahl) {
+  const art = artVon(wahl);
+  if (!art) return ORTE;
+  const typen = new Set(allePosen(art).map((p) => p.ort));
+  return ORTE.filter((o) => ortsTypen(o).some((t) => typen.has(t)));
 }
 
 export function kamerasFuer(wahl) {
@@ -93,19 +115,19 @@ export function kamerasFuer(wahl) {
   return list;
 }
 
-export function orteFuer() {
-  return ORTE;
-}
-
 export function kleidungFuer() {
   return KLEIDUNG;
 }
 
-export function fesselnFuer() {
-  return FESSELN;
+export function fesselnFuer(wahl) {
+  if (!wahl?.ort) return FESSELN_OHNE_HALT;
+  const typen = ortsTypen(wahl.ort);
+  const halt = typen.includes("kanten") || typen.includes("wand");
+  return halt ? FESSELN : FESSELN_OHNE_HALT;
 }
 
-export function fluessigFuer() {
+export function fluessigFuer(wahl) {
+  if (wahl?.refs === 3) return FLUESSIG_OHNE_SIE;
   return FLUESSIG;
 }
 
@@ -130,11 +152,14 @@ export function startWerkzeug(artId) {
   return art.werkzeuge[0] ?? null;
 }
 
-export function startPose(artId, werkzeug) {
+export function startPose(artId, werkzeug, ort) {
   const art = ART[artId];
   if (!art) return null;
   const liste = werkzeug ? art[werkzeug]?.stellungen : art.stellungen;
-  return liste?.[0]?.id ?? null;
+  if (!liste) return null;
+  if (!ort) return liste[0]?.id ?? null;
+  const typen = ortsTypen(ort);
+  return liste.find((p) => typen.includes(p.ort))?.id ?? null;
 }
 
 export function startTiefe(wahl) {
@@ -143,8 +168,8 @@ export function startTiefe(wahl) {
   return artVon(wahl)?.depthDefault ?? 0;
 }
 
-export function startOrt() {
-  return ORTE[0];
+export function startOrt(wahl) {
+  return orteFuer(wahl)[0] ?? null;
 }
 
 function tiefeSatz(wahl) {
