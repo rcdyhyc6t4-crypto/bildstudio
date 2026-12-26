@@ -1,17 +1,17 @@
 // src/components/scene/PromptBaukasten.jsx
 // Der Baukasten: Auswahlfelder von oben nach unten, nummeriert.
-// Was zu Ort oder Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
+// Was zu Ort, Pose, Fesselung oder Aufnahmeart nicht passt, wird gar nicht erst angeboten.
 import { useMemo, useState } from "react";
 import { RotateCcw, Table2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, ORTE, POSITIONEN, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
-  leereWahl, plan, posesFuer, startTiefe, uebersicht,
+  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, ORTE, POSITIONEN, QUELLEN, aktionenFuer, buildNegative, buildPrompt,
+  kurz, leereWahl, plan, posesFuer, startTiefe, uebersicht,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v7";
+const SPEICHER = "baukasten_wahl_v11";
 
 const laden = () => {
   try {
@@ -78,36 +78,49 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const artWechsel = (artId) => {
     const neu = leereWahl(artId);
-    setzen({ ...neu, quelle: state.quelle, look: state.look, focus: state.focus });
+    setzen({ ...neu, quelle: state.quelle, look: state.look, focus: state.focus, kleidung: state.kleidung, fluessig: "keine", menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck });
   };
 
   const werkzeugWechsel = (werkzeugId) => {
     const neu = leereWahl(state.art);
-    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId), ort: state.ort });
+    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId), ort: state.ort, kleidung: state.kleidung, menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck });
   };
 
-  // Wechselt der Ort, zieht die Pose auf die erste, die dort noch geht.
   const ortWechsel = (ortId) => {
     const poses = posesFuer(p.art, ortId);
     const pose = poses[0] ?? p.pose;
-    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl);
-    setzen({ ort: ortId, pose: pose.id, position: "", aktion: passend[0]?.id ?? "" });
+    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl, p.fesseln?.id !== "keine", p.heimlich);
+    setzen({ ort: ortId, pose: pose.id, position: "", aktion: passend[0]?.id ?? "", fesseln: "keine", fluessig: "keine", menge: "wenig" });
   };
 
-  // Wechselt die Pose, bleibt die Handlung nur, wenn sie weiter passt.
   const poseWechsel = (poseId) => {
     const pose = p.art.poses.find((entry) => entry.id === poseId);
-    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl);
+    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl, p.fesseln?.id !== "keine", p.heimlich);
     const behalten = passend.some((aktion) => aktion.id === state.aktion);
-    setzen({ pose: poseId, position: "", aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+    setzen({ pose: poseId, position: "", aktion: behalten ? state.aktion : (passend[0]?.id ?? ""), fesseln: "keine", fluessig: "keine", menge: "wenig" });
   };
 
-  // Wechselt die Personenzahl, fällt jede Handlung weg, die seinen Körper braucht.
+  const fesselnWechsel = (wert) => {
+    const gefesselt = wert !== "keine";
+    const passend = aktionenFuer(p.art, p.werkzeug, p.pose, p.refsWahl, gefesselt, p.heimlich);
+    const behalten = passend.some((aktion) => aktion.id === state.aktion);
+    setzen({ fesseln: wert, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+  };
+
+  // Heimlich nimmt jede Handlung mit Blick in die Linse heraus, erwischt lässt sie stehen.
+  const aufnahmeWechsel = (wert) => {
+    const erwischt = wert === "erwischt";
+    const heimlich = wert !== "normal" && !erwischt;
+    const passend = aktionenFuer(p.art, p.werkzeug, p.pose, p.refsWahl, p.fesseln?.id !== "keine", heimlich);
+    const behalten = passend.some((aktion) => aktion.id === state.aktion);
+    setzen({ aufnahme: wert, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+  };
+
   const refsWechsel = (wert) => {
     const refs = Number(wert);
-    const passend = aktionenFuer(p.art, p.werkzeug, p.pose, refs);
+    const passend = aktionenFuer(p.art, p.werkzeug, p.pose, refs, p.fesseln?.id !== "keine", p.heimlich);
     const behalten = passend.some((aktion) => aktion.id === state.aktion);
-    setzen({ refs, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+    setzen({ refs, aktion: behalten ? state.aktion : (passend[0]?.id ?? ""), fluessig: "keine", menge: "wenig" });
   };
 
   const bauen = (nurNegativ) => {
@@ -179,14 +192,40 @@ export default function PromptBaukasten({ onTake, onClose }) {
         </Feld>
       )}
 
-      <Feld nummer="6" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV bleibt, solange eine Hand frei ist, und fällt erst weg, wenn beide belegt sind.">
+      <Feld nummer="6" titel="Kleidung" hilfe="Was sie noch anhat. „Seine Hand in der Hose“ braucht eine freie Hand und eine zweite Person.">
+        <Wahl value={p.kleidung?.id ?? ""} onChange={(wert) => setzen({ kleidung: wert })}>
+          {p.kleidungen.map((stueck) => <option key={stueck.id} value={stueck.id}>{stueck.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="7" titel="Fesseln" hilfe="Gefesselt fallen alle Handlungen weg, bei denen sie selbst zugreift. Über-Kopf und gespreizt nur an Möbeln mit Halt.">
+        <Wahl value={p.fesseln?.id ?? "keine"} onChange={fesselnWechsel}>
+          {p.fesselnListe.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="8" titel="Flüssigkeit" hilfe="Squirt braucht eine sichtbare Vulva, Sperma einen Penis im Spiel. Alles bleibt bewusst knapp, damit es nicht nach Render aussieht.">
+        <Wahl value={p.fluessig?.id ?? "keine"} onChange={(wert) => setzen({ fluessig: wert })}>
+          {p.fluessigkeiten.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      {p.mengen.length > 0 && (
+        <Feld nummer="9" titel="Wie viel" hilfe="Standard ist wenig. Mehr lohnt nur, wenn die Menge im Bild liegen soll.">
+          <Wahl value={p.menge?.id ?? "wenig"} onChange={(wert) => setzen({ menge: wert })}>
+            {p.mengen.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+          </Wahl>
+        </Feld>
+      )}
+
+      <Feld nummer="10" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV bleibt, solange eine Hand frei ist, und fällt erst weg, wenn beide belegt sind.">
         <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert, position: "" })}>
           {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
         </Wahl>
       </Feld>
 
       {state.quelle === "him" && (
-        <Feld nummer="7" titel="Deine Position" hilfe="Nur bei POV. Wo du bist, während du fotografierst. Aus dem Liegen gibt es kein „über ihr“, dafür die Kamera von unten.">
+        <Feld nummer="11" titel="Deine Position" hilfe="Nur bei POV. Wo du bist, während du fotografierst. Aus dem Liegen gibt es kein „über ihr“, dafür die Kamera von unten.">
           {p.positionen.length ? (
             <Wahl value={p.position?.id ?? ""} onChange={(wert) => setzen({ position: wert })}>
               {p.positionen.map((position) => <option key={position.id} value={position.id}>{position.label}</option>)}
@@ -199,7 +238,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         </Feld>
       )}
 
-      <Feld nummer="8" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
+      <Feld nummer="12" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
         {p.cams.length ? (
           <Wahl value={p.cam?.id ?? ""} onChange={(wert) => setzen({ cam: wert })}>
             {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
@@ -211,7 +250,21 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="9" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel und Personenzahl passt. Zwei belegte Hände nehmen POV aus der Kameraliste, eine belegte Hand bleibt erlaubt.">
+      <Feld nummer="13" titel="Aufnahme" hilfe="Heimlich heißt: sie merkt nichts, schief, zu eng, Motiv am Rand, Rauschen. „Erwischt“ dreht es um — sie schaut, aber erschrocken.">
+        <Wahl value={p.aufnahme?.id ?? "normal"} onChange={aufnahmeWechsel}>
+          {p.aufnahmen.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      {p.ausdruecke.length > 0 && (
+        <Feld nummer="14" titel="Ihr Gesicht" hilfe="Nur bei erwischt. Der Ausdruck trägt den Moment, der Rest bleibt schief.">
+          <Wahl value={p.ausdruck?.id ?? "ueberrascht"} onChange={(wert) => setzen({ ausdruck: wert })}>
+            {p.ausdruecke.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+          </Wahl>
+        </Feld>
+      )}
+
+      <Feld nummer="15" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel, Personenzahl, Fesselung und Aufnahme passt. Zwei belegte Hände nehmen POV aus der Kameraliste.">
         {p.aktionen.length ? (
           <Wahl value={p.aktion?.id ?? ""} onChange={(wert) => setzen({ aktion: wert })}>
             {p.aktionen.map((aktion) => <option key={aktion.id} value={aktion.id}>{aktion.label}</option>)}
@@ -223,25 +276,25 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="10" titel="Wer ist im Bild" hilfe={"Nur eine Person, oder sie und er. Bei „nur sie“ fallen Handlungen weg, die seinen Körper brauchen."}>
+      <Feld nummer="16" titel="Wer ist im Bild" hilfe={"Nur eine Person, sie und er, sie und zwei Männer, oder nur er. Bei „nur sie“ und „nur er“ fallen Handlungen weg, die den anderen brauchen."}>
         <Wahl value={state.refs} onChange={refsWechsel}>
           {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="11" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
+      <Feld nummer="17" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
         <Wahl value={state.look} onChange={(wert) => setzen({ look: wert })}>
           {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="12" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
+      <Feld nummer="18" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
         <Wahl value={state.focus} onChange={(wert) => setzen({ focus: wert })}>
           {FOCUS.map((punkt) => <option key={punkt.id} value={punkt.id}>{punkt.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="13" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
+      <Feld nummer="19" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
         <Input value={state.extras} onChange={(event) => setzen({ extras: event.target.value })} placeholder="z. B. Schweiß auf der Haut" />
       </Feld>
 
@@ -291,7 +344,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-            ● frei nutzbar · ○ nur solange eine Hand frei bleibt · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 6.
+            ● frei nutzbar · ○ nur solange eine Hand frei bleibt · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 10.
           </p>
         </div>
       )}
