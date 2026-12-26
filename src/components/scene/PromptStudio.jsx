@@ -125,15 +125,17 @@ export default function PromptStudio() {
     pickPersons(row.text);
   };
 
-  // Was der Baukasten liefert, ersetzt den Text. Eigene Hand ist danach gefragt.
+  // Was der Baukasten liefert, ersetzt den Text. Ohne Positiv-Teil bleibt das Feld stehen.
   const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
-    setSnippet(null);
-    setPrompt(builtPrompt);
-    setNegative(builtNegative);
-    setResult(null);
-    setError(null);
-    pickPersons(builtPrompt);
-    toast.success("Prompt übernommen.");
+    if (builtPrompt) {
+      setSnippet(null);
+      setPrompt(builtPrompt);
+      setResult(null);
+      setError(null);
+      pickPersons(builtPrompt);
+      toast.success("Prompt übernommen.");
+    }
+    if (builtNegative !== undefined) setNegative(builtNegative);
   };
 
   const togglePerson = (id) => {
