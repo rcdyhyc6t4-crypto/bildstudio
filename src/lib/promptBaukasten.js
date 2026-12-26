@@ -1,12 +1,12 @@
 // src/lib/promptBaukasten.js
 // Logik des Baukastens: Plan, Prompt, Negativ.
 // Der Prompt wird aus Bausteinen zusammengesetzt, nie umformuliert.
-// Reihenfolge: Personen, Pose, Tiefe, Winkel, Anatomie, Handlung, Look, Fokus, Extras.
+// Reihenfolge: Personen, Pose, Tiefe, Winkel, Position, Anatomie, Handlung, Look, Fokus, Extras.
 // Was zur Pose nicht passt, wird gar nicht erst angeboten.
 
-import { ART_ORDER, BLOECKE, STELLUNGEN } from "@/lib/promptBloecke";
+import { ART_ORDER, BLOECKE, POSITIONEN, POV_AUS, STELLUNGEN } from "@/lib/promptBloecke";
 
-export { ART_ORDER, STELLUNGEN };
+export { ART_ORDER, POSITIONEN, STELLUNGEN };
 
 export const ART = BLOECKE;
 
@@ -41,7 +41,7 @@ export const CAMS = {
       "Camera in front of the bodies at hip height, faces toward the lens, the contact point low in the frame and partly hidden by the hips.",
   },
   side: {
-    label: "Dritter, seitlich tief",
+    label: "Seitlich, Kontakt im Profil",
     quellen: ["third"],
     achse: "side",
     winkel:
@@ -63,7 +63,7 @@ export const CAMS = {
   },
 };
 
-export const REFS = ["nur Frau @Image1", "Frau und Mann @Image1+2", "nur Mann @Image1"];
+export const REFS = ["nur sie", "sie und er", "nur er"];
 
 export const FOCUS = [
   { id: "contact", label: "Kontaktpunkt" },
@@ -85,6 +85,7 @@ export const LEER = {
   werkzeug: "penis",
   quelle: "third",
   cam: "side",
+  position: "",
   pose: "",
   tiefe: "",
   aktion: "",
@@ -124,6 +125,16 @@ export function aktionenFuer(art, werkzeug, pose, refs) {
   });
 }
 
+// Positionen, die zu dieser Pose passen: nach Stellung, und bei Ortsangaben nur am Ort.
+export function positionenFuer(pose) {
+  if (!pose) return [];
+  return POSITIONEN.filter((position) => {
+    if (position.gruppen && !position.gruppen.includes(pose.gruppe)) return false;
+    if (position.ort && !position.ort.test(pose.text)) return false;
+    return true;
+  });
+}
+
 export function leereWahl(artId) {
   const werkzeug = startWerkzeug(artId);
   return { ...LEER, art: artId, werkzeug, pose: startPose(artId), tiefe: startTiefe(artId, werkzeug) };
@@ -139,9 +150,16 @@ export function plan(state) {
   const aktion = aktionen.find((entry) => entry.id === state.aktion) ?? aktionen[0] ?? null;
   const stufe = werkzeug.depths.find((entry) => entry[1] === state.tiefe) ?? werkzeug.depths[0] ?? null;
 
-  // Belegte Hände nehmen POV, eine Handlung mit engem Winkel schneidet die Kameras mit.
-  let achsen = pose.axes ?? ["side", "macro"];
-  if (aktion?.hands) achsen = achsen.filter((achse) => achse !== "pov");
+  // Seine Hände: sein Finger im Einsatz belegt eine, eine beidhändige Handlung zwei.
+  const belegt = (werkzeug.id === "finger" && art.personen === "both" ? 1 : 0)
+    + (aktion?.beide ? 2 : aktion?.hands ? 1 : 0);
+
+  // POV: überall, wo er allein filmt oder mit dem Toy arbeitet, und wo eine Hand frei bleibt.
+  let achsen = [...(pose.axes ?? ["side", "macro"])];
+  const povGrund = ["solo", "fingering"].includes(art.id) || ["dildo", "finger"].includes(werkzeug.id);
+  if (povGrund && !achsen.includes("pov")) achsen.push("pov");
+  if (POV_AUS.includes(pose.id)) achsen = achsen.filter((achse) => achse !== "pov");
+  if (belegt >= 2) achsen = achsen.filter((achse) => achse !== "pov");
   if (aktion?.cam) achsen = achsen.filter((achse) => aktion.cam.includes(achse));
 
   const cams = Object.entries(CAMS)
@@ -150,7 +168,11 @@ export function plan(state) {
     .map(([id, cam]) => ({ id, ...cam }));
   const cam = cams.find((entry) => entry.id === state.cam) ?? cams[0] ?? null;
 
-  const refs = art.personen === "her" ? [{ id: 0, label: "nur Frau @Image1" }] : REFS.map((label, index) => ({ id: index, label }));
+  // Position nur, wenn du selbst fotografierst und wirklich ein POV-Winkel steht.
+  const positionen = state.quelle === "him" && cam ? positionenFuer(pose) : [];
+  const position = positionen.find((entry) => entry.id === state.position) ?? positionen[0] ?? null;
+
+  const refs = art.personen === "her" ? [{ id: 0, label: "nur sie" }] : REFS.map((label, index) => ({ id: index, label }));
 
   const personen = art.personen === "her" || refsWahl === 0 ? "A woman alone." : "A man and a woman.";
 
@@ -159,17 +181,24 @@ export function plan(state) {
     .map((gruppe) => ({ gruppe, poses: art.poses.filter((entry) => entry.gruppe === gruppe) }))
     .filter((eintrag) => eintrag.poses.length > 0);
 
-  return { art, werkzeug, pose, aktion, aktionen, stufe, cams, cam, refs, gruppen, refsWahl, personen };
+  return { art, werkzeug, pose, aktion, aktionen, stufe, cams, cam, positionen, position, belegt, refs, gruppen, refsWahl, personen };
 }
 
 // Übersicht: welche Pose welchen Winkel erlaubt, und was eine Handlung davon nimmt.
 export function uebersicht(state) {
-  return plan(state).gruppen.map((gruppe) => ({
+  const p = plan(state);
+  return p.gruppen.map((gruppe) => ({
     gruppe: gruppe.gruppe,
     poses: gruppe.poses.map((pose) => {
-      const frei = pose.axes ?? [];
-      const mitHand = frei.filter((achse) => achse !== "pov");
-      return { id: pose.id, kurz: pose.text.split(",")[0], frei, mitHand };
+      const erlaubt = pose.axes ?? [];
+      const pov = erlaubt.includes("pov");
+      const rest = erlaubt.filter((achse) => achse !== "pov");
+      return {
+        id: pose.id,
+        kurz: pose.text.split(",")[0],
+        frei: pov && p.belegt === 0 ? erlaubt : rest,
+        mitHand: pov && p.belegt > 0 ? [...rest, "pov"] : [],
+      };
     }),
   }));
 }
@@ -181,7 +210,10 @@ export function buildPrompt(state) {
   const teile = [p.personen, SATZ(p.pose.text)];
 
   if (p.stufe) teile.push(SATZ(p.stufe[2].replace("{L}", p.pose.contact)));
-  if (p.cam) teile.push(SATZ(p.cam.winkel));
+  if (p.cam) {
+    teile.push(SATZ(p.cam.winkel));
+    if (p.position) teile.push(SATZ(p.position.text));
+  }
 
   const anat = p.stufe ? p.werkzeug.anat[p.stufe[1]] : p.werkzeug.anat[p.werkzeug.depthDefault];
   if (anat) teile.push(anat);
@@ -205,12 +237,15 @@ export function buildNegative(state) {
   const teile = [p.werkzeug.neg];
   if (p.pose.neg) teile.push(p.pose.neg);
   teile.push(NEGREF);
-  if (p.art.personen === "her") teile.unshift("second person, second person's hand, penis inside her");
-  if (p.refsWahl === 0) teile.push("second head, duplicate face, two faces");
+  if (p.art.personen === "her") {
+    teile.unshift(state.quelle === "him" ? "penis inside her" : "second person, second person's hand, penis inside her");
+  }
   if (state.cam === "macro") teile.push("full body, wide shot");
   if (state.focus === "face") teile.push("cropped face, head out of frame");
 
   let text = teile.filter(Boolean).join(", ");
+  // Bei POV filmst du selbst, sein Arm und seine Hand gehören ins Bild.
+  if (p.art.personen === "her" && state.quelle === "him") text = text.replace("second person's hand, ", "");
   if (text.length > NEG_MAX) text = text.slice(0, NEG_MAX).replace(/,\s*[^,]*$/, "");
   return text;
 }
@@ -218,5 +253,5 @@ export function buildNegative(state) {
 // Kurzfassung für die Anzeige, ohne Anatomie.
 export function kurz(state) {
   const p = plan(state);
-  return [p.personen, p.pose.text, p.stufe?.[2], p.aktion?.text].filter(Boolean).join(" · ");
+  return [p.personen, p.pose.text, p.stufe?.[2], p.position?.label, p.aktion?.text].filter(Boolean).join(" · ");
 }
