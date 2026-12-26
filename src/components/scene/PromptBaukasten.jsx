@@ -1,6 +1,6 @@
 // src/components/scene/PromptBaukasten.jsx
 // Der Baukasten: Auswahlfelder von oben nach unten, nummeriert.
-// Was zu Ort, Pose, Fesselung oder Aufnahmeart nicht passt, wird gar nicht erst angeboten.
+// Auswahltexte deutsch, Prompt-Text englisch.
 import { useMemo, useState } from "react";
 import { RotateCcw, Table2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import {
   kurz, leereWahl, plan, posesFuer, startTiefe, uebersicht,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v11";
+const SPEICHER = "baukasten_wahl_v12";
 
 const laden = () => {
   try {
@@ -29,7 +29,8 @@ const laden = () => {
     const tiefe = stufen.some((stufe) => stufe[1] === gespeichert.tiefe) ? gespeichert.tiefe : start.tiefe;
     const ort = ORTE.some((eintrag) => eintrag.id === gespeichert.ort) ? gespeichert.ort : start.ort;
     const position = POSITIONEN.some((eintrag) => eintrag.id === gespeichert.position) ? gespeichert.position : "";
-    return { ...start, ...gespeichert, art: start.art, werkzeug, pose, tiefe, ort, position };
+    const refs = Number.isInteger(gespeichert.refs) ? gespeichert.refs : start.refs;
+    return { ...start, ...gespeichert, art: start.art, werkzeug, pose, tiefe, ort, position, refs };
   } catch {
     return leereWahl("vag");
   }
@@ -78,12 +79,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const artWechsel = (artId) => {
     const neu = leereWahl(artId);
-    setzen({ ...neu, quelle: state.quelle, look: state.look, focus: state.focus, kleidung: state.kleidung, fluessig: "keine", menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck });
+    setzen({ ...neu, quelle: state.quelle, look: state.look, focus: state.focus, kleidung: state.kleidung, fluessig: "keine", menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck, refs: state.refs });
   };
 
   const werkzeugWechsel = (werkzeugId) => {
     const neu = leereWahl(state.art);
-    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId), ort: state.ort, kleidung: state.kleidung, menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck });
+    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId), ort: state.ort, kleidung: state.kleidung, menge: "wenig", aufnahme: state.aufnahme, ausdruck: state.ausdruck, refs: state.refs });
   };
 
   const ortWechsel = (ortId) => {
@@ -107,7 +108,6 @@ export default function PromptBaukasten({ onTake, onClose }) {
     setzen({ fesseln: wert, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
   };
 
-  // Heimlich nimmt jede Handlung mit Blick in die Linse heraus, erwischt lässt sie stehen.
   const aufnahmeWechsel = (wert) => {
     const erwischt = wert === "erwischt";
     const heimlich = wert !== "normal" && !erwischt;
@@ -174,7 +174,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Wahl value={state.pose} onChange={poseWechsel}>
           {p.gruppen.map((gruppe) => (
             <optgroup key={gruppe.gruppe} label={gruppe.gruppe}>
-              {gruppe.poses.map((pose) => <option key={pose.id} value={pose.id}>{pose.text.split(",")[0]}</option>)}
+              {gruppe.poses.map((pose) => <option key={pose.id} value={pose.id}>{pose.label}</option>)}
             </optgroup>
           ))}
         </Wahl>
@@ -276,7 +276,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="16" titel="Wer ist im Bild" hilfe={"Nur eine Person, sie und er, sie und zwei Männer, oder nur er. Bei „nur sie“ und „nur er“ fallen Handlungen weg, die den anderen brauchen."}>
+      <Feld nummer="16" titel="Wer ist im Bild" hilfe={"Nur eine Person, sie und er, sie und zwei Männer, nur er, oder sie mit ihm außerhalb des Bildes. Bei „nur sie“ und „nur er“ fallen Handlungen weg, die den anderen brauchen."}>
         <Wahl value={state.refs} onChange={refsWechsel}>
           {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
         </Wahl>
