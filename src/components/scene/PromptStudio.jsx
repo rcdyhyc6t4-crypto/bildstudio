@@ -115,18 +115,15 @@ export default function PromptStudio() {
   };
 
   // Was der Baukasten liefert, ist fertig geprüft. Personen wählt der Nutzer selbst.
-  // Nur der Negativ-Teil lässt den Prompt ungeprüft.
   const takeBuilt = ({ prompt: gebauterPrompt, negative: gebautesNegativ }) => {
     setSnippet(null);
+    setGebaut(true);
+    if (gebauterPrompt != null) setPrompt(gebauterPrompt);
+    if (gebautesNegativ != null) setNegative(gebautesNegativ);
     setResult(null);
     setError(null);
     setNotes([]);
-    if (gebauterPrompt != null) {
-      setPrompt(gebauterPrompt);
-      setGebaut(true);
-    }
-    if (gebautesNegativ != null) setNegative(gebautesNegativ);
-    toast.success(gebauterPrompt != null ? "Übernommen." : "Negativ übernommen.");
+    toast.success("Übernommen.");
   };
 
   const togglePerson = (id) => {
@@ -379,7 +376,7 @@ export default function PromptStudio() {
                   In die Bibliothek
                 </Button>
               </div>
-              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} /></div>}
+              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
             </div>
 
             <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
@@ -454,12 +451,7 @@ export default function PromptStudio() {
       )}
 
       {speichern && (
-        <SaveSnippetDialog
-          text={prompt}
-          negative={negative}
-          model={model}
-          onClose={() => setSpeichern(false)}
-        />
+        <SaveSnippetDialog text={prompt.trim()} negative={negative} model={model} onClose={() => setSpeichern(false)} />
       )}
     </div>
   );
