@@ -1,104 +1,78 @@
 // src/components/scene/PromptStudio.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pencil, Send } from "lucide-react";
+import { BookmarkPlus, Loader2, Pencil, Send } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
-import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import NegativeField from "@/components/prompt/NegativeField";
-import AssetSlot from "@/components/scene/AssetSlot";
+import SaveSnippetDialog from "@/components/prompts/SaveSnippetDialog";
 import PromptAction from "@/components/scene/PromptAction";
 import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import PromptImages from "@/components/scene/PromptImages";
 import PromptResult from "@/components/scene/PromptResult";
-import ToyPicker from "@/components/scene/ToyPicker";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { checkBeforeSend } from "@/lib/checkBeforeSend";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { TOY_VIEWS, personsNeeded, toyProductName } from "@/lib/contactRules";
+import { personsNeeded } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
-import { normalizePrompt, takeNegative } from "@/lib/promptRules";
 import { actionOf, positionOf } from "@/lib/promptActions";
-import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
-import { checkPromptResult, editImage, estimateRun, getToyView } from "@/lib/server-fns";
+import { pruefen } from "@/lib/promptPruefer";
+import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-// Gespeicherten Prompt wählen, selbst schreiben, bauen lassen oder beides.
-// Bei RAW_PROMPT geht der Text unverändert an Venice: nur Bilder werden benannt.
-const RAW_KEY = "raw_prompt";
+// Ablauf: bauen, schreiben, Personen, prüfen, Modell, senden.
+// Die Prüfung ergänzt nur, sie formuliert nicht um.
+const PRUEF_KEY = "prompt_pruefen";
 
-const rawStart = () => {
+const pruefStart = () => {
   try {
-    return localStorage.getItem(RAW_KEY) !== "0";
+    return localStorage.getItem(PRUEF_KEY) !== "0";
   } catch {
     return true;
   }
 };
 
 export default function PromptStudio() {
-  const [search, setSearch] = useState("");
-  const [snippet, setSnippet] = useState(null);
   const [prompt, setPrompt] = useState("");
-  // Negativ-Prompt: steht getrennt und wird beim Senden angehängt.
   const [negative, setNegative] = useState("");
+  // Was der Baukasten mitgibt, damit die Prüfung die Stelle kennt.
+  const [lage, setLage] = useState(null);
   const [personIds, setPersonIds] = useState([]);
-  const [envAsset, setEnvAsset] = useState([]);
-  const [toyAsset, setToyAsset] = useState([]);
-  const [toyId, setToyId] = useState("");
-  // Die Ansicht, in der das Spielzeug im Bild steht.
-  const [toyView, setToyView] = useState("front");
-  // Position und Aktion: leer heißt, der Prompt beschreibt es selbst.
   const [position, setPosition] = useState("");
   const [action, setAction] = useState("");
-  const [picking, setPicking] = useState(null);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
-  // Was der Lauf kostet und wie es nach dem Senden aussieht.
   const [cost, setCost] = useState(null);
   const [checking, setChecking] = useState(false);
-  // Was die Prüfung vor dem Absenden geändert hat.
   const [notes, setNotes] = useState([]);
-  // Jedes Bild einzeln wählbar: was abgewählt ist, reist nicht mit und kostet nichts.
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
-  // Der Baukasten ist zu, bis er gebraucht wird.
-  const [builder, setBuilder] = useState(false);
-  // Unverändert senden. Ausschalten holt die alten Regeln zurück.
-  const [raw, setRaw] = useState(rawStart);
+  const [builder, setBuilder] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [pruefenAn, setPruefen] = useState(pruefStart);
   const queryClient = useQueryClient();
 
-  const setRawMode = (next) => {
-    setRaw(next);
+  const setPruefMode = (next) => {
+    setPruefen(next);
     try {
-      localStorage.setItem(RAW_KEY, next ? "1" : "0");
+      localStorage.setItem(PRUEF_KEY, next ? "1" : "0");
     } catch {
       /* ohne Zustand weiter */
     }
   };
 
-  const { data: snippetData } = useQuery({
-    queryKey: ["snippets"],
-    queryFn: () => base44.entities.PromptSnippet.list({ sort: "-created_date", limit: 200 }),
-  });
   const { data: setData } = useQuery({
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
-  // Stabil halten: sonst lädt die Bildliste bei jedem Rendern neu.
   const sets = useMemo(() => setData?.items ?? [], [setData]);
-  const toyOptions = [{ id: "", label: "Kein Spielzeug" }, ...TOYS];
-  const toy = TOYS.find((entry) => entry.id === toyId) ?? null;
 
-  const term = search.trim().toLowerCase();
-  const snippets = (snippetData?.items ?? []).filter((row) => !term || `${row.title} ${row.text}`.toLowerCase().includes(term));
-
-  // Ein Prompt mit ihm braucht zwei Personen: sie werden gleich mitgesetzt.
+  // Der Prompt bestimmt, wie viele Personen nötig sind.
   const needed = prompt.trim() ? personsNeeded(prompt) : null;
   const chosen = sets.filter((set) => personIds.includes(set.id));
   const hasHer = chosen.some((set) => (set.kind ?? "her") !== "him");
@@ -107,46 +81,28 @@ export default function PromptStudio() {
     ? [!hasHer ? "sie" : "", !hasHim ? "ihn" : ""].filter(Boolean)
     : [];
 
-  // Wer im Prompt genannt ist, wird gleich ausgewählt.
-  const pickPersons = (text) => {
-    const count = personsNeeded(text ?? "").count;
+  const pickPersons = (text, personen) => {
+    const count = personen === "her" ? 1 : personen === "both" ? 2 : personsNeeded(text ?? "").count;
     const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
     const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
     setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
   };
 
-  const take = (row) => {
-    setSnippet(row);
-    // Positiv in das Prompt-Feld, Negativ in sein eigenes Feld.
-    setPrompt(row.text ?? "");
-    setNegative(row.negative ?? "");
-    setResult(null);
-    setError(null);
-    pickPersons(row.text);
-  };
-
-  // Was der Baukasten liefert, ersetzt den Text. Ohne Positiv-Teil bleibt das Feld stehen.
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, art, tiefe, personen }) => {
     if (builtPrompt) {
-      setSnippet(null);
       setPrompt(builtPrompt);
+      setLage({ art, tiefe });
       setResult(null);
       setError(null);
-      pickPersons(builtPrompt);
-      toast.success("Prompt übernommen.");
+      setNotes([]);
+      setSaved(false);
+      pickPersons(builtPrompt, personen);
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
   };
 
   const togglePerson = (id) => {
     setPersonIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
-  };
-
-  const takeAsset = async (asset) => {
-    const prepared = await assetForEditor(asset);
-    if (picking === "env") setEnvAsset([prepared]);
-    else setToyAsset([prepared]);
-    setPicking(null);
   };
 
   // Die Bilder der gewählten Personen, damit jedes einzeln wählbar ist.
@@ -167,7 +123,6 @@ export default function PromptStudio() {
         if (!active) return;
         const loaded = list.filter(Boolean);
         setPersonAssets(loaded);
-        // Nur das Pflichtbild je Person ist zu Beginn aktiv: jedes weitere Bild kostet zusätzlich.
         setExcluded(loaded
           .filter((asset) => loaded.find((entry) => entry.setId === asset.setId)?.id !== asset.id)
           .map((asset) => asset.id));
@@ -176,34 +131,21 @@ export default function PromptStudio() {
   }, [personIds, sets]);
 
   const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
-  // Das erste Bild jeder Person ist Pflicht, das erste überhaupt ist das Basisbild.
   const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
   const requiredPerson = personIds.map(firstOfPerson).filter(Boolean);
   const baseAsset = requiredPerson[0] ?? null;
 
-  const imageItems = [
-    ...personAssets.map((asset) => ({
-      key: asset.id,
-      label: asset.id === baseAsset?.id ? `${nameOfSet(asset.setId)} · Basis` : nameOfSet(asset.setId),
-      required: requiredPerson.some((entry) => entry.id === asset.id),
-      image: { file_uri: asset.thumbnail_url || asset.file_url },
-    })),
-    ...(envAsset[0] ? [{ key: "env", label: "Umfeld", required: true, src: envAsset[0].preview ?? envAsset[0].dataUrl }] : []),
-    ...(toyAsset[0]
-      ? [{ key: "toy", label: "Spielzeug", required: true, src: toyAsset[0].preview ?? toyAsset[0].dataUrl }]
-      : toy ? [{ key: "toy", label: "Spielzeug", required: true, src: toy.img }] : []),
-  ];
+  const imageItems = personAssets.map((asset) => ({
+    key: asset.id,
+    label: asset.id === baseAsset?.id ? `${nameOfSet(asset.setId)} · Basis` : nameOfSet(asset.setId),
+    required: requiredPerson.some((entry) => entry.id === asset.id),
+    image: { file_uri: asset.thumbnail_url || asset.file_url },
+  }));
   const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
-  // So viele Bilder reisen mit: Basis, bis zu drei Referenzen, Umfeld, Spielzeug.
-  const plannedImages = usableCount
-    ? 1 + Math.min(3, usableCount - 1)
-      + (envAsset[0] && !excluded.includes("env") ? 1 : 0)
-      + (!excluded.includes("toy") && (toyAsset[0] || toy) ? 1 : 0)
-    : 0;
+  const plannedImages = usableCount ? 1 + Math.min(3, usableCount - 1) : 0;
 
-  // Die Schätzung steht vor dem Senden da, nicht erst auf der Rechnung.
   useEffect(() => {
     if (!plannedImages) {
       setCost(null);
@@ -217,16 +159,15 @@ export default function PromptStudio() {
   }, [model, resolution, plannedImages]);
 
   const run = async () => {
-    if (!prompt.trim()) return toast.error("Bitte erst einen Prompt schreiben oder bauen.");
+    if (!prompt.trim()) return toast.error("Bitte erst einen Prompt bauen oder schreiben.");
     if (!personIds.length) return toast.error("Bitte wählen, wer im Bild sein soll.");
+    if (missing.length) return toast.error(`Bitte noch ${missing.join(" und ")} auswählen.`);
     setBusy(true);
     setError(null);
     setNotes([]);
     try {
-      // Nur die ausgewählten Bilder reisen mit: jedes weitere kostet zusätzlich.
       const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
       if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
-      // Basis ist das als Pflicht markierte Bild, sonst das erste brauchbare.
       const baseAsset2 = usable.find((asset) => asset.id === baseAsset?.id)
         ?? usable.find((asset) => (asset.coverage ?? []).includes("full"))
         ?? usable[0];
@@ -236,72 +177,55 @@ export default function PromptStudio() {
         references.push((await assetForEditor(asset)).dataUrl);
       }
 
-      // Umfeld und Spielzeug kommen als Bild mit und werden im Prompt benannt.
-      // Nur sie werden auch bei unverändertem Prompt angehängt.
-      const additions = [];
-      if (!raw) {
-        // Position und Aktion stehen ausformuliert im Prompt.
+      // Geprüft wird vor dem Senden: ergänzen, sortieren, notfalls kürzen.
+      let finalPrompt = prompt.trim();
+      let finalNegative = negative;
+      if (pruefenAn) {
+        const geprueft = pruefen(prompt, { art: lage?.art, tiefe: lage?.tiefe, negativ: negative });
+        finalPrompt = geprueft.prompt;
+        finalNegative = geprueft.negative;
+        const gemeldet = [...(geprueft.ergaenzt ?? [])];
+        if (geprueft.hinweis) gemeldet.push(geprueft.hinweis);
+        setNotes(gemeldet);
+        setPrompt(finalPrompt);
+        if (geprueft.negative !== negative) setNegative(geprueft.negative);
+      } else {
+        // Ohne Prüfung: nur was ohne Zusatz nicht zuzuordnen wäre.
+        const additions = [];
         if (actionOf(action)?.en) additions.push(actionOf(action).en);
         if (positionOf(position)?.en) additions.push(positionOf(position).en);
-        // Sein Gesicht reist nur mit, wenn der Prompt ihm auch eine Handlung gibt.
-        // Sonst steht er im Bild und tut nichts.
-        if (personsNeeded(prompt).needsHim && chosen.some((set) => set.kind === "him")) additions.push(BLOCKS.maleIdentity.en);
-      }
-      if (envAsset[0] && !excluded.includes("env")) {
-        references.push(envAsset[0].dataUrl);
-        additions.push(BLOCKS.envRef.en.replace("{n}", String(references.length + 1)));
-      }
-      // Das Spielzeug reist in der Ansicht mit, in der es im Prompt steht.
-      let toySource = null;
-      if (!excluded.includes("toy")) {
-        toySource = toyAsset[0]?.dataUrl ?? null;
-        if (!toySource && toy) {
-          const made = await getToyView({ data: { name: toyProductName(toy.label), view: toyView } }).catch(() => null);
-          toySource = made?.asset ? (await assetForEditor(made.asset)).dataUrl : (toy.img ?? null);
-        }
-      }
-      if (toySource) {
-        references.push(toySource);
-        additions.push(BLOCKS.toyRef.en.replace("{n}", String(references.length + 1)));
-      }
-
-      // Unverändert: der Text geht so raus, wie er dasteht. Angehängt wird nur,
-      // was ohne Zusatz nicht zuzuordnen wäre: die Nummer des Umfeld- und Spielzeugbildes.
-      let final;
-      if (raw) {
-        final = [prompt.trim(), ...additions].filter(Boolean).join("\n\n");
-      } else {
-        // Der gespeicherte Prompt wird noch einmal auf die Vorgaben gebracht.
-        const split = takeNegative(prompt);
-        // Der Negativ-Prompt aus dem eigenen Feld zählt mit.
-        const extraNegative = negative.split(/[,;\n]/).map((entry) => entry.trim()).filter(Boolean);
-        const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: [...split.negative, ...extraNegative] });
-        // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
-        // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
-        const check = await checkBeforeSend({ model, prompt: ready.prompt });
-        setNotes(check.problems);
-        final = check.prompt;
-        setPrompt(final);
+        finalPrompt = [finalPrompt, ...additions].filter(Boolean).join("\n\n");
       }
 
       const response = await editImage({
-        data: { model, prompt: final, negative, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: finalPrompt, negative: finalNegative, base: base.dataUrl, references, aspect: "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
       const asset = await uploadAsset({
         dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: final, model, resolution, name: snippet?.title ?? "Baukasten" },
+        extra: { prompt: finalPrompt, model, resolution, name: "" },
       });
       setResult({ image: response.image, assetId: asset.id, credits: cost?.credits });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       toast.success("Bild erstellt und in der Bibliothek.");
-      // Anatomie und Gesicht sofort prüfen: Fehler sollen hier auffallen, nicht erst später.
       setChecking(true);
       checkPromptResult({ data: { resultAssetId: asset.id, identityAssetId: baseAsset2.id } })
         .then((check) => { if (check && !check.error) setResult((current) => (current ? { ...current, ...check } : current)); })
         .catch(() => {})
         .finally(() => setChecking(false));
+      // Einmal je Prompt: das Ergebnis wandert von selbst in die Bibliothek.
+      if (!saved) {
+        await base44.entities.PromptSnippet.create({
+          title: (finalPrompt.split("\n")[0] || "Prompt").slice(0, 60),
+          text: finalPrompt,
+          negative: finalNegative,
+          target_model: model,
+          tags: [],
+          is_favorite: false,
+          usage_count: 0,
+        }).then(() => { setSaved(true); queryClient.invalidateQueries({ queryKey: ["snippets"] }); }).catch(() => {});
+      }
     } catch (thrown) {
       setError(String(thrown?.message ?? thrown));
     } finally {
@@ -315,7 +239,33 @@ export default function PromptStudio() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
-            {/* Wer aus deinen Referenzen ist im Bild? */}
+            {/* 1. Bauen */}
+            <div>
+              <Button
+                type="button"
+                className="w-full gap-2"
+                variant={builder ? "secondary" : "default"}
+                onClick={() => setBuilder((open) => !open)}
+              >
+                <Pencil />
+                {builder ? "Baukasten schließen" : "Prompt bauen"}
+              </Button>
+              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
+              <Textarea
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                rows={8}
+                placeholder="Prompt hier schreiben oder oben bauen"
+                className="font-mono text-[12px]"
+              />
+            </div>
+            <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
+
+            {/* 2. Personen, die Anzahl kommt aus dem Prompt */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               {needed && (
@@ -340,109 +290,57 @@ export default function PromptStudio() {
               </div>
             </div>
 
-            {/* Der Schalter: an heißt, der Text geht so raus, wie er hier steht. */}
+            {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
+
+            {!pruefenAn && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
+
+            {/* Prüfung: ergänzt, formuliert nicht um */}
             <div className="rounded-xl border bg-secondary/30 p-3">
               <label className="flex items-start gap-2 text-[13px]">
                 <input
                   type="checkbox"
-                  checked={raw}
-                  onChange={(event) => setRawMode(event.target.checked)}
+                  checked={pruefenAn}
+                  onChange={(event) => setPruefMode(event.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
                 <span>
-                  Prompt unverändert senden
+                  Vor dem Senden prüfen und ergänzen
                   <span className="block text-[12px] text-muted-foreground">
-                    {raw
-                      ? "Kein Umbau, keine Prüfung. Angehängt wird nur die Nummer von Umfeld- und Spielzeugbildern."
-                      : "Der Prompt wird auf die Vorgaben gebracht und vor dem Absenden geprüft."}
+                    {pruefenAn
+                      ? "Fehlender Tiefensatz und Anatomie-Block werden wortwörtlich ergänzt, die Reihenfolge wird sortiert, zuletzt gekürzt. Umformuliert wird nichts."
+                      : "Der Prompt geht roh raus. Nur Aktion und Position werden angehängt."}
                   </span>
                 </span>
               </label>
             </div>
 
-            {/* Bauen steht oben: was hier gebaut wird, landet direkt im Feld darunter. */}
-            <div>
-              <Button
-                type="button"
-                className="w-full gap-2"
-                variant={builder ? "secondary" : "default"}
-                onClick={() => setBuilder((open) => !open)}
-              >
-                <Pencil />
-                {builder ? "Baukasten schließen" : "Prompt bauen"}
-              </Button>
-              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
-            </div>
-
-            <Textarea
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              rows={8}
-              placeholder="Prompt hier schreiben oder oben bauen"
-              className="font-mono text-[12px]"
-            />
-            <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
-
-            {!raw && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
-
-            <div>
-              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt aus der Bibliothek</p>
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Prompt suchen" className="h-11 md:h-9" />
-              <div className="mt-2 max-h-44 space-y-1 overflow-y-auto rounded-lg border p-1">
-                {!snippets.length && <p className="p-3 text-center text-[13px] text-muted-foreground">Keine Prompts gefunden.</p>}
-                {snippets.map((row) => (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => take(row)}
-                    className={`block w-full rounded-md px-2 py-1.5 text-left text-[13px] transition hover:bg-secondary ${snippet?.id === row.id ? "bg-secondary" : ""}`}
-                  >
-                    <span className="font-medium">{row.title}</span>
-                    <span className="line-clamp-1 text-muted-foreground"> {row.text}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Nur was der Prompt nicht schon enthält: Umfeld und Spielzeug. */}
-            <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
-            <ToyPicker value={toyId} onChange={setToyId} options={toyOptions} hidden={{}} />
-            {toy && (
-              <div>
-                <p className="mb-1.5 text-[13px] text-muted-foreground">Ansicht des Spielzeugs</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {TOY_VIEWS.map((view) => (
-                    <Button
-                      key={view.id}
-                      type="button"
-                      size="sm"
-                      variant={toyView === view.id ? "secondary" : "outline"}
-                      onClick={() => setToyView(view.id)}
-                    >
-                      {view.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {toy && <AssetSlot label="Eigenes Spielzeugbild (optional, sonst die gewählte Ansicht)" value={toyAsset} onChange={setToyAsset} onPick={() => setPicking("toy")} />}
-
-            {/* Jedes Bild einzeln: was abgewählt ist, wird nicht gesendet. */}
-            <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />
-
-            <div className="grid grid-cols-2 gap-2 md:gap-3">
-              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
-              <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
-            </div>
-
-            {!raw && notes.length > 0 && (
+            {notes.length > 0 && (
               <div className="rounded-xl border bg-secondary/40 p-3 text-[12px]">
-                <p className="mb-1 font-medium">Vor dem Senden geprüft und korrigiert:</p>
+                <p className="mb-1 font-medium">Vor dem Senden:</p>
                 <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
                   {notes.map((note) => <li key={note}>{note}</li>)}
                 </ul>
               </div>
             )}
+
+            {/* 5. Speichern */}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              disabled={!prompt.trim()}
+              onClick={() => setSaving(true)}
+            >
+              <BookmarkPlus /> In Bibliothek speichern
+            </Button>
+
+            {/* 6. Modell und Auflösung */}
+            <div className="grid grid-cols-2 gap-2 md:gap-3">
+              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
+              <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
+            </div>
+
             {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
           </div>
 
@@ -456,9 +354,14 @@ export default function PromptStudio() {
                 <span>≈ {cost.credits} Credits</span>
               </p>
             )}
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !usableCount || !prompt.trim()} onClick={run}>
+            <Button
+              type="button"
+              className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]"
+              disabled={busy || !usableCount || !prompt.trim() || missing.length > 0}
+              onClick={run}
+            >
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : !usableCount || !prompt.trim() ? "Bitte auswählen" : "Senden"}
+              {busy ? "Läuft …" : missing.length ? "Personen fehlen" : !usableCount || !prompt.trim() ? "Bitte auswählen" : "Senden"}
             </Button>
           </div>
         </section>
@@ -468,13 +371,8 @@ export default function PromptStudio() {
         </section>
       </div>
 
-      {picking && (
-        <AssetPickDialog
-          title={picking === "env" ? "Umfeldbild wählen" : "Spielzeugbild wählen"}
-          kind={picking === "env" ? "environment" : "toy"}
-          onClose={() => setPicking(null)}
-          onPick={takeAsset}
-        />
+      {saving && (
+        <SaveSnippetDialog text={prompt.trim()} negative={negative} model={model} onClose={() => setSaving(false)} />
       )}
     </div>
   );
