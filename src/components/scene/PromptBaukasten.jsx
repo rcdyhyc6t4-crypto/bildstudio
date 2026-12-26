@@ -2,20 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 
 import {
-  ART, AUFNAHME, AUSDRUCK, BLOECKE, CAMS, LOOKS, MENGE, QUELLEN, REFS,
-  aktionenFuer, anschnittFuer, blickFuer, buildNegative, buildPrompt, fesselnFuer,
-  fluessigFuer, kamerasFuer, kleidungFuer, kurz, leereWahl, nebenFuer, orteFuer,
-  positionenFuer, posesFuer, quellenFuer, schaerfeFuer, startTiefe, uebersicht,
-  werkzeugeFuer,
+  ART, AUSDRUCK, BLOECKE, CAMS, MENGE, QUELLEN, REFS,
+  aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, blickFuer, buildNegative,
+  buildPrompt, fesselnFuer, fluessigFuer, grund, kamerasFuer, kleidungFuer, kurz,
+  leereWahl, lookFuer, nebenFuer, orteFuer, positionenFuer, posesFuer, quellenFuer,
+  schaerfeFuer, startTiefe, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v21";
+const SPEICHER = "baukasten_wahl_v22";
 
 function lade() {
   try {
     const roh = localStorage.getItem(SPEICHER);
     if (!roh) return leereWahl();
-    return { ...leereWahl(), ...JSON.parse(roh) };
+    return bereinige({ ...leereWahl(), ...JSON.parse(roh) });
   } catch {
     return leereWahl();
   }
@@ -32,19 +32,21 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const aktionen = useMemo(() => aktionenFuer(wahl), [wahl.refs]);
   const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl.art]);
   const orte = useMemo(() => orteFuer(wahl), [wahl.art, wahl.werkzeug]);
-  const stellungen = useMemo(
-    () => posesFuer(wahl),
-    [wahl.art, wahl.werkzeug, wahl.ort]
-  );
+  const stellungen = useMemo(() => posesFuer(wahl), [wahl.art, wahl.werkzeug, wahl.ort]);
   const kameras = useMemo(
     () => kamerasFuer(wahl),
     [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln, wahl.ort]
   );
   const quellen = useMemo(() => quellenFuer(wahl), [wahl.ort]);
   const positionen = useMemo(() => positionenFuer(wahl), [wahl.stellung, wahl.kamera]);
+  const anschnitte = useMemo(() => anschnittFuer(wahl), [wahl.art, wahl.kamera]);
   const neben = useMemo(() => nebenFuer(wahl), [wahl.stellung, wahl.fesseln]);
-  const anschnitte = useMemo(() => anschnittFuer(), []);
-  const blicke = useMemo(() => blickFuer(wahl), [wahl.aufnahme]);
+  const fesseln = useMemo(() => fesselnFuer(wahl), [wahl.ort]);
+  const fluessig = useMemo(() => fluessigFuer(wahl), [wahl.refs, wahl.art]);
+  const aufnahmen = useMemo(() => aufnahmeFuer(wahl), [wahl.art, wahl.kamera]);
+  const blicke = useMemo(() => blickFuer(wahl), [wahl.aufnahme, wahl.art, wahl.kamera]);
+  const looke = useMemo(() => lookFuer(wahl), [wahl.fluessig]);
+  const schaerfen = useMemo(() => schaerfeFuer(wahl), [wahl.art, wahl.kamera]);
 
   const tiefen = useMemo(() => {
     if (!wahl.art) return [];
@@ -53,64 +55,69 @@ export default function PromptBaukasten({ onTake, onClose }) {
     return liste ?? [];
   }, [wahl.art, wahl.werkzeug]);
 
+  // Jede Änderung läuft durch bereinige: das Untere fällt, nie das Obere.
   function setze(patch) {
-    setWahl((alt) => ({ ...alt, ...patch }));
-  }
-
-  function waehleArt(id) {
-    const neu = leereWahl();
-    const probe = { ...neu, refs: wahl.refs, quelle: wahl.quelle, art: id || null };
-    const ort = orteFuer(probe)[0] ?? null;
-    const probe2 = { ...probe, ort };
-    const pose = posesFuer(probe2)[0]?.id ?? null;
-    setWahl({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
-  }
-
-  function waehleWerkzeug(id) {
-    const probe = { ...wahl, werkzeug: id || null, ort: null, stellung: null, kamera: null, tiefe: null };
-    const ort = orteFuer(probe)[0] ?? null;
-    const probe2 = { ...probe, ort };
-    const pose = posesFuer(probe2)[0]?.id ?? null;
-    setWahl({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
-  }
-
-  function waehleOrt(id) {
-    const probe = { ...wahl, ort: id || null, stellung: null, kamera: null, tiefe: null, fesseln: null };
-    const erste = posesFuer(probe)[0]?.id ?? null;
-    setWahl({ ...probe, stellung: erste, tiefe: startTiefe({ ...probe, stellung: erste }) });
-  }
-
-  function waehleStellung(id) {
-    const probe = { ...wahl, stellung: id || null, kamera: null, neben: null };
-    const erlaubt = kamerasFuer(probe);
-    setWahl({ ...probe, kamera: erlaubt[0] ?? null, tiefe: startTiefe(probe) });
-  }
-
-  function waehleQuelle(v) {
-    const probe = { ...wahl, quelle: Number(v), kamera: null };
-    const erlaubt = kamerasFuer(probe);
-    setWahl({ ...probe, kamera: erlaubt[0] ?? null });
-  }
-
-  function waehleAufnahme(v) {
-    const heimlich = v && v !== "normal" && v !== "erwischt";
-    setWahl((alt) => ({
-      ...alt,
-      aufnahme: v || null,
-      ausdruck: v === "erwischt" ? alt.ausdruck : null,
-      blick: v === "erwischt" ? alt.blick ?? "kamera" : heimlich && alt.blick === "kamera" ? null : alt.blick,
-    }));
+    setWahl((alt) => bereinige({ ...alt, ...patch }));
   }
 
   function waehleRefs(v) {
     const neu = v === "" ? null : Number(v);
-    const probe = { ...wahl, refs: neu };
-    if (wahl.art && aktionenFuer(probe).includes(wahl.art)) {
-      setWahl(probe);
-      return;
-    }
-    const frisch = leereWahl();
-    setWahl({ ...frisch, refs: neu, quelle: wahl.quelle });
+    setWahl((alt) => {
+      const probe = { ...alt, refs: neu };
+      if (alt.art && aktionenFuer(probe).includes(alt.art)) return bereinige(probe);
+      return bereinige({ ...leereWahl(), refs: neu, quelle: alt.quelle });
+    });
+  }
+
+  function waehleArt(id) {
+    setWahl((alt) => {
+      const probe = { ...leereWahl(), refs: alt.refs, quelle: alt.quelle, art: id || null };
+      const ort = orteFuer(probe)[0] ?? null;
+      const probe2 = { ...probe, ort };
+      const pose = posesFuer(probe2)[0]?.id ?? null;
+      return bereinige({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
+    });
+  }
+
+  function waehleWerkzeug(id) {
+    setWahl((alt) => {
+      const probe = { ...alt, werkzeug: id || null, ort: null, stellung: null, kamera: null, tiefe: null };
+      const ort = orteFuer(probe)[0] ?? null;
+      const probe2 = { ...probe, ort };
+      const pose = posesFuer(probe2)[0]?.id ?? null;
+      return bereinige({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
+    });
+  }
+
+  function waehleOrt(id) {
+    setWahl((alt) => {
+      const probe = { ...alt, ort: id || null, stellung: null, kamera: null, tiefe: null, fesseln: null };
+      const erste = posesFuer(probe)[0]?.id ?? null;
+      return bereinige({ ...probe, stellung: erste, tiefe: startTiefe({ ...probe, stellung: erste }) });
+    });
+  }
+
+  function waehleStellung(id) {
+    setWahl((alt) => {
+      const probe = { ...alt, stellung: id || null, kamera: null, neben: null };
+      return bereinige({ ...probe, kamera: kamerasFuer(probe)[0] ?? null, tiefe: startTiefe(probe) });
+    });
+  }
+
+  function waehleQuelle(v) {
+    setWahl((alt) => {
+      const probe = { ...alt, quelle: Number(v), kamera: null };
+      return bereinige({ ...probe, kamera: kamerasFuer(probe)[0] ?? null });
+    });
+  }
+
+  function waehleAufnahme(v) {
+    setWahl((alt) => bereinige({
+      ...alt,
+      aufnahme: v || null,
+      ausdruck: v === "erwischt" ? alt.ausdruck : null,
+      blick: v === "erwischt" ? alt.blick ?? "kamera" : alt.blick,
+    }));
   }
 
   function bauen() {
@@ -120,8 +127,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
   }
 
   function nurNegativ() {
-    const n = buildNegative(wahl);
-    if (onTake) onTake({ prompt: "", negative: n });
+    if (onTake) onTake({ prompt: "", negative: buildNegative(wahl) });
   }
 
   function zuruecksetzen() {
@@ -140,45 +146,30 @@ export default function PromptBaukasten({ onTake, onClose }) {
           className="flex w-full items-center justify-between px-4 py-3 text-left"
         >
           <span className="text-sm font-medium text-neutral-900">Baukasten</span>
-          <ChevronDown
-            size={18}
-            className={`text-neutral-500 ${offen ? "rotate-180" : ""}`}
-          />
+          <ChevronDown size={18} className={`text-neutral-500 ${offen ? "rotate-180" : ""}`} />
         </button>
 
         {offen && (
           <div className="flex flex-col gap-3 border-t border-neutral-200 p-4">
+            <Feld k="refs">
+              <Auswahl wert={wahl.refs ?? ""} platzhalter="Wer ist im Bild"
+                optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
+                bei={waehleRefs} />
+            </Feld>
+
             <Feld k="art">
               <Auswahl wert={wahl.art ?? ""} platzhalter="Handlung wählen"
                 optionen={aktionen.map((id) => ({ wert: id, text: ART[id]?.label ?? id }))}
-                bei={waehleArt} />
+                bei={waehleArt} feld="art" />
             </Feld>
 
             {werkzeuge && (
               <Feld k="werkzeug">
                 <Auswahl wert={wahl.werkzeug ?? ""} platzhalter="Womit"
                   optionen={werkzeuge.map((id) => ({ wert: id, text: ART[wahl.art]?.[id]?.label ?? id }))}
-                  bei={waehleWerkzeug} />
+                  bei={waehleWerkzeug} feld="werkzeug" />
               </Feld>
             )}
-
-            <Feld k="ort">
-              <Auswahl wert={wahl.ort ?? ""} platzhalter="Ort wählen"
-                optionen={orte.map((o) => ({ wert: o, text: o }))}
-                bei={waehleOrt} />
-            </Feld>
-
-            <Feld k="stellung">
-              {stellungen.length > 0 ? (
-                <Auswahl wert={wahl.stellung ?? ""} platzhalter="Haltung"
-                  optionen={stellungen.map((p) => ({ wert: p.id, text: p.label }))}
-                  bei={waehleStellung} />
-              ) : (
-                <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                  An dieser Position gibt es für diese Handlung keine Haltung.
-                </p>
-              )}
-            </Feld>
 
             {tiefen.length > 0 && (
               <Feld k="tiefe">
@@ -188,22 +179,72 @@ export default function PromptBaukasten({ onTake, onClose }) {
               </Feld>
             )}
 
+            <Feld k="ort">
+              <Auswahl wert={wahl.ort ?? ""} platzhalter="Ort wählen"
+                optionen={orte.map((o) => ({ wert: o, text: o }))}
+                bei={waehleOrt} feld="ort" />
+            </Feld>
+
+            <Feld k="stellung">
+              {stellungen.length > 0 ? (
+                <Auswahl wert={wahl.stellung ?? ""} platzhalter="Haltung"
+                  optionen={stellungen.map((p) => ({ wert: p.id, text: p.label }))}
+                  bei={waehleStellung} />
+              ) : (
+                <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                  An diesem Ort gibt es für diese Handlung keine Haltung.
+                </p>
+              )}
+            </Feld>
+
+            <Feld k="kamera">
+              {kameras.length > 0 ? (
+                <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
+                  optionen={kameras.map((id) => ({ wert: id, text: CAMS[id]?.label ?? id }))}
+                  bei={(v) => setze({ kamera: v || null, position: null })} />
+              ) : (
+                <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                  Für diese Kombination gibt es keinen Winkel. Wechsle Quelle, Haltung oder Fesselung.
+                </p>
+              )}
+            </Feld>
+
+            {positionen.length > 0 && (
+              <Feld k="position">
+                <Auswahl wert={wahl.position ?? ""} platzhalter="Position"
+                  optionen={positionen.map((p) => ({ wert: p, text: p }))}
+                  bei={(v) => setze({ position: v || null })} />
+              </Feld>
+            )}
+
+            <Feld k="anschnitt">
+              <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="ganzer Körper"
+                optionen={anschnitte.map((a) => ({ wert: a.id, text: a.label }))}
+                bei={(v) => setze({ anschnitt: v || null })} feld="anschnitt" />
+            </Feld>
+
+            <Feld k="neben">
+              <Auswahl wert={wahl.neben ?? ""} platzhalter="Hand frei"
+                optionen={neben.map((n) => ({ wert: n, text: n }))}
+                bei={(v) => setze({ neben: v || null })} feld="neben" />
+            </Feld>
+
+            <Feld k="fesseln">
+              <Auswahl wert={wahl.fesseln ?? ""} platzhalter="nichts gefesselt"
+                optionen={fesseln.map((f) => ({ wert: f, text: f }))}
+                bei={(v) => setze({ fesseln: v || null, kamera: null })} feld="fesseln" />
+            </Feld>
+
             <Feld k="kleidung">
               <Auswahl wert={wahl.kleidung ?? ""} platzhalter="nackt"
                 optionen={kleidungFuer().map((k) => ({ wert: k, text: k }))}
                 bei={(v) => setze({ kleidung: v || null })} />
             </Feld>
 
-            <Feld k="fesseln">
-              <Auswahl wert={wahl.fesseln ?? ""} platzhalter="nichts gefesselt"
-                optionen={fesselnFuer(wahl).map((f) => ({ wert: f, text: f }))}
-                bei={(v) => setze({ fesseln: v || null, kamera: null })} />
-            </Feld>
-
             <Feld k="fluessig">
               <Auswahl wert={wahl.fluessig ?? ""} platzhalter="nichts"
-                optionen={fluessigFuer(wahl).map((f) => ({ wert: f, text: f }))}
-                bei={(v) => setze({ fluessig: v || null, menge: v && v !== "kein" ? wahl.menge ?? "wenig" : null })} />
+                optionen={fluessig.map((f) => ({ wert: f, text: f }))}
+                bei={(v) => setze({ fluessig: v || null, menge: v && v !== "kein" ? wahl.menge ?? "wenig" : null })} feld="fluessig" />
             </Feld>
 
             {wahl.fluessig && wahl.fluessig !== "kein" && (
@@ -214,40 +255,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
               </Feld>
             )}
 
-            <Feld k="quelle">
-              <Auswahl wert={String(wahl.quelle ?? 0)} platzhalter="du filmst"
-                optionen={quellen.map((i) => ({ wert: String(i), text: QUELLEN[i] }))}
-                bei={waehleQuelle} />
-            </Feld>
-
-            <Feld k="kamera">
-              {kameras.length > 0 ? (
-                <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
-                  optionen={kameras.map((id) => ({ wert: id, text: CAMS[id]?.label ?? id }))}
-                  bei={(v) => setze({ kamera: v || null, position: null })} />
-              ) : (
-                <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                  Für diese Kombination gibt es keinen Winkel. Wechsle die Quelle, die Haltung oder die Fesselung.
-                </p>
-              )}
-            </Feld>
-
-            <Feld k="anschnitt">
-              <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="ganzer Körper"
-                optionen={anschnitte.map((a) => ({ wert: a.id, text: a.label }))}
-                bei={(v) => setze({ anschnitt: v || null })} />
-            </Feld>
-
             <Feld k="aufnahme">
               <Auswahl wert={wahl.aufnahme ?? ""} platzhalter="normal"
-                optionen={AUFNAHME.map((a) => ({ wert: a, text: a }))}
-                bei={waehleAufnahme} />
+                optionen={aufnahmen.map((a) => ({ wert: a, text: a }))}
+                bei={waehleAufnahme} feld="aufnahme" />
             </Feld>
 
             <Feld k="blick">
               <Auswahl wert={wahl.blick ?? ""} platzhalter="kein fester Blick"
                 optionen={blicke.map((b) => ({ wert: b.id, text: b.label }))}
-                bei={(v) => setze({ blick: v || null })} />
+                bei={(v) => setze({ blick: v || null })} feld="blick" />
             </Feld>
 
             {wahl.aufnahme === "erwischt" && (
@@ -258,36 +275,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
               </Feld>
             )}
 
-            {positionen.length > 0 && (
-              <Feld k="position">
-                <Auswahl wert={wahl.position ?? ""} platzhalter="Position"
-                  optionen={positionen.map((p) => ({ wert: p, text: p }))}
-                  bei={(v) => setze({ position: v || null })} />
-              </Feld>
-            )}
-
-            <Feld k="neben">
-              <Auswahl wert={wahl.neben ?? ""} platzhalter="Hand frei"
-                optionen={neben.map((n) => ({ wert: n, text: n }))}
-                bei={(v) => setze({ neben: v || null })} />
-            </Feld>
-
-            <Feld k="refs">
-              <Auswahl wert={wahl.refs ?? ""} platzhalter="Wer ist im Bild"
-                optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
-                bei={waehleRefs} />
-            </Feld>
-
             <Feld k="look">
               <Auswahl wert={wahl.look ?? ""} platzhalter="Handy, vorhandenes Licht"
-                optionen={LOOKS.map((l) => ({ wert: l, text: l }))}
-                bei={(v) => setze({ look: v || null })} />
+                optionen={looke.map((l) => ({ wert: l, text: l }))}
+                bei={(v) => setze({ look: v || null })} feld="look" />
             </Feld>
 
             <Feld k="focus">
               <Auswahl wert={wahl.focus ?? ""} platzhalter="Kontakt und Gesicht"
-                optionen={schaerfeFuer().map((s) => ({ wert: s, text: s }))}
-                bei={(v) => setze({ focus: v || null })} />
+                optionen={schaerfen.map((s) => ({ wert: s, text: s }))}
+                bei={(v) => setze({ focus: v || null })} feld="focus" />
             </Feld>
 
             <Feld k="zusatz">
@@ -344,7 +341,7 @@ function Feld({ k, children }) {
   );
 }
 
-function Auswahl({ wert, platzhalter, optionen, bei }) {
+function Auswahl({ wert, platzhalter, optionen, bei, feld }) {
   return (
     <select
       value={wert}
@@ -353,7 +350,7 @@ function Auswahl({ wert, platzhalter, optionen, bei }) {
     >
       <option value="">{platzhalter}</option>
       {optionen.map((o) => (
-        <option key={o.wert} value={o.wert}>
+        <option key={o.wert} value={o.wert} title={grund(feld, o.wert)}>
           {o.text}
         </option>
       ))}
