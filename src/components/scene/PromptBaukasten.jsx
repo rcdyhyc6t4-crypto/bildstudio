@@ -3,7 +3,7 @@
 // Was zur Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
 // Spielart, Werkzeug, Tiefe und Personen reisen mit, damit die Prüfung sie kennt.
 import { useMemo, useState } from "react";
-import { List, RotateCcw, Wand2, X } from "lucide-react";
+import { List, RotateCcw, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,7 @@ function Feld({ nummer, titel, hilfe, children }) {
   return (
     <div>
       <p className="mb-1 flex items-baseline gap-1.5 text-[13px]">
-        <span className="text-muted-foreground">{nummer}.</span>
+        <span className="text-muted-foreground">{nummer}</span>
         <span className="font-medium">{titel}</span>
       </p>
       <p className="mb-1.5 text-[11px] leading-snug text-muted-foreground">{hilfe}</p>
@@ -59,7 +59,7 @@ function Wahl({ value, onChange, children, className = "" }) {
   );
 }
 
-export default function PromptBaukasten({ onTake, onClose }) {
+export default function PromptBaukasten({ onTake }) {
   const [state, setState] = useState(laden);
   const [zeigeUebersicht, setZeigeUebersicht] = useState(false);
   const p = useMemo(() => plan(state), [state]);
@@ -115,92 +115,95 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   return (
     <div className="space-y-3 rounded-xl border bg-secondary/20 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-[13px] font-medium">Baukasten</p>
-        <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={onClose}>
-          <X className="h-4 w-4" /> zu
-        </Button>
-      </div>
+      <p className="text-[12px] leading-snug text-muted-foreground">
+        Von oben nach unten: erst was passiert, dann womit, dann wie es aufgenommen wird. Unter jeder Zeile steht, was sie im Prompt ändert.
+      </p>
 
-      <Feld nummer="1" titel="Was passiert" hilfe="Die Spielart bestimmt Werkzeuge, Posen und Tiefen. Wechselst du sie, wird der Rest zurückgesetzt.">
+      <Feld nummer="1" titel="Was passiert?" hilfe="Der Ort. Bestimmt die Handlungen und den Negativ-Block.">
         <Wahl value={state.art} onChange={artWechsel}>
           {ART_ORDER.map((id) => <option key={id} value={id}>{ART[id].label}</option>)}
         </Wahl>
       </Feld>
 
       {p.art.werkzeuge.length > 1 && (
-        <Feld nummer="2" titel="Womit" hilfe="Jedes Werkzeug hat eigene Anatomie, eigene Tiefen und ein eigenes Negativ.">
+        <Feld nummer="2" titel="Womit?" hilfe="Penis, Dildo, Finger oder Zunge. Jedes Werkzeug hat eigene Tiefenstufen, einen eigenen Anatomie-Block und ein eigenes Negativ: beim Dildo steht kein Penis im Negativ, bei der Zunge kein Schaft.">
           <Wahl value={state.werkzeug} onChange={werkzeugWechsel}>
             {p.art.werkzeuge.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
           </Wahl>
         </Feld>
       )}
 
-      <Feld nummer="3" titel="Haltung" hilfe="Nach Stellung sortiert. Die Haltung liefert den Kontaktpunkt, an dem die Tiefe verankert wird.">
-        <Wahl value={state.pose} onChange={poseWechsel}>
-          {p.gruppen.map((gruppe) => (
-            <optgroup key={gruppe.gruppe} label={gruppe.gruppe}>
-              {gruppe.poses.map((pose) => <option key={pose.id} value={pose.id}>{pose.text.split(",")[0]}</option>)}
-            </optgroup>
-          ))}
+      <Feld nummer="3" titel="Wer hält die Kamera?" hilfe={p.cams.length ? "Hier gibt es nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt." : "Wer das Handy hält, entscheidet über den Blickwinkel."}>
+        <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert })}>
+          {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
         </Wahl>
       </Feld>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld nummer="4" titel="Welche Kamera?" hilfe="Wie das Handy gehalten wird und wie schief das Bild ist. Was zur Pose nicht passt, fehlt in dieser Liste.">
+          {p.cams.length ? (
+            <Wahl value={p.cam?.id ?? ""} onChange={(wert) => setzen({ cam: wert })}>
+              {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
+            </Wahl>
+          ) : (
+            <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
+              Kein Winkel für diese Kombination. Andere Haltung oder anderen Halter wählen.
+            </p>
+          )}
+        </Feld>
+
+        <Feld nummer="5" titel="Wen schickst du mit?" hilfe="Bestimmt, ob Gesicht und Körper aus deinen Bildern übernommen werden. Mit Referenz kommt zusätzlich der Schutz gegen doppelte Köpfe ins Negativ.">
+          <Wahl value={state.refs} onChange={refsWechsel}>
+            {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
+          </Wahl>
+        </Feld>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld nummer="6" titel="Wie liegen oder stehen sie?" hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht.">
+          <Wahl value={state.pose} onChange={poseWechsel}>
+            {p.gruppen.map((gruppe) => (
+              <optgroup key={gruppe.gruppe} label={gruppe.gruppe}>
+                {gruppe.poses.map((pose) => <option key={pose.id} value={pose.id}>{pose.text.split(",")[0]}</option>)}
+              </optgroup>
+            ))}
+          </Wahl>
+        </Feld>
+
+        <Feld nummer="7" titel="Was tut er dabei?" hilfe="Eine Zusatzbewegung obendrauf.">
+          {p.aktionen.length ? (
+            <Wahl value={p.aktion?.id ?? ""} onChange={(wert) => setzen({ aktion: wert })}>
+              {p.aktionen.map((aktion) => <option key={aktion.id} value={aktion.id}>{aktion.label}</option>)}
+            </Wahl>
+          ) : (
+            <p className="rounded-lg border bg-background px-2.5 py-1.5 text-[12px] text-muted-foreground">
+              Keine Zusatzbewegung für diese Kombination.
+            </p>
+          )}
+        </Feld>
+      </div>
+
       {p.werkzeug.depths.length > 0 && (
-        <Feld nummer="4" titel="Wie tief" hilfe="Die Stufe beschreibt nur die Geometrie. Wie stark es gestaucht wirkt, entscheidet die Kamera.">
+        <Feld nummer="8" titel="Wie tief?" hilfe="Nur die Geometrie. Wie stark es gestaucht wirkt, entscheidet die Kamera.">
           <Wahl value={state.tiefe} onChange={(wert) => setzen({ tiefe: wert })}>
             {p.werkzeug.depths.map((stufe) => <option key={stufe[1]} value={stufe[1]}>{stufe[0]}</option>)}
           </Wahl>
         </Feld>
       )}
 
-      <Feld nummer="5" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV fällt weg, sobald beide Hände belegt sind.">
-        <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert })}>
-          {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
-        </Wahl>
-      </Feld>
-
-      <Feld nummer="6" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
-        {p.cams.length ? (
-          <Wahl value={p.cam?.id ?? ""} onChange={(wert) => setzen({ cam: wert })}>
-            {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld nummer="9" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
+          <Wahl value={state.look} onChange={(wert) => setzen({ look: wert })}>
+            {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
           </Wahl>
-        ) : (
-          <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
-            Für diese Kombination gibt es keinen Winkel. Andere Haltung oder anderen Halter wählen.
-          </p>
-        )}
-      </Feld>
+        </Feld>
 
-      <Feld nummer="7" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel und Personenzahl passt. Belegte Hände nehmen POV aus der Kameraliste.">
-        {p.aktionen.length ? (
-          <Wahl value={p.aktion?.id ?? ""} onChange={(wert) => setzen({ aktion: wert })}>
-            {p.aktionen.map((aktion) => <option key={aktion.id} value={aktion.id}>{aktion.label}</option>)}
+        <Feld nummer="10" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
+          <Wahl value={state.focus} onChange={(wert) => setzen({ focus: wert })}>
+            {FOCUS.map((punkt) => <option key={punkt.id} value={punkt.id}>{punkt.label}</option>)}
           </Wahl>
-        ) : (
-          <p className="rounded-lg border bg-background px-2.5 py-1.5 text-[12px] text-muted-foreground">
-            Für diese Kombination gibt es keine Nebenhandlung.
-          </p>
-        )}
-      </Feld>
-
-      <Feld nummer="8" titel="Wer ist im Bild" hilfe={"Nur eine Person, oder sie und er. Bei „nur sie“ fallen Handlungen weg, die seinen Körper brauchen."}>
-        <Wahl value={state.refs} onChange={refsWechsel}>
-          {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
-        </Wahl>
-      </Feld>
-
-      <Feld nummer="9" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
-        <Wahl value={state.look} onChange={(wert) => setzen({ look: wert })}>
-          {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
-        </Wahl>
-      </Feld>
-
-      <Feld nummer="10" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
-        <Wahl value={state.focus} onChange={(wert) => setzen({ focus: wert })}>
-          {FOCUS.map((punkt) => <option key={punkt.id} value={punkt.id}>{punkt.label}</option>)}
-        </Wahl>
-      </Feld>
+        </Feld>
+      </div>
 
       <Feld nummer="11" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
         <Input value={state.extras} onChange={(event) => setzen({ extras: event.target.value })} placeholder="z. B. Schweiß auf der Haut" />
@@ -252,7 +255,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-            ● frei nutzbar · ○ nur ohne belegte Hände · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 5.
+            ● frei nutzbar · ○ nur ohne belegte Hände · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 3.
           </p>
         </div>
       )}
