@@ -1,5 +1,8 @@
+// src/routes/_authed/promptstudio.jsx
 import { createFileRoute } from "@tanstack/react-router";
-import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
-import AppShell from "@/components/studio/AppShell";
+import PromptStudio from "@/components/scene/PromptStudio";
 
-export const Route = createFileRoute("/_authed")({ ssr: false, beforeLoad: requireSignedIn, errorComponent: AuthGateError, component: AppShell });
+export const Route = createFileRoute("/_authed")({
+  head: () => ({ meta: [{ title: "Prompt-Werkstatt – Bildstudio" }] }),
+  component: PromptStudio,
+});
