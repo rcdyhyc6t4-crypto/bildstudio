@@ -21,22 +21,25 @@ export const ART_ORDER = [
 ];
 
 export const BLOECKE = [
-  { key: "art", label: "1. Was soll passieren", hilfe: "Die Handlung. Bestimmt, welche Werkzeuge und Stellungen danach zur Wahl stehen." },
-  { key: "werkzeug", label: "2. Womit", hilfe: "Nur bei Handlungen mit mehreren Möglichkeiten. Finger, Dildo, Umschnallgürtel oder Zunge." },
-  { key: "stellung", label: "3. Stellung", hilfe: "Die Lage. Jede Stellung bringt ihre eigenen Kameras und Tiefenstufen mit." },
-  { key: "kamera", label: "4. Kamera", hilfe: "Nur Winkel, die zu dieser Stellung körperlich passen. Bei eigener Hand bleibt POV erlaubt." },
-  { key: "tiefe", label: "5. Tiefe", hilfe: "Wie weit es geht. Wird als harter Satz ans Promptende gesetzt und als Gegennegativ geführt." },
-  { key: "ort", label: "6. Ort", hilfe: "Wo es stattfindet. Wird auf die Stellung abgestimmt und benennt im Text, was er ersetzt." },
-  { key: "aufnahme", label: "7. Aufnahme", hilfe: "Ob normal oder heimlich fotografiert. Heimlich nimmt Blick in die Linse heraus, erwischt gibt ihn zurück." },
-  { key: "kleidung", label: "8. Kleidung", hilfe: "Was noch an ist. Nackt, Dessous, halb bekleidet oder beiseitegeschoben." },
-  { key: "fesseln", label: "9. Fesseln", hilfe: "Hände, Füße oder Hals. Setzt die Hände frei oder legt sie fest, POV wird mitgeprüft." },
-  { key: "fluessig", label: "10. Flüssigkeit", hilfe: "Squirt, Sperma oder beides. Immer knapp, nie übertrieben." },
-  { key: "menge", label: "11. Menge", hilfe: "Standard ist wenig. Nur bei Bedarf steigern." },
-  { key: "ausdruck", label: "12. Ausdruck", hilfe: "Nur bei erwischt. Überrascht, ertappt, lachend oder halb weggedreht." },
-  { key: "position", label: "13. Deine Position", hilfe: "Nur bei eigener Hand. Neben ihr, vor ihr oder vor dem Bett." },
-  { key: "refs", label: "14. Wer ist zu sehen", hilfe: "Nie vorausgewählt. Frau und Mann getrennt." },
-  { key: "focus", label: "15. Bildausschnitt", hilfe: "Was im Bild liegt. Gesicht, Körper, Detail oder ganz." },
-  { key: "look", label: "16. Licht", hilfe: "Tageslicht, Abendlicht, Kunstlicht, Kerze, Dämmerung oder Blitz." },
+  { key: "art", nr: 1, label: "Was passiert", hilfe: "Die Spielart bestimmt Werkzeuge, Posen und Tiefen. Wechselst du sie, wird der Rest zurückgesetzt." },
+  { key: "werkzeug", nr: 2, label: "Womit", hilfe: "Jedes Werkzeug hat eigene Anatomie, eigene Tiefen und ein eigenes Negativ." },
+  { key: "ort", nr: 3, label: "Wo", hilfe: "Der Ort schneidet die Haltungen mit. Was dort nicht geht, wird gar nicht erst angeboten." },
+  { key: "stellung", nr: 4, label: "Haltung", hilfe: "Nach Stellung sortiert, gefiltert nach Ort. Liegt er, stehen die Lagen oben — dafür gibt es POV von unten." },
+  { key: "tiefe", nr: 5, label: "Wie tief", hilfe: "Die Stufe steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Wird sie nicht erreicht, steht das im Negativ." },
+  { key: "kleidung", nr: 6, label: "Kleidung", hilfe: "Was sie noch anhat. „Seine Hand in der Hose“ braucht eine freie Hand und eine zweite Person." },
+  { key: "fesseln", nr: 7, label: "Fesseln", hilfe: "Gefesselt fallen alle Handlungen weg, bei denen sie selbst zugreift. Über-Kopf und gespreizt nur an Möbeln mit Halt." },
+  { key: "fluessig", nr: 8, label: "Flüssigkeit", hilfe: "Squirt braucht eine sichtbare Vulva, Sperma einen Penis im Spiel. Alles bleibt bewusst knapp, damit es nicht nach Render aussieht." },
+  { key: "menge", nr: 9, label: "Menge", hilfe: "Standard ist wenig. Nur bei Bedarf steigern." },
+  { key: "quelle", nr: 10, label: "Wer hält das Handy", hilfe: "Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV bleibt, solange eine Hand frei ist, und fällt erst weg, wenn beide belegt sind." },
+  { key: "ausdruck", nr: 11, label: "Ausdruck", hilfe: "Nur bei erwischt. Überrascht, ertappt, lachend oder halb weggedreht." },
+  { key: "kamera", nr: 12, label: "Kamerawinkel", hilfe: "Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt." },
+  { key: "aufnahme", nr: 13, label: "Aufnahme", hilfe: "Heimlich heißt: sie merkt nichts, schief, zu eng, Motiv am Rand, Rauschen. „Erwischt“ dreht es um — sie schaut, aber erschrocken." },
+  { key: "position", nr: 14, label: "Deine Position", hilfe: "Nur bei eigener Hand: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
+  { key: "neben", nr: 15, label: "Nebenhandlung", hilfe: "Nur was zu Werkzeug, Stellung, Winkel, Personenzahl, Fesselung und Aufnahme passt. Zwei belegte Hände nehmen POV aus der Kameraliste." },
+  { key: "refs", nr: 16, label: "Wer ist im Bild", hilfe: "Nur eine Person, sie und er, sie und zwei Männer, oder nur er. Bei „nur sie“ und „nur er“ fallen Handlungen weg, die den anderen brauchen." },
+  { key: "look", nr: 17, label: "Licht", hilfe: "Handyoptik. Kein Studio, kein Blitzlicht-Set." },
+  { key: "focus", nr: 18, label: "Schärfe", hilfe: "Worauf die Kamera scharf stellt. Alles andere wird weicher." },
+  { key: "zusatz", nr: 19, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const NEGREF = [
@@ -72,21 +75,21 @@ export const NEGERWISCHT = [
 ];
 
 export const CAMS = {
-  vorn: { label: "von vorn", winkel: "camera in front at hip height, straight on" },
-  vorn_tief: { label: "von vorn, Kamera tief", winkel: "camera in front near the floor, pointing up" },
-  seitlich: { label: "von der Seite", winkel: "camera at hip height from the side, both bodies in profile" },
-  seitlich_tief: { label: "von der Seite, Kamera tief", winkel: "camera low at the side near the mattress, pointing slightly up" },
-  hinten: { label: "von hinten", winkel: "camera behind at hip height, looking forward over the lower back" },
-  hinten_tief: { label: "von hinten, Kamera tief", winkel: "camera low behind at hip height, pointing forward and up under the tailbone" },
-  oben: { label: "von oben", winkel: "camera above at shoulder height, tilted down" },
-  unten: { label: "von unten", winkel: "camera on the floor pointing straight up" },
-  macro: { label: "Makro", winkel: "tight close-up, only the contact point and a hand width around it" },
-  pov: { label: "POV, eigene Hand", winkel: "phone in his own hand at eye height, lens forward, his forearm and thumb edge in frame" },
-  pov_low: { label: "POV von unten, eigene Hand", winkel: "phone in his own hand low near the mattress, lens tilted up, his forearm in frame" },
-  pov_ruecken: { label: "POV über den eigenen Bauch", winkel: "phone in his hand above his chest, lens pointing down his body toward her face" },
-  pov_ueber: { label: "POV über die eigene Schulter", winkel: "phone held behind his own hip, tilted down over his back toward her" },
-  cam_third: { label: "Dritter filmt", winkel: "held by a third person at chest height, slightly off-axis, hands of the filmer not in frame" },
-  cam_third_low: { label: "Dritter filmt tief", winkel: "held by a third person low near the floor, pointing up, slightly tilted" },
+  vorn: { label: "Vorn, Kontakt mittig", winkel: "camera in front at hip height, contact centred" },
+  vorn_tief: { label: "Vorn tief, Kontakt von unten", winkel: "camera in front near the floor, pointing up at the contact" },
+  seitlich: { label: "Seitlich, Kontakt im Profil", winkel: "camera at hip height from the side, contact in profile" },
+  seitlich_tief: { label: "Seitlich tief, Kontakt auf Augenhöhe", winkel: "camera low at the side at contact height, pointing slightly up" },
+  hinten: { label: "Hinten, Blick über das Becken", winkel: "camera behind at hip height, looking forward over the lower back" },
+  hinten_tief: { label: "Hinten tief, unter dem Steiß", winkel: "camera low behind, pointing forward and up under the tailbone" },
+  oben: { label: "Oben, Kontakt von schräg oben", winkel: "camera above at shoulder height, tilted down at the contact" },
+  unten: { label: "Unten, Kontakt von der Matte", winkel: "camera on the floor pointing straight up at the contact" },
+  macro: { label: "Makro am Kontakt", winkel: "tight close-up, only the contact point and a hand width around it" },
+  pov: { label: "POV aus deiner Hand", winkel: "phone in his own hand at eye height, lens at the contact, his forearm and thumb edge in frame" },
+  pov_low: { label: "POV tief, von unten", winkel: "phone in his own hand low near the mattress, lens tilted up, his forearm in frame" },
+  pov_ruecken: { label: "POV über deinen Bauch", winkel: "phone in his hand above his chest, lens pointing down his body at the contact" },
+  pov_ueber: { label: "POV über deine Schulter", winkel: "phone held behind his own hip, tilted down over his back at the contact" },
+  cam_third: { label: "Dritter, aus der Hand", winkel: "held by a third person at chest height, slightly off-axis, filmer's hands not in frame" },
+  cam_third_low: { label: "Dritter, tief gehalten", winkel: "held by a third person low near the floor, pointing up, slightly tilted" },
 };
 
 export const SELF_CAMERAS = ["pov", "pov_low", "pov_ruecken", "pov_ueber"];
@@ -129,6 +132,14 @@ export const FOCUS = [
   "Anus",
   "Penis",
   "Füße",
+];
+
+export const SCHAERFE = [
+  "Kontakt und Gesicht",
+  "Kontakt",
+  "Gesicht",
+  "Körper",
+  "alles",
 ];
 
 export const LOOKS = [
@@ -207,26 +218,43 @@ export const AUSDRUCK = ["überrascht", "ertappt", "lachend", "halb weggedreht"]
 
 export const POSITIONEN = ["neben ihr", "vor ihr", "vor dem Bett", "hinter ihr"];
 
-export const ZWEI_MANN = ["einer vorn, einer hinten", "beide blasen", "einer bläst, einer fickt", "doppelt in sie"];
+export const NEBEN = [
+  "Hand frei",
+  "Hand an ihrer Hüfte",
+  "Hand an ihrem Kopf",
+  "Hand an ihrer Brust",
+  "Hand an ihrem Hals",
+  "Hand stützt ab",
+  "Hand am eigenen Körper",
+];
+
+export const ZWEI_MANN = [
+  "einer vorn, einer hinten",
+  "beide blasen",
+  "einer bläst, einer fickt",
+  "doppelt in sie",
+];
 
 export const LEER = {
   art: null,
   werkzeug: null,
-  stellung: null,
-  kamera: null,
-  tiefe: null,
   ort: null,
-  aufnahme: null,
+  stellung: null,
+  tiefe: null,
   kleidung: null,
   fesseln: null,
   fluessig: null,
   menge: null,
+  quelle: 0,
   ausdruck: null,
+  kamera: null,
+  aufnahme: null,
   position: null,
+  neben: null,
   refs: null,
-  focus: null,
   look: null,
-  zwei: null,
+  focus: null,
+  zusatz: "",
 };
 
 // ---------- Tiefen ----------
