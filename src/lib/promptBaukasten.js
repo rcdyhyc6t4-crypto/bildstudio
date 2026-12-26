@@ -238,6 +238,7 @@ export function buildPrompt(wahl) {
     teile.push(`tool: ${(art[wahl.werkzeug]?.label ?? wahl.werkzeug).toLowerCase()}`);
   }
   if (pose) teile.push(pose.text);
+  if (art && !pose) teile.push("no fixed position, the whole body stays in frame");
 
   const tiefe = tiefeSatz(wahl);
   if (tiefe) teile.push(`${tiefe[2]}, ${tiefe[3]}`);
