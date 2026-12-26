@@ -10,14 +10,13 @@ export const ART_ORDER = [
 
 // Reihenfolge von oben nach unten: erst was zu sehen ist, dann wie fotografiert wird,
 // dann das Beiwerk. Jedes Feld wird über key angesprochen, nie über Index.
-// Jedes Feld darf nur nehmen, was die Felder darüber zulassen.
 export const BLOECKE = [
   { key: "refs", nr: 1, label: "Wer ist im Bild", hilfe: "Zuerst die Personen. Sie bestimmen, welche Handlungen überhaupt zur Auswahl stehen. Wechselst du sie, fällt alles darunter weg, was nicht mehr passt." },
   { key: "art", nr: 2, label: "Was passiert", hilfe: "Die Spielart bestimmt Werkzeug, Tiefe, Ort und Haltung. Alles darunter richtet sich danach." },
   { key: "werkzeug", nr: 3, label: "Womit", hilfe: "Nur wenn die Handlung Werkzeuge hat. Jedes Werkzeug bringt eigene Tiefen und ein eigenes Negativ mit." },
-  { key: "tiefe", nr: 4, label: "Wie tief", hilfe: "Steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Keine Haltung behauptet selbst eine Tiefe." },
+  { key: "tiefe", nr: 4, label: "Wie tief", hilfe: "Steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Die Haltungen behaupten selbst keine Tiefe mehr." },
   { key: "ort", nr: 5, label: "Wo genau", hilfe: "Der Ort ist eine konkrete Position, kein Raum. Er filtert die Haltungen, nicht umgekehrt." },
-  { key: "stellung", nr: 6, label: "Haltung", hilfe: "Nur Lagen, in denen beide an diesem Ort Platz haben." },
+  { key: "stellung", nr: 6, label: "Haltung", hilfe: "Nur Lagen, in denen beide an diesem Ort Platz haben. Die Lage, nicht der Kontakt." },
   { key: "kamera", nr: 7, label: "Kamerawinkel", hilfe: "Nur Winkel, die zu Haltung und Quelle passen. POV fällt weg, wenn beide Hände belegt sind oder gefesselt." },
   { key: "position", nr: 8, label: "Deine Position", hilfe: "Nur bei einer POV-Kamera: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
   { key: "anschnitt", nr: 9, label: "Anschnitt", hilfe: "Wie viel vom Körper im Bild ist. Muss zum Winkel passen: nah erlaubt Kontakt, weit nicht." },
@@ -148,7 +147,6 @@ export const ORTE = [
   "Pornokino", "Swingerclub", "Sauna", "Umkleide", "Aufzug",
 ];
 
-// Enge Orte: dort hat ein Dritter keinen Platz.
 export const ENG = [
   "Fahrersitz", "Beifahrersitz", "Rückbank", "Kofferraum", "Aufzug", "Dusche", "Umkleide",
 ];
@@ -225,183 +223,45 @@ export const NEGERWISCHT = [
 ];
 
 // ---------- Kameras ----------
-// winkel = du hältst das Handy selbst. solo = du bist nicht im Bild.
-// Jede Kamera nennt ihre eigene Körperkante, damit der POV-Anker nie fehlt.
 
 export const CAMS = {
-  vorn: {
-    label: "Vorn, Kontakt mittig",
-    winkel: "camera in front at hip height, contact centred",
-    solo: "camera in front at hip height, contact centred",
-  },
-  vorn_tief: {
-    label: "Vorn tief, Kontakt von unten",
-    winkel: "camera in front near the floor, pointing up at the contact",
-    solo: "camera in front near the floor, pointing up at the contact",
-  },
-  seitlich: {
-    label: "Seitlich, Kontakt im Profil",
-    winkel: "camera at hip height from the side, contact in profile",
-    solo: "camera at hip height from the side, contact in profile",
-  },
-  seitlich_tief: {
-    label: "Seitlich tief, Kontakt auf Augenhöhe",
-    winkel: "camera low at the side at contact height, pointing slightly up",
-    solo: "camera low at the side at contact height, pointing slightly up",
-  },
-  hinten: {
-    label: "Hinten, Blick über das Becken",
-    winkel: "camera behind at hip height, looking forward over the lower back",
-    solo: "camera behind at hip height, looking forward over the lower back",
-  },
-  hinten_tief: {
-    label: "Hinten tief, unter dem Steiß",
-    winkel: "camera low behind, pointing forward and up under the tailbone",
-    solo: "camera low behind, pointing forward and up under the tailbone",
-  },
-  oben: {
-    label: "Oben, Kontakt von schräg oben",
-    winkel: "camera above at shoulder height, tilted down at the contact",
-    solo: "camera above at shoulder height, tilted down at the contact",
-  },
-  unten: {
-    label: "Unten, Kontakt von der Matte",
-    winkel: "camera on the floor pointing straight up at the contact",
-    solo: "camera on the floor pointing straight up at the contact",
-  },
-  macro: {
-    label: "Makro am Kontakt",
-    winkel: "tight close-up, only the contact point and a hand width around it",
-    solo: "tight close-up, only the contact point and a hand width around it",
-  },
+  vorn: { label: "Vorn, Kontakt mittig", winkel: "camera in front at hip height, contact centred", solo: "camera in front at hip height, contact centred" },
+  vorn_tief: { label: "Vorn tief, Kontakt von unten", winkel: "camera in front near the floor, pointing up at the contact", solo: "camera in front near the floor, pointing up at the contact" },
+  seitlich: { label: "Seitlich, Kontakt im Profil", winkel: "camera at hip height from the side, contact in profile", solo: "camera at hip height from the side, contact in profile" },
+  seitlich_tief: { label: "Seitlich tief, Kontakt auf Augenhöhe", winkel: "camera low at the side at contact height, pointing slightly up", solo: "camera low at the side at contact height, pointing slightly up" },
+  hinten: { label: "Hinten, Blick über das Becken", winkel: "camera behind at hip height, looking forward over the lower back", solo: "camera behind at hip height, looking forward over the lower back" },
+  hinten_tief: { label: "Hinten tief, unter dem Steiß", winkel: "camera low behind, pointing forward and up under the tailbone", solo: "camera low behind, pointing forward and up under the tailbone" },
+  oben: { label: "Oben, Kontakt von schräg oben", winkel: "camera above at shoulder height, tilted down at the contact", solo: "camera above at shoulder height, tilted down at the contact" },
+  unten: { label: "Unten, Kontakt von der Matte", winkel: "camera on the floor pointing straight up at the contact", solo: "camera on the floor pointing straight up at the contact" },
+  macro: { label: "Makro am Kontakt", winkel: "tight close-up, only the contact point and a hand width around it", solo: "tight close-up, only the contact point and a hand width around it" },
 
-  pov: {
-    label: "POV auf Augenhöhe, zu ihr gedreht",
-    winkel: "phone in his own hand at his own eye level, lens turned to her along his line of sight, his forearm and thumb edge along the lower edge of the frame, his own body only as a dark edge",
-    solo: "phone held just outside the frame at eye level, lens along the line of sight to her, the near forearm along the lower edge",
-  },
-  pov_low: {
-    label: "POV tief neben deiner Hüfte, nach oben",
-    winkel: "phone in his own hand low beside his hip, lens tilted up along his own body, his belly and thigh foreshortened in the lower third",
-    solo: "phone held low just outside the frame beside the hip, lens tilted up along her body, the near thigh in the lower third",
-  },
-  pov_ruecken: {
-    label: "POV über deinen Bauch nach unten",
-    winkel: "phone in his own hand held above his stomach, lens tilted down along his own chest and belly, his belly and the edge of his chest filling the lower third, her body beyond his belly heavily foreshortened",
-    solo: "phone held above the stomach just outside the frame, lens tilted down along the body, the belly filling the lower third",
-  },
-  pov_ueber: {
-    label: "POV über deine Schulter",
-    winkel: "phone held behind his own shoulder, tilted down over his back, his shoulder and upper arm along the lower edge",
-    solo: "phone held behind the shoulder just outside the frame, tilted down over the back, the near shoulder along the edge",
-  },
-  pov_seitlich: {
-    label: "POV seitlich an deiner Hüfte vorbei",
-    winkel: "phone in his own hand beside his own flank at hip height, lens across his hip towards her, his hip and the top of his thigh along the near edge",
-    solo: "phone held beside the flank at hip height just outside the frame, lens across the hip, the hip edge in the foreground",
-  },
-  pov_senkrecht: {
-    label: "POV senkrecht von der Brust nach unten",
-    winkel: "phone in his own hand directly above his own chest, lens pointing straight down his body, his chest, belly and both thighs radiating into the frame",
-    solo: "phone held directly above the chest just outside the frame, lens straight down the body, belly and thighs radiating outwards",
-  },
-  pov_zwischen: {
-    label: "POV zwischen deinen Beinen durch",
-    winkel: "phone in his own hand between his own legs, lens running along his body towards the contact, both knees as dark edges left and right",
-    solo: "phone held between the legs just outside the frame, lens running along the body to the contact, both knees as dark edges",
-  },
-  pov_knie: {
-    label: "POV auf Kniehöhe, nach oben",
-    winkel: "phone in his own hand at knee height, lens tilted up at her, his knee and shin along the lower edge",
-    solo: "phone held at knee height just outside the frame, lens tilted up at her, the near knee along the lower edge",
-  },
-  pov_nah: {
-    label: "POV dicht am Kontakt, Hand im Bild",
-    winkel: "phone in his own hand very close to the contact, his fingers and knuckles along the edge of the frame, wide angle distortion at the corners",
-    solo: "phone very close to the contact, the near fingers along the edge of the frame, wide angle distortion at the corners",
-  },
-  pov_arm: {
-    label: "POV mit ausgestrecktem Arm, Kontakt am Rand",
-    winkel: "phone at arm's length to his side, whole scene wider, the contact off centre, his arm visible as a line into the frame",
-    solo: "phone at arm's length to the side, wider framing, the contact off centre",
-  },
+  pov: { label: "POV auf Augenhöhe, zu ihr gedreht", winkel: "phone in his own hand at his own eye level, lens turned to her along his line of sight, his forearm and thumb edge along the lower edge of the frame, his own body only as a dark edge", solo: "phone held just outside the frame at eye level, lens along the line of sight to her, the near forearm along the lower edge" },
+  pov_low: { label: "POV tief neben deiner Hüfte, nach oben", winkel: "phone in his own hand low beside his hip, lens tilted up along his own body, his belly and thigh foreshortened in the lower third", solo: "phone held low just outside the frame beside the hip, lens tilted up along her body, the near thigh in the lower third" },
+  pov_ruecken: { label: "POV über deinen Bauch nach unten", winkel: "phone in his own hand held above his stomach, lens tilted down along his own chest and belly, his belly and the edge of his chest filling the lower third, her body beyond his belly heavily foreshortened", solo: "phone held above the stomach just outside the frame, lens tilted down along the body, the belly filling the lower third" },
+  pov_ueber: { label: "POV über deine Schulter", winkel: "phone held behind his own shoulder, tilted down over his back, his shoulder and upper arm along the lower edge", solo: "phone held behind the shoulder just outside the frame, tilted down over the back, the near shoulder along the edge" },
+  pov_seitlich: { label: "POV seitlich an deiner Hüfte vorbei", winkel: "phone in his own hand beside his own flank at hip height, lens across his hip towards her, his hip and the top of his thigh along the near edge", solo: "phone held beside the flank at hip height just outside the frame, lens across the hip, the hip edge in the foreground" },
+  pov_senkrecht: { label: "POV senkrecht von der Brust nach unten", winkel: "phone in his own hand directly above his own chest, lens pointing straight down his body, his chest, belly and both thighs radiating into the frame", solo: "phone held directly above the chest just outside the frame, lens straight down the body, belly and thighs radiating outwards" },
+  pov_zwischen: { label: "POV zwischen deinen Beinen durch", winkel: "phone in his own hand between his own legs, lens running along his body towards the contact, both knees as dark edges left and right", solo: "phone held between the legs just outside the frame, lens running along the body to the contact, both knees as dark edges" },
+  pov_knie: { label: "POV auf Kniehöhe, nach oben", winkel: "phone in his own hand at knee height, lens tilted up at her, his knee and shin along the lower edge", solo: "phone held at knee height just outside the frame, lens tilted up at her, the near knee along the lower edge" },
+  pov_nah: { label: "POV dicht am Kontakt, Hand im Bild", winkel: "phone in his own hand very close to the contact, his fingers and knuckles along the edge of the frame, wide angle distortion at the corners", solo: "phone very close to the contact, the near fingers along the edge of the frame, wide angle distortion at the corners" },
+  pov_arm: { label: "POV mit ausgestrecktem Arm, Kontakt am Rand", winkel: "phone at arm's length to his side, whole scene wider, the contact off centre, his arm visible as a line into the frame", solo: "phone at arm's length to the side, wider framing, the contact off centre" },
 
-  cam_third: {
-    label: "Dritter, aus der Hand auf Brusthöhe",
-    winkel: "held by a third person at chest height, slightly off-axis, the filmer's hands not in frame",
-    solo: "held by a third person at chest height, slightly off-axis, the filmer's hands not in frame",
-  },
-  cam_third_low: {
-    label: "Dritter, tief gehalten",
-    winkel: "held by a third person low near the floor, pointing up, slightly tilted",
-    solo: "held by a third person low near the floor, pointing up, slightly tilted",
-  },
-  cam_third_hoch: {
-    label: "Dritter, von oben stehend",
-    winkel: "held by a third person standing above, pointing down at the scene, the floor and bodies steeply foreshortened",
-    solo: "held by a third person standing above, pointing down, steep foreshortening",
-  },
-  cam_third_seitlich: {
-    label: "Dritter, seitlich auf Hüfthöhe",
-    winkel: "held by a third person at hip height from the side, contact in profile, the room behind readable",
-    solo: "held by a third person at hip height from the side, contact in profile",
-  },
-  cam_third_hinten: {
-    label: "Dritter, von hinten",
-    winkel: "held by a third person behind at hip height, looking forward over the near body",
-    solo: "held by a third person behind at hip height, looking forward",
-  },
-  cam_third_nah: {
-    label: "Dritter, dicht am Kontakt",
-    winkel: "held by a third person close to the contact, the contact filling the frame, room only as a blur",
-    solo: "held by a third person close to the contact, the contact filling the frame",
-  },
+  cam_third: { label: "Dritter, aus der Hand auf Brusthöhe", winkel: "held by a third person at chest height, slightly off-axis, the filmer's hands not in frame", solo: "held by a third person at chest height, slightly off-axis, the filmer's hands not in frame" },
+  cam_third_low: { label: "Dritter, tief gehalten", winkel: "held by a third person low near the floor, pointing up, slightly tilted", solo: "held by a third person low near the floor, pointing up, slightly tilted" },
+  cam_third_hoch: { label: "Dritter, von oben stehend", winkel: "held by a third person standing above, pointing down at the scene, the floor and bodies steeply foreshortened", solo: "held by a third person standing above, pointing down, steep foreshortening" },
+  cam_third_seitlich: { label: "Dritter, seitlich auf Hüfthöhe", winkel: "held by a third person at hip height from the side, contact in profile, the room behind readable", solo: "held by a third person at hip height from the side, contact in profile" },
+  cam_third_hinten: { label: "Dritter, von hinten", winkel: "held by a third person behind at hip height, looking forward over the near body", solo: "held by a third person behind at hip height, looking forward" },
+  cam_third_nah: { label: "Dritter, dicht am Kontakt", winkel: "held by a third person close to the contact, the contact filling the frame, room only as a blur", solo: "held by a third person close to the contact, the contact filling the frame" },
 
-  sie_vorn: {
-    label: "Sie filmt von vorn, Kontakt mittig",
-    winkel: "phone in her own hand in front of her at chest height, lens back at the contact, her forearm along the lower edge",
-    solo: "phone in her own hand in front of her at chest height, lens back at herself, her forearm along the lower edge",
-  },
-  sie_vorn_tief: {
-    label: "Sie filmt von vorn, tief",
-    winkel: "phone in her own hand low in front of her, lens tilted up at the contact, her forearm and wrist in the lower edge",
-    solo: "phone in her own hand low in front of her, lens tilted up at herself, her forearm in the lower edge",
-  },
-  sie_seitlich: {
-    label: "Sie filmt seitlich",
-    winkel: "phone in her own hand out to the side at chest height, lens across at the contact, her upper arm along the edge",
-    solo: "phone in her own hand out to the side, lens across at herself, her upper arm along the edge",
-  },
-  sie_seitlich_tief: {
-    label: "Sie filmt seitlich tief",
-    winkel: "phone in her own hand low out to the side at contact height, pointing slightly up, her arm along the lower edge",
-    solo: "phone in her own hand low out to the side, pointing slightly up, her arm along the lower edge",
-  },
-  sie_oben: {
-    label: "Sie filmt von oben",
-    winkel: "phone in her own hand above her own chest, lens down along her body at the contact",
-    solo: "phone in her own hand above her chest, lens down along her own body",
-  },
-  sie_hinten: {
-    label: "Sie filmt von hinten",
-    winkel: "phone in her own hand behind her own hip, lens forward at the contact, her lower back along the lower edge",
-    solo: "phone in her own hand behind her hip, lens forward at the contact",
-  },
-  sie_hinten_tief: {
-    label: "Sie filmt von hinten tief",
-    winkel: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge",
-    solo: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge",
-  },
-  sie_arm: {
-    label: "Sie filmt mit ausgestrecktem Arm",
-    winkel: "phone in her own hand at arm's length away from her, wider framing, the contact small in the middle",
-    solo: "phone in her own hand at arm's length, wider framing, her body small in the middle",
-  },
-  sie_nah: {
-    label: "Sie filmt dicht am Kontakt",
-    winkel: "phone in her own hand right beside the contact, her fingers along the edge, wide angle distortion",
-    solo: "phone in her own hand right beside the contact, her fingers along the edge",
-  },
+  sie_vorn: { label: "Sie filmt von vorn, Kontakt mittig", winkel: "phone in her own hand in front of her at chest height, lens back at the contact, her forearm along the lower edge", solo: "phone in her own hand in front of her at chest height, lens back at herself, her forearm along the lower edge" },
+  sie_vorn_tief: { label: "Sie filmt von vorn, tief", winkel: "phone in her own hand low in front of her, lens tilted up at the contact, her forearm and wrist in the lower edge", solo: "phone in her own hand low in front of her, lens tilted up at herself, her forearm in the lower edge" },
+  sie_seitlich: { label: "Sie filmt seitlich", winkel: "phone in her own hand out to the side at chest height, lens across at the contact, her upper arm along the edge", solo: "phone in her own hand out to the side, lens across at herself, her upper arm along the edge" },
+  sie_seitlich_tief: { label: "Sie filmt seitlich tief", winkel: "phone in her own hand low out to the side at contact height, pointing slightly up, her arm along the lower edge", solo: "phone in her own hand low out to the side, pointing slightly up, her arm along the lower edge" },
+  sie_oben: { label: "Sie filmt von oben", winkel: "phone in her own hand above her own chest, lens down along her body at the contact", solo: "phone in her own hand above her chest, lens down along her own body" },
+  sie_hinten: { label: "Sie filmt von hinten", winkel: "phone in her own hand behind her own hip, lens forward at the contact, her lower back along the lower edge", solo: "phone in her own hand behind her hip, lens forward at the contact" },
+  sie_hinten_tief: { label: "Sie filmt von hinten tief", winkel: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge", solo: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge" },
+  sie_arm: { label: "Sie filmt mit ausgestrecktem Arm", winkel: "phone in her own hand at arm's length away from her, wider framing, the contact small in the middle", solo: "phone in her own hand at arm's length, wider framing, her body small in the middle" },
+  sie_nah: { label: "Sie filmt dicht am Kontakt", winkel: "phone in her own hand right beside the contact, her fingers along the edge, wide angle distortion", solo: "phone in her own hand right beside the contact, her fingers along the edge" },
 };
 
 export const SELF_CAMERAS = [
@@ -420,14 +280,15 @@ export const HER_CAMERAS = [
   "sie_oben", "sie_hinten", "sie_hinten_tief", "sie_arm", "sie_nah",
 ];
 
-// Nahe Winkel: dort ist ein enger Anschnitt physisch möglich.
 export const NAH_CAMS = [
   "macro", "pov_nah", "sie_nah", "cam_third_nah",
   "seitlich_tief", "vorn_tief", "hinten_tief", "pov_ruecken", "pov_low",
 ];
 
-// Weite Winkel: dort geht kein enger Anschnitt.
 export const WEIT_CAMS = ["pov_arm", "sie_arm", "cam_third_hoch", "oben"];
+
+// Von oben blickt man über die Rücken. Ob nur die Eichel anliegt, ist nicht zu sehen.
+export const VON_OBEN = ["oben", "cam_third_hoch"];
 
 export const POV_ACHSEN = SELF_CAMERAS;
 export const POV_AUS = [];
@@ -521,7 +382,8 @@ export const LEER = {
 };
 
 // ---------- Tiefen ----------
-// {Z} ist das Ziel der Handlung: ihre Öffnung, ihr Anus, ihre Lippen, sein Anus.
+// {Z} ist das Ziel der Handlung. Die Stufen beschreiben den Kontakt.
+// Die Haltungen beschreiben nur die Lage, nie den Kontakt.
 
 export const D_PENIS = [
   ["Eichel", "penis_eichel",
@@ -550,10 +412,10 @@ export const D_FINGER = [
 ];
 
 export const D_DILDO = [
-  ["Spitze", "dildo_spitze", "rounded tip at {Z}, suction cup outside", "tip touching, toy mostly outside", "no dildo turned around"],
-  ["ein Drittel", "dildo_drittel", "first third inside {Z}, base and fist outside", "one third in, shaft still long outside", "no base inside"],
-  ["halb", "dildo_halb", "half the toy inside {Z}, the rest in her fist", "half length in, hand visible at the base", "no whole toy inside"],
-  ["ganz", "dildo_ganz", "toy almost fully inside {Z}, only the base and her fist outside", "full length in, base at the rim", "no suction cup inside her"],
+  ["Spitze", "dildo_spitze", "rounded tip only at {Z}, the base and the hand outside", "tip touching, toy mostly outside", "no dildo turned around"],
+  ["ein Drittel", "dildo_drittel", "first third inside {Z}, the base still in the hand outside", "one third in, shaft still long outside", "no base inside"],
+  ["halb", "dildo_halb", "half the toy inside {Z}, the hand at the base outside", "half length in, hand visible at the base", "no whole toy inside"],
+  ["ganz", "dildo_ganz", "toy almost fully inside {Z}, only the base and the hand outside", "full length in, base at the rim", "no suction cup inside her"],
 ];
 
 export const D_ZUNGE = [
@@ -564,29 +426,29 @@ export const D_ZUNGE = [
 ];
 
 export const D_ORAL = [
-  ["Eichel", "oral_eichel", "only the glans between her lips, shaft outside", "glans inside, shaft outside", "no deeper"],
-  ["halb", "oral_halb", "half the shaft in her mouth, hand at the base", "half length in, lips mid-shaft", "no full length"],
-  ["ganz", "oral_ganz", "whole shaft in her mouth, nose at his pelvis", "full length in, lips at the base", "no gap, no shaft visible"],
+  ["Eichel", "oral_eichel", "only the glans between her lips, the shaft outside", "glans inside, shaft outside", "no deeper"],
+  ["halb", "oral_halb", "half the shaft in her mouth, the hand at the base", "half length in, lips mid-shaft", "no full length"],
+  ["ganz", "oral_ganz", "whole shaft in her mouth, her nose at his pelvis", "full length in, lips at the base", "no gap, no shaft visible"],
   ["tief in den Hals", "oral_hals", "shaft pushed past her lips into her throat, her chin pressed to his scrotum", "deep, throat visibly stretched", "no gagging face, no pulled back head"],
 ];
 
 export const D_HAND = [
-  ["locker", "hand_locker", "loose fist around the shaft, glans free", "fingers barely closed", "no tight grip"],
+  ["locker", "hand_locker", "loose fist around the shaft, the glans clear above it", "fingers barely closed", "no tight grip"],
   ["fest", "hand_fest", "firm fist, skin slightly bunched in front of it", "tight grip, foreskin pushed forward", "no loose fingers"],
-  ["schnell", "hand_schnell", "fast motion, hand blurred on the shaft", "motion blur only on the hand", "no sharp hand"],
+  ["schnell", "hand_schnell", "fast motion, the hand blurred on the shaft", "motion blur only on the hand", "no sharp hand"],
   ["Kante", "hand_kante", "palm edge pressed under the glans", "pressure point under the corona", "no full fist"],
 ];
 
 export const D_BRUST = [
-  ["dazwischen", "brust_dazwischen", "shaft between her breasts, glans visible above", "shaft hidden, glans out", "no deeper"],
+  ["dazwischen", "brust_dazwischen", "shaft between her breasts, the glans above them", "shaft hidden, glans out", "no deeper"],
   ["gedrückt", "brust_gedrueckt", "breasts pressed together around the shaft, skin dented", "tight, glans just at her chin", "no loose breasts"],
   ["tief", "brust_tief", "shaft pushed up to her chin, breasts squeezed hard", "deep between the breasts, glans at her lips", "no gap, no shaft visible"],
 ];
 
 export const D_SCHENKEL = [
-  ["dazwischen", "schenkel_dazwischen", "shaft between her closed thighs, glans in front", "shaft hidden, glans out", "no penetration"],
+  ["dazwischen", "schenkel_dazwischen", "shaft between her closed thighs, the glans in front of them", "shaft hidden, glans out", "no penetration"],
   ["gedrückt", "schenkel_gedrueckt", "thighs pressed together, shaft squeezed between them", "tight, skin dented", "no loose legs"],
-  ["bis zum Anschlag", "schenkel_anschlag", "pushed fully through, glans far in front of her thighs", "full length through, base at her back", "no shaft visible"],
+  ["bis zum Anschlag", "schenkel_anschlag", "pushed fully through, the glans far in front of her thighs", "full length through, base at her back", "no shaft visible"],
 ];
 
 export const D_FINGER_HIM = [
@@ -597,7 +459,7 @@ export const D_FINGER_HIM = [
 ];
 
 export const D_DILDO_HIM = [
-  ["Spitze", "him_dildo_spitze", "rounded tip at {Z}, suction cup pointing away", "tip touching, toy outside", "no dildo turned around"],
+  ["Spitze", "him_dildo_spitze", "rounded tip only at {Z}, suction cup pointing away", "tip touching, toy outside", "no dildo turned around"],
   ["ein Drittel", "him_dildo_drittel", "first third inside {Z}, base in her fist outside", "one third in, shaft long outside", "no base inside"],
   ["halb", "him_dildo_halb", "half the toy inside {Z}, rest in her fist", "half length in, hand at the base", "no whole toy inside"],
   ["ganz", "him_dildo_ganz", "toy almost fully in {Z}, only the base outside", "full length in, base at the rim", "no suction cup inside"],
@@ -619,7 +481,7 @@ export const D_ZUNGE_HIM = [
 ];
 
 // ---------- Handlungen ----------
-// Haltungen beschreiben nur die Lage. Keine Tiefe, keine Matratze, kein Kissen.
+// Haltungen beschreiben nur die Lage. Kein Kontakt, keine Tiefe, kein Kissen.
 
 const D_NAH = ["pov_nah", "pov_arm"];
 const DRITT = ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah"];
@@ -633,15 +495,15 @@ export const ART = {
     braucht: ["sie"],
     ziel: "her opening",
     werkzeuge: null,
-    depthDefault: 1,
+    depthDefault: 2,
     tiefe: D_FINGER,
     neg: ["no second person", "no strap-on", "no extra hands"],
     stellungen: [
-      { id: "solo_sitz", label: "Sie sitzt, lehnt zurück, Beine gespreizt", orte: [...SITZ, ...BEIFAHRER], text: "she sits leaning back on one arm, legs spread wide, the other hand between her legs, two fingers on her vulva", haende: 0, axes: ["pov", "pov_low", "pov_seitlich", "pov_knie", ...D_NAH, "vorn", "vorn_tief", "oben", "seitlich", ...DRITT, "sie_oben", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no closed legs"] },
-      { id: "solo_liegen", label: "Sie liegt auf dem Rücken, ein Knie angehoben", orte: LIEG, text: "she lies on her back, one knee pulled up and out, hand working between her legs, head turned away", haende: 0, axes: ["pov", "pov_low", "pov_ruecken", "pov_seitlich", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no flat legs"] },
-      { id: "solo_wand", label: "Sie steht an der Wand, ein Bein angehoben", orte: WAND, text: "she stands with her back to the wall, one foot lifted onto something, hand between her legs, head tipped back", haende: 0, axes: ["pov", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_nah"], depthDefault: 1, neg: ["no straight legs"] },
-      { id: "solo_bauch", label: "Sie liegt auf dem Bauch, Hand darunter", orte: LIEG, text: "she lies on her stomach, hips slightly lifted, hand pushed under herself, cheek turned to the side", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "oben", "seitlich", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no lifting both hips"] },
-      { id: "solo_macro", label: "Makro, Finger an der Vulva", orte: [...LIEG, ...SITZ], text: "tight close-up on her vulva and two fingers, the other hand pulling a lip open, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no full body", "no face"] },
+      { id: "solo_sitz", label: "Sie sitzt, lehnt zurück, Beine gespreizt", orte: [...SITZ, ...BEIFAHRER], text: "she sits leaning back on one arm, legs spread wide, two fingers working between her lips, the other hand on her thigh", haende: 0, axes: ["pov", "pov_low", "pov_seitlich", "pov_knie", ...D_NAH, "vorn", "vorn_tief", "oben", "seitlich", ...DRITT, "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no closed legs"] },
+      { id: "solo_liegen", label: "Sie liegt auf dem Rücken, ein Knie angehoben", orte: LIEG, text: "she lies on her back, one knee pulled up and out, the hand working between her legs, head turned away", haende: 0, axes: ["pov", "pov_low", "pov_ruecken", "pov_seitlich", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 2, neg: ["no flat legs"] },
+      { id: "solo_wand", label: "Sie steht an der Wand, ein Bein angehoben", orte: WAND, text: "she stands with her back to the wall, one foot lifted onto something, the hand between her legs, head tipped back", haende: 0, axes: ["pov", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_nah"], depthDefault: 2, neg: ["no straight legs"] },
+      { id: "solo_bauch", label: "Sie liegt auf dem Bauch, Hand darunter", orte: LIEG, text: "she lies on her stomach, hips slightly lifted, the hand pushed under herself, cheek turned to the side", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "oben", "seitlich", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no lifting both hips"] },
+      { id: "solo_macro", label: "Makro, Finger an der Vulva", orte: [...LIEG, ...SITZ], text: "tight close-up on her vulva and two fingers, the other hand pulling a lip open, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no full body", "no face"] },
     ],
   },
 
@@ -652,15 +514,15 @@ export const ART = {
     ziel: "her opening",
     werkzeuge: null,
     artig: true,
-    depthDefault: 1,
+    depthDefault: 2,
     tiefe: D_FINGER,
     neg: ["no whole hand", "no thumb inside", "no dry fingers"],
     stellungen: [
-      { id: "fin_liegen", label: "Sie liegt, du kniest zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees up and open, he kneels between her legs, two fingers at her vulva, thumb on her clit", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no closed knees"] },
+      { id: "fin_liegen", label: "Sie liegt, du kniest zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees up and open, he kneels between her legs, two fingers working between her lips, thumb on her clit", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no closed knees"] },
       { id: "fin_hinter", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her and reaches around between her legs with two fingers", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight arms"] },
-      { id: "fin_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides facing the same way, he behind her, one arm under her head, fingers between her legs", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no facing each other"] },
+      { id: "fin_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides facing the same way, he behind her, one arm under her head, two fingers between her legs", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no facing each other"] },
       { id: "fin_stehen", label: "Sie steht an der Wand, du hinter ihr", orte: WAND, text: "she stands bent forward against the wall, legs apart, he stands behind and reaches around with two fingers", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "hinten_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight legs"] },
-      { id: "fin_auto", label: "Du am Steuer, sie auf dem Beifahrersitz, Beine zu dir", orte: FAHRER, text: "he sits in the driver's seat, she sits on the passenger seat turned towards him with her legs open over the console, he reaches across and fingers her", haende: 1, axes: ["pov", "pov_low", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 2, neg: ["no full bodies, only from the hips up"] },
+      { id: "fin_auto", label: "Du am Steuer, sie auf dem Beifahrersitz, Beine zu dir", orte: FAHRER, text: "he sits in the driver's seat, she sits on the passenger seat turned towards him with her legs open over the console, he reaches across with two fingers", haende: 1, axes: ["pov", "pov_low", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
       { id: "fin_macro", label: "Makro, Finger an ihr", orte: LIEG, text: "tight close-up on her vulva and two fingers, her lips stretched around them, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no full body", "no face"] },
     ],
   },
@@ -676,12 +538,12 @@ export const ART = {
     tiefe: D_DILDO,
     neg: ["dildo inserted base first", "no suction cup inside her", "no second toy"],
     stellungen: [
-      { id: "dil_liegen", label: "Sie liegt, du führst von vorn ein", orte: LIEG, text: "she lies on her back, legs open, he holds the dildo with the rounded tip at her opening, base and fist outside", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no dildo turned around"] },
-      { id: "dil_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her with the dildo tip at her opening, his other hand on her hip", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no base hidden"] },
-      { id: "dil_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both on their sides, he behind her, the dildo pushed in from behind, base in his fist", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 2, neg: ["no facing each other"] },
+      { id: "dil_liegen", label: "Sie liegt, du führst von vorn ein", orte: LIEG, text: "she lies on her back, legs open, he holds the dildo with the rounded tip towards her, base and hand outside", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no dildo turned around"] },
+      { id: "dil_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her with the rounded tip towards her, his other hand on her hip", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no base hidden"] },
+      { id: "dil_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both on their sides, he behind her, the dildo held from behind, base in his fist", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 2, neg: ["no facing each other"] },
       { id: "dil_sie_selbst", label: "Sie führt selbst, du filmst", orte: [...LIEG, ...SITZ], text: "she lies or sits with her legs open and guides the dildo herself, base in her own fist", haende: 0, axes: ["pov", "pov_ruecken", "pov_senkrecht", "pov_knie", ...D_NAH, "vorn", "oben", "seitlich", ...DRITT, "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no second pair of hands"] },
-      { id: "dil_auto", label: "Du am Steuer, sie auf dem Beifahrersitz, du führst", orte: FAHRER, text: "he sits in the driver's seat, she sits on the passenger seat with her legs open towards him, he reaches over with the dildo tip at her opening", haende: 1, axes: ["pov", "pov_low", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 2, neg: ["no full bodies, only from the hips up"] },
-      { id: "dil_macro", label: "Makro, Dildo an ihr", orte: LIEG, text: "tight close-up on her stretched opening around the dildo shaft, his fingers at the base, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no base first", "no full body"] },
+      { id: "dil_auto", label: "Du am Steuer, sie auf dem Beifahrersitz, du führst", orte: FAHRER, text: "he sits in the driver's seat, she sits on the passenger seat with her legs open towards him, he reaches over with the dildo, tip towards her", haende: 1, axes: ["pov", "pov_low", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 2, neg: ["no full bodies, only from the hips up"] },
+      { id: "dil_macro", label: "Makro, Dildo an ihr", orte: LIEG, text: "tight close-up on her opening around the dildo shaft, his fingers at the base, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no base first", "no full body"] },
     ],
   },
 
@@ -696,10 +558,10 @@ export const ART = {
     tiefe: D_ZUNGE,
     neg: ["no nose in her", "no closed mouth"],
     stellungen: [
-      { id: "leck_liegen", label: "Sie liegt, du liegst zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees over his shoulders, he lies between her legs, tongue flat on her vulva", haende: 0, axes: ["pov_low", "pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no flat legs"] },
+      { id: "leck_liegen", label: "Sie liegt, du liegst zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees over his shoulders, he lies between her legs, mouth on her vulva", haende: 0, axes: ["pov_low", "pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no flat legs"] },
       { id: "leck_kante", label: "Sie sitzt auf der Kante, du kniest davor", orte: KANTE, text: "she sits on the edge leaning back on both hands, legs wide, he kneels in front of the edge, mouth on her", haende: 0, axes: ["pov_low", "pov", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no straight back"] },
-      { id: "leck_stehen", label: "Sie steht an der Wand, ein Bein auf deiner Schulter", orte: WAND, text: "she stands with one foot on his shoulder, back against the wall, he kneels and licks her", haende: 1, axes: ["pov_low", "pov", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no both feet on the floor"] },
-      { id: "leck_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her, both hands on her cheeks, tongue from behind", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten_tief", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no straight arms"] },
+      { id: "leck_stehen", label: "Sie steht an der Wand, ein Bein auf deiner Schulter", orte: WAND, text: "she stands with one foot on his shoulder, back against the wall, he kneels in front of her, mouth on her", haende: 1, axes: ["pov_low", "pov", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no both feet on the floor"] },
+      { id: "leck_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her, both hands on her cheeks, mouth from behind", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten_tief", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no straight arms"] },
       { id: "leck_macro", label: "Makro, Zunge an ihr", orte: LIEG, text: "tight close-up on her vulva and his tongue, lips and chin in frame, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no full body", "no eyes"] },
     ],
   },
@@ -715,12 +577,12 @@ export const ART = {
     tiefe: D_ORAL,
     neg: ["no teeth visible", "no hand covering the glans"],
     stellungen: [
-      { id: "oral_knien", label: "Sie kniet vor dir, du stehst", orte: STEHT, text: "he stands, she kneels in front of him, hands on his thighs, his shaft at her lips", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no straight back of hers"] },
-      { id: "oral_du_liegst", label: "Du liegst, sie liegt seitlich neben dir", orte: LIEG, text: "he lies on his back, she lies beside him propped on one elbow, her head turned to his hip, shaft at her lips", haende: 0, axes: ["pov", "pov_ueber", "pov_seitlich", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no kneeling"] },
-      { id: "oral_du_liegst_vorn", label: "Du liegst, sie kniet zwischen deinen Beinen", orte: LIEG, text: "he lies on his back, she kneels between his legs bent over him, her hair falling on his thigh", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no sitting up"] },
-      { id: "oral_sie_liegt", label: "Sie liegt mit dem Kopf über die Kante, du stehst davor", orte: KANTE, text: "she lies on her back with her head over the edge, he stands in front of the edge and pushes into her mouth from above", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "seitlich_tief", ...DRITT, "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no head resting flat"] },
-      { id: "oral_auto_fahrer", label: "Du am Steuer, sie beugt sich vom Beifahrersitz herüber", orte: FAHRER, text: "he sits in the driver's seat, she leans over from the passenger seat with her upper body in his lap, her lips at his shaft, one hand on his thigh", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
-      { id: "oral_auto_beifahrer", label: "Du auf dem Beifahrersitz, sie kniet im Fußraum", orte: BEIFAHRER, text: "he sits on the passenger seat with the backrest tilted, she kneels in the footwell in front of him, her lips at his shaft, hands on his thighs", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
+      { id: "oral_knien", label: "Sie kniet vor dir, du stehst", orte: STEHT, text: "he stands, she kneels in front of him, hands on his thighs, her lips on his shaft", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no straight back of hers"] },
+      { id: "oral_du_liegst", label: "Du liegst, sie liegt seitlich neben dir", orte: LIEG, text: "he lies on his back, she lies beside him propped on one elbow, her head turned to his hip, her lips on his shaft", haende: 0, axes: ["pov", "pov_ueber", "pov_seitlich", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no kneeling"] },
+      { id: "oral_du_liegst_vorn", label: "Du liegst, sie kniet zwischen deinen Beinen", orte: LIEG, text: "he lies on his back, she kneels between his legs bent over him, her hair falling on his thigh, her lips on his shaft", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no sitting up"] },
+      { id: "oral_sie_liegt", label: "Sie liegt mit dem Kopf über die Kante, du stehst davor", orte: KANTE, text: "she lies on her back with her head over the edge, he stands in front of the edge and pushes down into her mouth from above", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "seitlich_tief", ...DRITT, "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no head resting flat"] },
+      { id: "oral_auto_fahrer", label: "Du am Steuer, sie beugt sich vom Beifahrersitz herüber", orte: FAHRER, text: "he sits in the driver's seat, she leans over from the passenger seat with her upper body in his lap, her lips on his shaft, one hand on his thigh", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
+      { id: "oral_auto_beifahrer", label: "Du auf dem Beifahrersitz, sie kniet im Fußraum", orte: BEIFAHRER, text: "he sits on the passenger seat with the backrest tilted, she kneels in the footwell in front of him, her lips on his shaft, hands on his thighs", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
       { id: "oral_macro", label: "Makro, Mund am Schaft", orte: [...LIEG, ...STEHT], text: "tight close-up on her lips around the shaft, her fingers at the base, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no full body", "no eyes"] },
     ],
   },
@@ -736,11 +598,11 @@ export const ART = {
     tiefe: D_PENIS,
     neg: ["no second opening used", "no dry rim", "no upright shaft outside her"],
     stellungen: [
-      { id: "an_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, back arched, he kneels behind her with his glans at her anus, one hand spreading her", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten", "hinten_tief", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no straight arms"] },
-      { id: "an_ruecken", label: "Sie auf dem Rücken, Beine hoch, du über ihr", orte: LIEG, text: "she lies on her back, both knees pulled up to her chest, he kneels over her, his glans at her anus", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no legs lying flat"] },
-      { id: "an_bauch", label: "Sie auf dem Bauch, du liegst auf ihr", orte: LIEG, text: "she lies on her stomach, hips slightly lifted, he lies over her back, chest on her shoulders, his glans at her anus", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_seitlich", "sie_arm"], depthDefault: 1, neg: ["no gap between bodies"] },
-      { id: "an_loeffel", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides, she in front with the upper knee pulled forward, he behind with his hips against her, glans at her anus", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no lying on the back"] },
-      { id: "an_macro", label: "Makro, Penis am Anus", orte: LIEG, text: "tight close-up on her anus stretched around his glans, lubricant at the rim", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 0, neg: ["no full body"] },
+      { id: "an_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, back arched, he kneels behind her, one hand spreading her cheeks", haende: 1, axes: ["pov", "pov_ueber", ...D_NAH, "hinten", "hinten_tief", "seitlich", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no straight arms"] },
+      { id: "an_ruecken", label: "Sie auf dem Rücken, Beine hoch, du über ihr", orte: LIEG, text: "she lies on her back, both knees pulled up to her chest, he kneels over her with his hips over hers", haende: 1, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_zwischen", "pov_knie", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no legs lying flat"] },
+      { id: "an_bauch", label: "Sie auf dem Bauch, du liegst auf ihr", orte: LIEG, text: "she lies on her stomach, hips slightly lifted, he lies over her back, chest on her shoulders, his hips at her anus", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_seitlich", "sie_arm"], depthDefault: 1, neg: ["no gap between bodies"] },
+      { id: "an_loeffel", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides, she in front with the upper knee pulled forward, he behind with his hips against her", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no lying on the back"] },
+      { id: "an_macro", label: "Makro, Penis am Anus", orte: LIEG, text: "tight close-up on her anus and his glans, lubricant at the rim", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 0, neg: ["no full body"] },
     ],
   },
 
@@ -755,9 +617,9 @@ export const ART = {
     tiefe: D_PENIS,
     neg: ["no upright shaft standing out of her", "no air gap between her pelvis and his", "no floating knees", "no dildo look"],
     stellungen: [
-      { id: "rei_pov", label: "Du liegst, sie hockt über dir, du filmst über deinen Bauch", orte: LIEG, text: "he lies on his back, she squats over his hips with her knees wide and leans forward over him, hands on his chest, her vulva over his shaft, his belly and the underside of his chest in the near foreground, her hips closest to the lens and her body running away above", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, ...DRITT, ...SIE], depthDefault: 2, neg: ["no side view", "no upright sitting"] },
-      { id: "rei_du_liegst", label: "Du liegst, sie hockt über dir", orte: LIEG, text: "he lies on his back, she squats over his hips with her knees wide, her vulva over his shaft, hands on his chest", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "oben", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no leaning back"] },
-      { id: "rei_du_sitzt", label: "Du sitzt, sie reitet aufrecht auf dir", orte: [...SITZ, ...SITZ_AUTO], text: "he sits leaning back, she sits on him upright with her knees beside his hips, hands on his shoulders, her vulva on his shaft", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no lying down"] },
+      { id: "rei_pov", label: "Du liegst, sie hockt über dir, du filmst über deinen Bauch", orte: LIEG, text: "he lies on his back, she squats over his hips with her knees wide and leans forward over him, hands on his chest, his belly and the underside of his chest in the near foreground, her hips closest to the lens and her body running away above", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, ...DRITT, ...SIE], depthDefault: 2, neg: ["no side view", "no upright sitting"] },
+      { id: "rei_du_liegst", label: "Du liegst, sie hockt über dir", orte: LIEG, text: "he lies on his back, she squats over his hips with her knees wide, hands on his chest, her hips over his", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "oben", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no leaning back"] },
+      { id: "rei_du_sitzt", label: "Du sitzt, sie reitet aufrecht auf dir", orte: [...SITZ, ...SITZ_AUTO], text: "he sits leaning back, she sits on him upright with her knees beside his hips, hands on his shoulders, her hips on his", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no lying down"] },
       { id: "rei_rueckwaerts", label: "Du liegst, sie reitet mit dem Rücken zu dir", orte: LIEG, text: "he lies on his back, she sits on him facing away, hands on his knees, her back arched", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 2, neg: ["no facing him"] },
       { id: "rei_macro", label: "Makro, Vereinigung", orte: LIEG, text: "tight close-up where he enters her, her hips above, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no full body"] },
     ],
@@ -774,7 +636,7 @@ export const ART = {
     tiefe: D_PENIS,
     neg: ["no bent back of hers", "no floating feet", "no upright shaft outside her"],
     stellungen: [
-      { id: "st_vorgebeugt", label: "Sie steht vorgebeugt an der Kante, du stehst hinter ihr", orte: KANTE, text: "she stands bent forward with her forearms on the edge, legs apart, he stands behind her, his glans at her opening", haende: 1, axes: ["pov_ueber", "pov", "pov_senkrecht", "pov_knie", ...D_NAH, "hinten", "seitlich", "seitlich_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight legs"] },
+      { id: "st_vorgebeugt", label: "Sie steht vorgebeugt an der Kante, du stehst hinter ihr", orte: KANTE, text: "she stands bent forward with her forearms on the edge, legs apart, he stands behind her with his hips against her", haende: 1, axes: ["pov_ueber", "pov", "pov_senkrecht", "pov_knie", ...D_NAH, "hinten", "seitlich", "seitlich_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight legs"] },
       { id: "st_ein_bein", label: "Sie steht seitlich, ein Bein auf der Kante", orte: KANTE, text: "she stands sideways with one knee on the edge, he stands behind her and pushes in", haende: 1, axes: ["pov_ueber", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "hinten", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no both feet down"] },
       { id: "st_du_sitzt", label: "Du sitzt auf der Kante, sie steht mit dem Rücken zu dir", orte: KANTE, text: "he sits on the edge, she stands with her back to him and lowers herself onto him, hands on his knees", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no lying down"] },
       { id: "st_macro", label: "Makro, an der Kante", orte: KANTE, text: "tight close-up where he enters her from behind, her thighs and his hands in frame, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no full body"] },
@@ -792,12 +654,12 @@ export const ART = {
     tiefe: D_HAND,
     neg: ["no second hand on the shaft", "no oil bottle in frame"],
     stellungen: [
-      { id: "hand_du_stehst", label: "Du stehst, sie kniet vor dir", orte: STEHT, text: "he stands, she kneels in front of him, fist around his shaft, glans free", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no mouth on him"] },
+      { id: "hand_du_stehst", label: "Du stehst, sie kniet vor dir", orte: STEHT, text: "he stands, she kneels in front of him with her fist on his shaft", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no mouth on him"] },
       { id: "hand_du_liegst", label: "Du liegst, sie sitzt neben deiner Hüfte", orte: LIEG, text: "he lies on his back, she sits beside his hip turned towards him, one hand working his shaft, watching it", haende: 0, axes: ["pov", "pov_ueber", "pov_seitlich", "pov_senkrecht", "pov_knie", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no kneeling"] },
       { id: "hand_beide", label: "Ihr steht, sie greift von hinten um dich", orte: STEHT, text: "he stands, she stands behind him and reaches around with one fist on his shaft, her chest at his back", haende: 0, axes: ["pov_ueber", "pov", "pov_seitlich", ...D_NAH, "seitlich", "vorn", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no kneeling"] },
       { id: "hand_auto_fahrer", label: "Du am Steuer, sie beugt sich vom Beifahrersitz herüber", orte: FAHRER, text: "he sits in the driver's seat, she leans over from the passenger seat and closes one fist around his shaft, her head beside his shoulder", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
-      { id: "hand_auto_beifahrer", label: "Du auf dem Beifahrersitz, sie kniet im Fußraum", orte: BEIFAHRER, text: "he sits on the passenger seat with the backrest tilted, she kneels in the footwell in front of him, one fist on his shaft", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
-      { id: "hand_macro", label: "Makro, Faust am Schaft", orte: [...STEHT, ...LIEG], text: "tight close-up on her fist around the shaft, glans above it, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no full body"] },
+      { id: "hand_auto_beifahrer", label: "Du auf dem Beifahrersitz, sie kniet im Fußraum", orte: BEIFAHRER, text: "he sits on the passenger seat with the backrest tilted, she kneels in the footwell in front of him with one fist on his shaft", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "oben", "sie_nah"], depthDefault: 1, neg: ["no full bodies, only from the hips up"] },
+      { id: "hand_macro", label: "Makro, Faust am Schaft", orte: [...STEHT, ...LIEG], text: "tight close-up on her fist around the shaft, the glans above it, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no full body"] },
     ],
   },
 
@@ -812,9 +674,9 @@ export const ART = {
     tiefe: D_BRUST,
     neg: ["no shaft fully hidden", "no oil bottle"],
     stellungen: [
-      { id: "br_du_liegst", label: "Du liegst, sie kniet über deiner Hüfte", orte: LIEG, text: "he lies on his back, she kneels over his hips and presses her breasts around his shaft, glans at her chin", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no sitting beside"] },
+      { id: "br_du_liegst", label: "Du liegst, sie kniet über deiner Hüfte", orte: LIEG, text: "he lies on his back, she kneels over his hips and presses her breasts together around his shaft, the glans at her chin", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no sitting beside"] },
       { id: "br_du_sitzt", label: "Du sitzt, sie kniet zwischen deinen Knien", orte: SITZ, text: "he sits leaning back, she kneels between his knees and takes his shaft between her breasts", haende: 0, axes: ["pov_ruecken", "pov", "pov_senkrecht", ...D_NAH, "seitlich", "vorn_tief", ...DRITT, "sie_vorn", "sie_seitlich", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no lying down"] },
-      { id: "br_macro", label: "Makro, Schaft zwischen den Brüsten", orte: LIEG, text: "tight close-up on his shaft between her pressed breasts, glans just visible, nothing else", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no face above the chin"] },
+      { id: "br_macro", label: "Makro, Schaft zwischen den Brüsten", orte: LIEG, text: "tight close-up on his shaft between her pressed breasts, the glans just visible, nothing else", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 1, neg: ["no face above the chin"] },
     ],
   },
 
@@ -829,7 +691,7 @@ export const ART = {
     tiefe: D_SCHENKEL,
     neg: ["no penetration", "no wet look"],
     stellungen: [
-      { id: "sc_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides, he behind her, his shaft pushed between her closed thighs, glans in front of her", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no open legs"] },
+      { id: "sc_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides, he behind her, his shaft between her closed thighs, the glans in front of her", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 1, neg: ["no open legs"] },
       { id: "sc_du_liegst", label: "Du liegst, sie sitzt auf deinen Schenkeln", orte: LIEG, text: "he lies on his back, she sits astride his thighs with her legs closed, his shaft between them", haende: 0, axes: ["pov_ruecken", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no penetration"] },
       { id: "sc_macro", label: "Makro, Schaft zwischen den Schenkeln", orte: LIEG, text: "tight close-up on the glans pushing out between her closed thighs, nothing else visible", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no full body"] },
     ],
@@ -846,9 +708,9 @@ export const ART = {
     tiefe: D_PENIS,
     neg: ["no third arm per man", "no identical men", "no upright shaft outside her"],
     stellungen: [
-      { id: "zm_doppelt", label: "Sie liegt auf der Seite zwischen zwei Männern", orte: LIEG, text: "she lies on her side between them, one man in front in her, the other behind her, all three bodies close", haende: 0, axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov", "pov_low", "pov_seitlich", "pov_nah", "pov_arm", "seitlich", "oben", ...SIE], depthDefault: 2, neg: ["no gap between bodies"] },
-      { id: "zm_beide_blasen", label: "Sie kniet zwischen zwei stehenden Männern", orte: STEHT, text: "she kneels between two standing men, one shaft at her lips, the other in her fist", haende: 0, axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov", "pov_low", "pov_senkrecht", "pov_knie", "pov_nah", "pov_arm", "seitlich", "vorn", ...SIE], depthDefault: 1, neg: ["no kneeling on both knees apart"] },
-      { id: "zm_einer_blaest", label: "Einer liegt, sie bläst, der andere kniet hinter ihr", orte: LIEG, text: "one man lies on his back with his shaft at her lips, the other kneels behind her inside her", haende: 0, axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov_ruecken", "pov_senkrecht", "pov_nah", "pov_arm", "seitlich", "oben", ...SIE], depthDefault: 2, neg: ["no empty hands"] },
+      { id: "zm_doppelt", label: "Sie liegt auf der Seite zwischen zwei Männern", orte: LIEG, text: "she lies on her side between them, one man in front, the other behind her, all three bodies close", haende: 0, axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov", "pov_low", "pov_seitlich", "pov_nah", "pov_arm", "seitlich", "oben", ...SIE], depthDefault: 2, neg: ["no gap between bodies"] },
+      { id: "zm_beide_blasen", label: "Sie kniet zwischen zwei stehenden Männern", orte: STEHT, text: "she kneels between two standing men, one shaft in her mouth, the other in her fist", haende: 0, tiefe: D_ORAL, ziel: "her lips", axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov", "pov_low", "pov_senkrecht", "pov_knie", "pov_nah", "pov_arm", "seitlich", "vorn", ...SIE], depthDefault: 1, neg: ["no kneeling on both knees apart"] },
+      { id: "zm_einer_blaest", label: "Einer liegt, sie bläst, der andere kniet hinter ihr", orte: LIEG, text: "one man lies on his back with his shaft at her lips, the other kneels behind her with his hips against her", haende: 0, axes: ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah", "pov_ruecken", "pov_senkrecht", "pov_nah", "pov_arm", "seitlich", "oben", ...SIE], depthDefault: 2, neg: ["no empty hands"] },
       { id: "zm_macro", label: "Makro, zwei Männer", orte: LIEG, text: "tight close-up on her stretched around one man while the second waits at her mouth, both glans in frame", haende: 0, axes: ["macro", "cam_third_low", "cam_third_nah", "pov_nah", "sie_nah"], depthDefault: 2, neg: ["no full bodies"] },
     ],
   },
@@ -869,7 +731,7 @@ export const ART = {
       neg: ["no whole hand, no fist", "no finger in the wrong opening", "no dry finger, rim must look lubricated", "no extra hands"],
       stellungen: [
         { id: "af_vier", label: "Er auf allen vieren, sie kniet hinter ihm", orte: LIEG, text: "he on all fours, chest low, back arched, she kneels behind him, one hand on his hip, the other with the lubricated index finger at his anus, his cock hanging", haende: 2, axes: ["hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no thumb"] },
-        { id: "af_ruecken", label: "Er auf dem Rücken, Bein angehoben, sie kniet neben ihm", orte: LIEG, text: "he lies on his back, one knee pulled up and held open by her, hips slightly raised, she kneels beside his hip turned towards him, one finger at his anus, his cock soft on his belly", haende: 0, axes: ["pov", "pov_ueber", "pov_seitlich", "pov_senkrecht", ...D_NAH, "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no second hand on his cock", "no flat hips"] },
+        { id: "af_ruecken", label: "Er auf dem Rücken, Bein angehoben, sie kniet neben ihm", orte: LIEG, text: "he lies on his back, one knee pulled up and held open by her, hips slightly raised, she kneels beside his hip turned towards him, one finger working him, his cock soft on his belly", haende: 0, axes: ["pov", "pov_ueber", "pov_seitlich", "pov_senkrecht", ...D_NAH, "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE], depthDefault: 1, neg: ["no second hand on his cock", "no flat hips"] },
         { id: "af_bauch", label: "Er auf dem Bauch, sie liegt seitlich über ihm", orte: LIEG, text: "he lies on his stomach, cheek turned to the side, she lies half over him from the side, one hand lifting his cheek, the other reaching between his cheeks", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 1, neg: ["no lifting both hips off the surface"] },
         { id: "af_wand", label: "Er steht vorgebeugt an der Wand, sie steht hinter ihm", orte: WAND, text: "he stands bent forward, one palm on the wall, legs apart, she stands behind him and reaches around with one lubricated finger, her chest at his back", haende: 1, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "seitlich_tief", "hinten_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 1, neg: ["no straight legs", "no reaching from the front"] },
         { id: "af_kante", label: "Er sitzt auf der Kante, sie kniet davor", orte: KANTE, text: "he sits on the edge leaning back on one arm, legs spread, she kneels on the floor between his knees and reaches under him with one finger", haende: 1, axes: ["pov", "pov_low", "pov_seitlich", "pov_knie", ...D_NAH, "seitlich", "seitlich_tief", "vorn_tief", ...DRITT, ...SIE], depthDefault: 1, neg: ["no straight back", "no finger visible above his cock"] },
@@ -885,12 +747,12 @@ export const ART = {
       tiefe: D_DILDO_HIM,
       neg: ["dildo inserted base first", "no suction cup inside him", "no second toy", "no extra hands"],
       stellungen: [
-        { id: "ad_vier", label: "Er auf allen vieren, sie führt von hinten ein", orte: LIEG, text: "he on all fours, back arched, she kneels behind him holding the dildo by the base, rounded tip at his anus, suction cup pointing at the camera, one hand on his hip", haende: 2, axes: ["hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no dildo turned around", "no hand covering the base"] },
-        { id: "ad_ruecken", label: "Er auf dem Rücken, Beine hoch, sie kniet zwischen seinen Beinen", orte: LIEG, text: "he lies on his back, both knees pulled up and open, she kneels between his legs with the dildo tip at his anus, base in her fist, his cock on his belly", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE], depthDefault: 2, neg: ["no dildo upside down"] },
-        { id: "ad_bauch", label: "Er auf dem Bauch, sie kniet hinter seinen Schenkeln", orte: LIEG, text: "he lies on his stomach, hips slightly lifted, she kneels behind his thighs with the dildo tip at his anus, base still visible in her fist", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "hinten_tief", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no flat hips", "no base hidden"] },
-        { id: "ad_wand", label: "Er steht vorgebeugt an der Wand, sie steht hinter ihm", orte: WAND, text: "he stands bent forward with both palms on the wall, legs apart, she stands behind him with the dildo tip at his anus, her other hand flat on his lower back", haende: 2, axes: ["seitlich", "seitlich_tief", "hinten_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight legs", "no toy from the front"] },
-        { id: "ad_kante", label: "Er sitzt auf der Kante, sie kniet davor", orte: KANTE, text: "he sits on the edge leaning back on both hands, legs wide, she kneels on the floor and holds the dildo tip at his anus, base in her fist", haende: 2, axes: ["seitlich", "seitlich_tief", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no straight torso", "no dildo above his cock"] },
-        { id: "ad_macro", label: "Makro, Dildo am Anus", orte: LIEG, text: "tight close-up on his anus stretched around the dildo shaft, her fingers on the base, lubricant at the rim", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no base first", "no full body", "no dry rim"] },
+        { id: "ad_vier", label: "Er auf allen vieren, sie führt von hinten ein", orte: LIEG, text: "he on all fours, back arched, she kneels behind him holding the dildo by the base, the rounded tip towards him, the suction cup pointing at the camera, one hand on his hip", haende: 2, axes: ["hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no dildo turned around", "no hand covering the base"] },
+        { id: "ad_ruecken", label: "Er auf dem Rücken, Beine hoch, sie kniet zwischen seinen Beinen", orte: LIEG, text: "he lies on his back, both knees pulled up and open, she kneels between his legs with the dildo tip towards him, base in her fist, his cock on his belly", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE], depthDefault: 2, neg: ["no dildo upside down"] },
+        { id: "ad_bauch", label: "Er auf dem Bauch, sie kniet hinter seinen Schenkeln", orte: LIEG, text: "he lies on his stomach, hips slightly lifted, she kneels behind his thighs with the dildo tip towards him, base still visible in her fist", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "hinten_tief", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 2, neg: ["no flat hips", "no base hidden"] },
+        { id: "ad_wand", label: "Er steht vorgebeugt an der Wand, sie steht hinter ihm", orte: WAND, text: "he stands bent forward with both palms on the wall, legs apart, she stands behind him with the dildo tip towards him, her other hand flat on his lower back", haende: 2, axes: ["seitlich", "seitlich_tief", "hinten_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 2, neg: ["no straight legs", "no toy from the front"] },
+        { id: "ad_kante", label: "Er sitzt auf der Kante, sie kniet davor", orte: KANTE, text: "he sits on the edge leaning back on both hands, legs wide, she kneels on the floor and holds the dildo tip towards him, base in her fist", haende: 2, axes: ["seitlich", "seitlich_tief", "vorn_tief", ...DRITT, ...SIE], depthDefault: 2, neg: ["no straight torso", "no dildo above his cock"] },
+        { id: "ad_macro", label: "Makro, Dildo am Anus", orte: LIEG, text: "tight close-up on his anus and the dildo shaft, her fingers on the base, lubricant at the rim", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 2, neg: ["no base first", "no full body", "no dry rim"] },
       ],
     },
 
@@ -902,11 +764,11 @@ export const ART = {
       tiefe: D_STRAP,
       neg: ["no strap-on floating, harness must sit on her hips", "no second toy", "no rubber look on the harness"],
       stellungen: [
-        { id: "as_vier", label: "Er auf allen vieren, sie steht hinter ihm", orte: LIEG, text: "he on all fours, chest low, she stands behind him with the harness on her hips, both hands on his hips, the strap-on tip at his anus, her thighs against his", haende: 2, axes: ["hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 3, neg: ["no strap-on in front of the harness", "no straight arms"] },
+        { id: "as_vier", label: "Er auf allen vieren, sie steht hinter ihm", orte: LIEG, text: "he on all fours, chest low, she stands behind him with the harness on her hips, both hands on his hips, the strap-on tip towards him, her thighs against his", haende: 2, axes: ["hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE_HINTEN], depthDefault: 3, neg: ["no strap-on in front of the harness", "no straight arms"] },
         { id: "as_ruecken", label: "Er auf dem Rücken, Beine über ihren Hüften", orte: LIEG, text: "he lies on his back, both legs up over her hips, she kneels between his thighs bent over him, harness straps visible on her hips, her hands beside his chest", haende: 0, axes: ["pov_ruecken", "pov_low", "pov_senkrecht", "pov_zwischen", ...D_NAH, "seitlich", "seitlich_tief", "oben", ...DRITT, ...SIE], depthDefault: 3, neg: ["no legs lying flat", "no harness hidden"] },
         { id: "as_bauch", label: "Er auf dem Bauch, sie liegt auf ihm", orte: LIEG, text: "he lies on his stomach, she lies over his back with her chest on his shoulders, hips between his legs, her hands braced beside his head", haende: 0, axes: ["pov_ueber", "pov_seitlich", ...D_NAH, "seitlich", "oben", "seitlich_tief", ...DRITT, "sie_seitlich", "sie_oben", "sie_arm", "sie_nah"], depthDefault: 3, neg: ["no gap between their bodies", "no harness hidden"] },
         { id: "as_wand", label: "Er steht vorgebeugt an der Wand, sie steht dicht hinter ihm", orte: WAND, text: "he stands bent forward, forearms on the wall, she stands behind him pressed close, one hand on his hip, her hair on his shoulder", haende: 2, axes: ["seitlich", "seitlich_tief", "hinten_tief", ...DRITT, ...SIE_HINTEN], depthDefault: 3, neg: ["no straight legs", "no distance between hips"] },
-        { id: "as_loeffel", label: "Ihr liegt beide auf der Seite, sie hinter ihm", orte: LIEG, text: "both lie on their sides, he in front with the upper knee pulled forward, she behind him with her hips against his, one arm under his head", haende: 0, axes: ["seitlich", "oben", "seitlich_tief", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 3, neg: ["no lying on the back", "no harness hidden"] },
+        { id: "as_loeffel", label: "Ihr liegt beide auf der Seite, sie hinter ihm", orte: LIEG, text: "both lie on their sides, he in front with the upper knee pulled forward, she behind him with her hips against his, one arm under his head", haende: 0, axes: ["seitlich", "oben", "seitlich_tief", ...DRITT, "sie_hinten", "sie_hinten_tief", "sie_arm"], depthDefault: 2, neg: ["no lying on the back", "no harness hidden"] },
         { id: "as_macro", label: "Makro, Übergang Gürtel und Körper", orte: LIEG, text: "tight close-up on the point where the strap-on enters his anus, the base of the toy against her pelvis, harness strap across her hip, her skin against his cheeks", haende: 0, axes: ["macro", "seitlich_tief", "pov_nah", "cam_third_nah", "sie_nah"], depthDefault: 3, neg: ["no full bodies", "no gap between base and pelvis"] },
       ],
     },
