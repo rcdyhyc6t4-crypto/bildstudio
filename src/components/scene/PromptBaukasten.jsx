@@ -40,7 +40,7 @@ const Auswahl = ({ value, onChange, children }) => (
 
 // Baut Prompt und Negativ aus Auswahlfeldern. Was zur Pose nicht passt,
 // wird nicht ausgegraut, sondern gar nicht erst angeboten.
-// Spielart, Tiefe und Personenzahl reisen mit, damit die Prüfung sie kennt.
+// Spielart, Werkzeug, Tiefe und Personenzahl reisen mit, damit die Prüfung sie kennt.
 export default function PromptBaukasten({ onTake, onClose }) {
   const [state, setState] = useState(laden);
   const p = useMemo(() => plan(state), [state]);
@@ -58,7 +58,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const setze = (patch) => setState((current) => ({ ...current, ...patch }));
 
   const uebernehmen = (nurNegativ) => {
-    const lage = { art: p.artId, tiefe: p.depths[p.depth].key, personen: p.art.personen };
+    const lage = { art: p.artId, womit: p.werkzeug.id, tiefe: p.depths[p.depth].key, personen: p.art.personen };
     onTake(nurNegativ ? { negative, ...lage } : { prompt, negative, ...lage });
     if (onClose) onClose();
   };
@@ -66,26 +66,44 @@ export default function PromptBaukasten({ onTake, onClose }) {
   return (
     <div className="space-y-3 rounded-xl border bg-secondary/30 p-3">
       <p className="text-[11px] leading-snug text-muted-foreground">
-        Von oben nach unten: erst was passiert, dann wie es aufgenommen wird, dann die Feinheiten.
+        Von oben nach unten: erst was passiert, dann womit, dann wie es aufgenommen wird.
         Unter jeder Zeile steht, was sie im Prompt ändert.
       </p>
 
       <Feld
         nummer="1"
         label="Was passiert?"
-        hilfe="Bestimmt den Anatomie-Block, die Tiefenstufen, die Handlungen und den Negativ-Block."
+        hilfe="Der Ort. Bestimmt die Tiefenstufen, die Handlungen und den Negativ-Block."
       >
         <Auswahl
           value={p.artId}
-          onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: startTiefe(value) })}
+          onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: startTiefe(value), womit: ART[value].werkzeuge[0].id })}
         >
           {ART_ORDER.map((id) => <option key={id} value={id}>{ART[id].label}</option>)}
         </Auswahl>
       </Feld>
 
+      {p.werkzeuge.length > 1 ? (
+        <Feld
+          nummer="2"
+          label="Womit?"
+          hilfe="Penis, Dildo, Finger oder Zunge. Jedes Werkzeug hat einen eigenen Anatomie-Block und ein eigenes Negativ: beim Dildo steht kein Penis im Negativ, bei den Fingern kein Schaft."
+        >
+          <Auswahl value={p.werkzeug.id} onChange={(value) => setze({ womit: value })}>
+            {p.werkzeuge.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
+          </Auswahl>
+        </Feld>
+      ) : (
+        <div>
+          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Womit?</p>
+          <p className="text-[12px]">{p.werkzeuge[0].label}</p>
+          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">Hier gibt es nur eine Möglichkeit, deshalb keine Wahl.</p>
+        </div>
+      )}
+
       {p.quellen.length > 1 ? (
         <div>
-          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Wer hält die Kamera?</p>
+          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">3</span>Wer hält die Kamera?</p>
           <div className="flex flex-wrap gap-1.5">
             {p.quellen.map((quelle) => (
               <Button
@@ -106,17 +124,17 @@ export default function PromptBaukasten({ onTake, onClose }) {
         </div>
       ) : (
         <div>
-          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Wer hält die Kamera?</p>
+          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">3</span>Wer hält die Kamera?</p>
           <p className="text-[12px]">{p.quellen[0].label}</p>
           <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-            Hier gibt es nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt. Deshalb keine Wahl.
+            Hier gibt es nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt.
           </p>
         </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Feld
-          nummer="3"
+          nummer="4"
           label="Welche Kamera?"
           hilfe="Wie das Handy gehalten wird und wie schief das Bild ist. Was zur Pose nicht passt, fehlt in dieser Liste."
         >
@@ -125,7 +143,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
           </Auswahl>
         </Feld>
         <Feld
-          nummer="4"
+          nummer="5"
           label="Wen schickst du mit?"
           hilfe="Bestimmt, ob Gesicht und Körper aus deinen Bildern übernommen werden. Mit Referenz kommt zusätzlich der Schutz gegen doppelte Köpfe ins Negativ."
         >
@@ -137,16 +155,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Feld
-          nummer="5"
+          nummer="6"
           label="Wie liegen oder stehen sie?"
-          hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht, zum Beispiel ihr Becken an seinem."
+          hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht."
         >
           <Auswahl value={p.poseIdx} onChange={(value) => setze({ pose: Number(value) })}>
             {p.art.poses.map((pose, index) => <option key={pose.label} value={index}>{pose.label}</option>)}
           </Auswahl>
         </Feld>
         <Feld
-          nummer="6"
+          nummer="7"
           label="Was tut er dabei?"
           hilfe="Eine Zusatzbewegung obendrauf. Handlungen, bei denen er beide Hände braucht, nehmen POV aus der Kameraliste."
         >
@@ -158,7 +176,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Feld
-          nummer="7"
+          nummer="8"
           label="Wie weit drin?"
           hilfe="Wie viel drin ist. Danach richtet sich, welcher Anatomie-Block eingesetzt wird."
         >
@@ -167,7 +185,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
           </Auswahl>
         </Feld>
         <Feld
-          nummer="8"
+          nummer="9"
           label="Worauf scharf?"
           hilfe="Was die Schärfe trifft. Bei Makro fällt Gesicht unscharf weg, weil kein Gesicht im Bild ist."
         >
@@ -179,7 +197,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Feld
-          nummer="9"
+          nummer="10"
           label="Wie sieht das Licht aus?"
           hilfe="Licht und Bildcharakter. Steht am Ende des Prompts und fällt beim Kürzen zuerst weg."
         >
@@ -188,7 +206,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
           </Auswahl>
         </Feld>
         <Feld
-          nummer="10"
+          nummer="11"
           label="Was noch?"
           hilfe="Freiwillig, auf Englisch. Wird wörtlich an die Pose gehängt, zum Beispiel a pillow under her hips."
         >
