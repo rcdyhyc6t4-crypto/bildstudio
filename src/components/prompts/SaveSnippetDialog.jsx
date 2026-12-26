@@ -1,4 +1,3 @@
-// src/components/prompts/SaveSnippetDialog.jsx
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -8,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
-// Der Negativ-Teil reist mit, sonst wäre ein gespeicherter Prompt unvollständig.
-export default function SaveSnippetDialog({ text, negative = "", model, onClose }) {
+// Nimmt Positiv und Negativ getrennt: der Negativ-Teil wird mitgespeichert,
+// sonst wäre ein gespeicherter Prompt unvollständig.
+export default function SaveSnippetDialog({ text = "", negative = "", model, onClose }) {
   const [title, setTitle] = useState(text.slice(0, 48));
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export default function SaveSnippetDialog({ text, negative = "", model, onClose 
       await base44.entities.PromptSnippet.create({
         title: title.trim() || text.slice(0, 48),
         text,
-        negative,
+        negative: negative.trim(),
         target_model: model,
         tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
         is_favorite: false,
@@ -51,7 +51,9 @@ export default function SaveSnippetDialog({ text, negative = "", model, onClose 
             <Input id="snippet-tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="portrait, outdoor" />
           </div>
           <p className="rounded-lg bg-secondary/60 p-3 text-[13px] text-muted-foreground">
-            Modell: {model}{negative.trim() ? ` · Negativ: ${negative.length} Zeichen` : " · ohne Negativ"}
+            Modell: {model}
+            <br />
+            Negativ: {negative.trim() ? `${negative.length} Zeichen, wird mitgespeichert` : "keiner"}
           </p>
           <Button className="h-11 w-full" disabled={busy} onClick={save}>
             {busy ? <Loader2 className="animate-spin" /> : null} Speichern
