@@ -23,6 +23,7 @@ import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from 
 
 // Ablauf: bauen, schreiben, Personen, prüfen, Modell, senden.
 // Die Prüfung ergänzt nur, sie formuliert nicht um.
+// Personen werden nie vorausgewählt: Frau und Mann stehen getrennt, je eine wird getippt.
 const PRUEF_KEY = "prompt_pruefen";
 
 const pruefStart = () => {
@@ -71,24 +72,30 @@ export default function PromptStudio() {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
   const sets = useMemo(() => setData?.items ?? [], [setData]);
+  const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
+  const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
   // Der Prompt bestimmt, wie viele Personen nötig sind.
   const needed = prompt.trim() ? personsNeeded(prompt) : null;
-  const chosen = sets.filter((set) => personIds.includes(set.id));
-  const hasHer = chosen.some((set) => (set.kind ?? "her") !== "him");
-  const hasHim = chosen.some((set) => set.kind === "him");
-  const missing = needed && needed.count === 2
-    ? [!hasHer ? "sie" : "", !hasHim ? "ihn" : ""].filter(Boolean)
+  const brauchtIhn = needed?.count === 2;
+  const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
+  const hatIhn = personIds.some((id) => sets.find((set) => set.id === id)?.kind === "him");
+  const missing = needed
+    ? [!hatSie ? "sie" : "", brauchtIhn && !hatIhn ? "ihn" : ""].filter(Boolean)
     : [];
 
-  const pickPersons = (text, personen) => {
-    const count = personen === "her" ? 1 : personen === "both" ? 2 : personsNeeded(text ?? "").count;
-    const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
-    const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
-    setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
+  // Antippen wählt, erneutes Antippen hebt auf. Je Geschlecht bleibt genau eine Person.
+  const waehle = (istEr, id) => {
+    setPersonIds((current) => {
+      const gleiche = sets
+        .filter((set) => (set.kind === "him") === istEr)
+        .map((set) => set.id);
+      const ohne = current.filter((entry) => !gleiche.includes(entry));
+      return current.includes(id) ? ohne : [...ohne, id];
+    });
   };
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, art, tiefe, personen }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, art, tiefe }) => {
     if (builtPrompt) {
       setPrompt(builtPrompt);
       setLage({ art, tiefe });
@@ -96,14 +103,19 @@ export default function PromptStudio() {
       setError(null);
       setNotes([]);
       setSaved(false);
-      pickPersons(builtPrompt, personen);
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
   };
 
-  const togglePerson = (id) => {
-    setPersonIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
-  };
+  // Was der Prompt nicht mehr braucht, fällt aus der Auswahl.
+  useEffect(() => {
+    if (!needed) return;
+    setPersonIds((current) => current.filter((id) => {
+      const set = sets.find((row) => row.id === id);
+      if (!set) return false;
+      return set.kind === "him" ? needed.count === 2 : true;
+    }));
+  }, [needed?.count, sets]);
 
   // Die Bilder der gewählten Personen, damit jedes einzeln wählbar ist.
   useEffect(() => {
@@ -265,29 +277,58 @@ export default function PromptStudio() {
             </div>
             <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
 
-            {/* 2. Personen, die Anzahl kommt aus dem Prompt */}
+            {/* 2. Personen: nichts vorausgewählt, je Geschlecht eine */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
+              {!needed && <p className="rounded-lg border bg-secondary/40 px-2.5 py-1.5 text-[12px] text-muted-foreground">Der Prompt bestimmt, wer gebraucht wird. Bau oder schreib ihn oben.</p>}
               {needed && (
-                <p className={`mb-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
-                  {needed.count === 2 ? "Dieser Prompt zeigt zwei Personen: sie und ihn." : "Dieser Prompt zeigt eine Person."}
-                  {missing.length ? ` Bitte noch ${missing.join(" und ")} auswählen.` : ""}
+                <p className={`mb-2 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
+                  {brauchtIhn ? "Dieser Prompt zeigt zwei Personen: eine Frau und einen Mann." : "Dieser Prompt zeigt eine Person: eine Frau."}
+                  {missing.length ? ` Es fehlt noch: ${missing.join(" und ")}.` : " Auswahl vollständig."}
                 </p>
               )}
-              <div className="flex flex-wrap gap-1.5">
-                {sets.map((set) => (
-                  <Button
-                    key={set.id}
-                    type="button"
-                    size="sm"
-                    variant={personIds.includes(set.id) ? "secondary" : "outline"}
-                    onClick={() => togglePerson(set.id)}
-                  >
-                    {set.name}
-                  </Button>
-                ))}
-                {!sets.length && <p className="text-[13px] text-muted-foreground">Noch keine Personen hinterlegt. Unter Referenzen einen Satz anlegen.</p>}
-              </div>
+
+              {needed && (
+                <div className="space-y-2">
+                  <div>
+                    <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {frauen.map((set) => (
+                        <Button
+                          key={set.id}
+                          type="button"
+                          size="sm"
+                          variant={personIds.includes(set.id) ? "secondary" : "outline"}
+                          onClick={() => waehle(false, set.id)}
+                        >
+                          {set.name}
+                        </Button>
+                      ))}
+                      {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
+                    </div>
+                  </div>
+
+                  {brauchtIhn && (
+                    <div>
+                      <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? "" : " · fehlt"}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {maenner.map((set) => (
+                          <Button
+                            key={set.id}
+                            type="button"
+                            size="sm"
+                            variant={personIds.includes(set.id) ? "secondary" : "outline"}
+                            onClick={() => waehle(true, set.id)}
+                          >
+                            {set.name}
+                          </Button>
+                        ))}
+                        {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
