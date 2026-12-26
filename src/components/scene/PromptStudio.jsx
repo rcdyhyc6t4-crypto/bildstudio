@@ -62,7 +62,8 @@ export default function PromptStudio() {
   const [notes, setNotes] = useState([]);
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
-  const [builder, setBuilder] = useState(false);
+  // Der Baukasten steht oben und ist beim Öffnen schon aufgeklappt.
+  const [builder, setBuilder] = useState(true);
   const [speichern, setSpeichern] = useState(false);
   // Gebaut heißt: der Text kommt aus dem Baukasten und ist dort schon geprüft.
   const [gebaut, setGebaut] = useState(false);
@@ -287,6 +288,21 @@ export default function PromptStudio() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
+            {/* 1. Bauen, oben und offen */}
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full gap-2"
+                onClick={() => setBuilder((offen) => !offen)}
+              >
+                <Pencil />
+                {builder ? "Baukasten schließen" : "Prompt bauen"}
+              </Button>
+              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} /></div>}
+            </div>
+
+            {/* 2. Personen: nichts vorausgewählt, je Geschlecht eine */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               {needed && (
@@ -358,26 +374,23 @@ export default function PromptStudio() {
               value={prompt}
               onChange={(event) => { setPrompt(event.target.value); setGebaut(false); }}
               rows={8}
-              placeholder="Prompt hier schreiben oder unten bauen"
+              placeholder="Prompt hier schreiben oder oben bauen"
               className="font-mono text-[12px]"
             />
             <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
 
             {!raw && !gebaut && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
 
-            <div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" className="gap-2" onClick={() => setBuilder((open) => !open)}>
-                  <Pencil />
-                  {builder ? "Baukasten schließen" : "Prompt bauen"}
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="gap-2" disabled={!prompt.trim()} onClick={() => setSpeichern(true)}>
-                  <BookmarkPlus />
-                  In die Bibliothek
-                </Button>
-              </div>
-              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
-            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              disabled={!prompt.trim()}
+              onClick={() => setSpeichern(true)}
+            >
+              <BookmarkPlus /> In die Bibliothek
+            </Button>
 
             <AssetSlot label="Umfeldbild (optional)" value={envAsset} onChange={setEnvAsset} onPick={() => setPicking("env")} />
             <ToyPicker value={toyId} onChange={setToyId} options={toyOptions} hidden={{}} />
