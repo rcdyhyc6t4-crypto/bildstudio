@@ -35,6 +35,7 @@ const Auswahl = ({ value, onChange, children }) => (
 
 // Baut Prompt und Negativ aus Auswahlfeldern. Was zur Pose nicht passt,
 // wird nicht ausgegraut, sondern gar nicht erst angeboten.
+// Spielart, Tiefe und Personenzahl reisen mit, damit die Prüfung sie kennt.
 export default function PromptBaukasten({ onTake, onClose }) {
   const [state, setState] = useState(laden);
   const p = useMemo(() => plan(state), [state]);
@@ -50,6 +51,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
   }, [state]);
 
   const setze = (patch) => setState((current) => ({ ...current, ...patch }));
+
+  const uebernehmen = (nurNegativ) => {
+    const lage = { art: p.artId, tiefe: p.depths[p.depth].key, personen: p.art.personen };
+    onTake(nurNegativ ? { negative, ...lage } : { prompt, negative, ...lage });
+    if (onClose) onClose();
+  };
 
   return (
     <div className="space-y-3 rounded-xl border bg-secondary/30 p-3">
@@ -134,40 +141,18 @@ export default function PromptBaukasten({ onTake, onClose }) {
       </div>
 
       <div>
-        <p className="mb-1 text-[11px] text-muted-foreground">Prompt</p>
+        <p className="mb-1 text-[11px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{prompt}</pre>
       </div>
 
       <div>
         <p className="mb-1 text-[11px] text-muted-foreground">Negativ · {negative.length} Zeichen</p>
         <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{negative}</pre>
-        {negative.length > 600 && (
-          <p className="mt-1 text-[11px] text-destructive">Länger als das Feld im Formular. Beim Einfügen wird abgeschnitten.</p>
-        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            onTake({ prompt, negative });
-            if (onClose) onClose();
-          }}
-        >
-          Beides übernehmen
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            onTake({ negative });
-            if (onClose) onClose();
-          }}
-        >
-          Nur Negativ
-        </Button>
+        <Button type="button" size="sm" onClick={() => uebernehmen(false)}>Beides übernehmen</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => uebernehmen(true)}>Nur Negativ</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setState(LEER)}>Zurücksetzen</Button>
       </div>
     </div>
