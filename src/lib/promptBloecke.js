@@ -5,7 +5,7 @@
 // {L} in den Tiefentexten wird durch contact der gewählten Pose ersetzt.
 // axes: welche Kameraachse die Pose zulässt. hands: die Handlung belegt beide Hände, also kein POV.
 
-// Reihenfolge der Spielarten im Auswahlfeld.
+// Reihenfolge der Spielarten. Steht hier, damit sie bei den Daten liegt.
 export const ART_ORDER = ["vag", "anal", "oral", "solo", "handjob", "fingering"];
 
 export const BLOECKE = {
