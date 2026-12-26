@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ART, ART_ORDER, LEER, buildNegative, buildPrompt, plan } from "@/lib/promptBaukasten";
+import { ART, ART_ORDER, LEER, buildNegative, buildPrompt, plan, startTiefe } from "@/lib/promptBaukasten";
 
 const KEY = "prompt_baukasten_v1";
 
 function laden() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (saved && typeof saved === "object") return { ...LEER, ...saved };
+    if (saved && typeof saved === "object" && ART[saved.art]) return { ...LEER, ...saved };
   } catch {
     /* leer starten */
   }
@@ -54,7 +54,10 @@ export default function PromptBaukasten({ onTake, onClose }) {
   return (
     <div className="space-y-3 rounded-xl border bg-secondary/30 p-3">
       <Feld label="Spielart">
-        <Auswahl value={p.artId} onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: 0 })}>
+        <Auswahl
+          value={p.artId}
+          onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: startTiefe(value) })}
+        >
           {ART_ORDER.map((id) => <option key={id} value={id}>{ART[id].label}</option>)}
         </Auswahl>
       </Feld>
@@ -109,7 +112,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
       <div className="grid gap-2 sm:grid-cols-2">
         <Feld label="Tiefe">
           <Auswahl value={p.depth} onChange={(value) => setze({ depth: Number(value) })}>
-            {p.depths.map((depth, index) => <option key={depth.id} value={index}>{depth.label}</option>)}
+            {p.depths.map((depth, index) => <option key={depth.key} value={index}>{depth.label}</option>)}
           </Auswahl>
         </Feld>
         <Feld label="Schärfe">
