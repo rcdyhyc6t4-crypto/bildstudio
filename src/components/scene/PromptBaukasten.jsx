@@ -1,14 +1,13 @@
 // src/components/scene/PromptBaukasten.jsx
 // Der Baukasten: Auswahlfelder von oben nach unten, nummeriert.
 // Was zur Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
-// Spielart, Werkzeug, Tiefe und Personen reisen mit, damit die Prüfung sie kennt.
+// Gebaut wird immer, auch ohne Winkel — dann fehlt nur der Perspektivsatz.
 import { useMemo, useState } from "react";
 import { List, RotateCcw, Wand2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
+  ART, ART_ORDER, CAMS, FOCUS, LOOKS, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
   leereWahl, plan, startTiefe, uebersicht,
 } from "@/lib/promptBaukasten";
 
@@ -102,14 +101,8 @@ export default function PromptBaukasten({ onTake }) {
   };
 
   const bauen = (nurNegativ) => {
-    if (!nurNegativ && !p.cam) {
-      toast.error("Für diese Kombination gibt es keinen Winkel. Andere Haltung oder anderen Halter wählen.");
-      return;
-    }
     const prompt = nurNegativ ? "" : buildPrompt(state);
     const negative = buildNegative(state);
-    if (!nurNegativ && prompt.length > GRENZE) toast.warning(`Der Prompt ist ${prompt.length} Zeichen lang, die Grenze liegt bei ${GRENZE}.`);
-    if (negative.length > NEG_MAX) toast.warning("Das Negativ ist an der Grenze gekürzt.");
     onTake({ prompt, negative, art: state.art, tiefe: state.tiefe });
   };
 
@@ -133,7 +126,7 @@ export default function PromptBaukasten({ onTake }) {
         </Feld>
       )}
 
-      <Feld nummer="3" titel="Wer hält die Kamera?" hilfe={p.cams.length ? "Hier gibt es nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt." : "Wer das Handy hält, entscheidet über den Blickwinkel."}>
+      <Feld nummer="3" titel="Wer hält die Kamera?" hilfe="Wer das Handy hält, entscheidet über den Blickwinkel.">
         <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert })}>
           {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
         </Wahl>
@@ -146,8 +139,8 @@ export default function PromptBaukasten({ onTake }) {
               {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
             </Wahl>
           ) : (
-            <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
-              Kein Winkel für diese Kombination. Andere Haltung oder anderen Halter wählen.
+            <p className="rounded-lg border bg-background px-2.5 py-1.5 text-[12px] text-muted-foreground">
+              Kein Winkel für diese Kombination. Der Perspektivsatz bleibt weg.
             </p>
           )}
         </Feld>
