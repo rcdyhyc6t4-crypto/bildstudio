@@ -48,12 +48,16 @@ export const LOOKS = [
 
 export const ART = BLOECKE;
 
-export const LEER = { art: "vag", quelle: "pov", cam: "hand_flash", ref: "none", pose: 0, action: 0, depth: 0, focus: "junction", look: "flash", extra: "" };
+export const LEER = { art: "vag", womit: "penis", quelle: "pov", cam: "hand_flash", ref: "none", pose: 0, action: 0, depth: 0, focus: "junction", look: "flash", extra: "" };
 
 // Was geht noch, was fliegt raus. Alles, was nicht in den Listen steht, ist nicht wählbar.
 export function plan(state) {
   const artId = ART[state.art] ? state.art : "vag";
   const art = ART[artId];
+
+  // Das Werkzeug bestimmt Anatomie und Negativ. Ohne Wahl das erste.
+  const werkzeug = art.werkzeuge.find((eintrag) => eintrag.id === state.womit) ?? art.werkzeuge[0];
+
   const poseIdx = art.poses[state.pose] ? state.pose : 0;
   const pose = art.poses[poseIdx];
   const actIdx = art.actions[state.action] ? state.action : 0;
@@ -84,7 +88,8 @@ export function plan(state) {
   const look = LOOKS.find((entry) => entry.id === state.look) ?? LOOKS[0];
 
   return {
-    art, artId, pose, poseIdx, action, actIdx, quellen, quelle, cams, cam, refs, ref,
+    art, artId, werkzeug, werkzeuge: art.werkzeuge,
+    pose, poseIdx, action, actIdx, quellen, quelle, cams, cam, refs, ref,
     focusList, focus, depths: art.depths, depth, looks: LOOKS, look,
     extra: state.extra ?? "",
   };
@@ -95,16 +100,16 @@ export function buildPrompt(p) {
   parts.push(p.cam.en);
   if (p.ref.en) parts.push(p.ref.en);
   parts.push([p.pose.text, p.action.text, p.extra].filter(Boolean).join(" "));
-  parts.push("Insertion depth: " + p.depths[p.depth].text.replace("{L}", p.pose.contact) + ".");
-  parts.push(p.art.anat[p.depths[p.depth].key]);
+  parts.push("Insertion depth: " + p.depths[p.depth].text.replace("{L}", p.pose.contact).replace(/\.+$/, "") + ".");
+  parts.push(p.werkzeug.anat[p.depths[p.depth].key]);
   parts.push(p.focus.en);
   parts.push(p.look.en);
   return parts.join("\n\n");
 }
 
-// Erst das Fehlerbild der Spielart, dann die allgemeinen Fehler.
+// Erst das Fehlerbild des Werkzeugs, dann die allgemeinen Fehler.
 export function buildNegative(p) {
-  return p.art.neg + ", " + NEGREF;
+  return p.werkzeug.neg + ", " + NEGREF;
 }
 
 // Starttiefe der Spielart: der hinterlegte Standard, sonst die erste Stufe.
