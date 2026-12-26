@@ -1,11 +1,11 @@
 // promptBaukasten.js
 import {
-  ART, ART_ORDER, ANSCHNITT, BLICK, BLOECKE, CAMS, EN, ENG, GRENZE, LEER,
-  LOOKS, NAH_CAMS, NEG_MAX, NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGPOV,
-  NEGREF, ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS,
-  SOURCE_CAMERAS, WEIT_CAMS, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
+  ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, GRENZE, LEER, LOOKS,
+  NAH_CAMS, NEG_MAX, NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGPOV, NEGREF,
+  ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS,
+  WEIT_CAMS, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
   FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
-  POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
+  POSITIONEN, SCHAERFE,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -21,12 +21,15 @@ const ART_SAFE = new Proxy(ART, {
 
 export { ART_SAFE as ART };
 
+// Nur echte Handfesseln. "gespreizt" fesselt die Beine, die Hände bleiben frei.
 const HANDFESSELN = [
-  "Hände über dem Kopf", "Hände festgebunden", "Hände auf dem Rücken",
-  "an den Stuhl", "gespreizt",
+  "Hände über dem Kopf", "Hände festgebunden", "Hände auf dem Rücken", "an den Stuhl",
 ];
 
 const OHNE_VULVA = ["oral", "hand", "brueste", "schenkel"];
+
+// Orte, vor denen es ein "vor dem Bett" gibt.
+const VOR_BETT = ["Bett", "Couch", "Hotelzimmer", "Sessel"];
 
 function en(wert) {
   if (!wert) return "";
@@ -140,6 +143,9 @@ export function kamerasFuer(wahl) {
 export function positionenFuer(wahl) {
   const pose = poseVon(wahl);
   if (!pose || !POV_ACHSEN.includes(wahl?.kamera)) return [];
+  if (wahl?.ort && !VOR_BETT.includes(wahl.ort)) {
+    return POSITIONEN.filter((p) => p !== "vor dem Bett");
+  }
   return POSITIONEN;
 }
 
@@ -233,8 +239,9 @@ function blickSatz(wahl) {
 }
 
 // ---------- Aufräumen ----------
-// Läuft nach jeder Änderung von oben nach unten und wirft alles weg,
-// was eine obere Auswahl unmöglich macht. Das Untere fällt, nie das Obere.
+// Läuft nach jeder Änderung streng von oben nach unten. Was eine obere Auswahl
+// unmöglich macht, fällt weg. Steht eine Quelle ohne Winkel da, sucht sie sich
+// die nächste, die einen hergibt — nie eine leere Kameralliste.
 
 export function bereinige(wahl) {
   const w = { ...wahl };
@@ -251,8 +258,12 @@ export function bereinige(wahl) {
   const wz = werkzeugeFuer(w);
   if (w.werkzeug && (!wz || !wz.includes(w.werkzeug))) w.werkzeug = null;
 
-  const orte = orteFuer(w);
-  if (!w.ort || !orte.includes(w.ort)) w.ort = orte[0] ?? null;
+  if (w.art) {
+    const orte = orteFuer(w);
+    if (!w.ort || !orte.includes(w.ort)) w.ort = orte[0] ?? null;
+  } else {
+    w.ort = null;
+  }
 
   const posen = posesFuer(w);
   if (!w.stellung || !posen.some((p) => p.id === w.stellung)) w.stellung = posen[0]?.id ?? null;
@@ -262,23 +273,35 @@ export function bereinige(wahl) {
     w.tiefe = startTiefe(w);
   }
 
+  // Fesseln vor die Kamera: Handfesseln nehmen POV weg.
+  const fesseln = fesselnFuer(w);
+  if (w.fesseln && !fesseln.includes(w.fesseln)) w.fesseln = null;
+
   const q = quellenFuer(w);
   if (!q.includes(w.quelle)) w.quelle = 0;
 
-  const cams = kamerasFuer(w);
+  let cams = kamerasFuer(w);
+  if (!cams.length) {
+    for (const quelle of q) {
+      if (quelle === w.quelle) continue;
+      const liste = kamerasFuer({ ...w, quelle });
+      if (liste.length) {
+        w.quelle = quelle;
+        cams = liste;
+        break;
+      }
+    }
+  }
   if (w.kamera && !cams.includes(w.kamera)) w.kamera = cams[0] ?? null;
 
   if (!POV_ACHSEN.includes(w.kamera)) w.position = null;
-  else if (w.position && !POSITIONEN.includes(w.position)) w.position = null;
+  else if (w.position && !positionenFuer(w).includes(w.position)) w.position = null;
 
   const anschnitte = anschnittFuer(w).map((a) => a.id);
   if (w.anschnitt && !anschnitte.includes(w.anschnitt)) w.anschnitt = null;
 
   const neben = nebenFuer(w);
   if (w.neben && !neben.includes(w.neben)) w.neben = null;
-
-  const fesseln = fesselnFuer(w);
-  if (w.fesseln && !fesseln.includes(w.fesseln)) w.fesseln = null;
 
   const fluessig = fluessigFuer(w);
   if (w.fluessig && !fluessig.includes(w.fluessig)) {
@@ -338,6 +361,7 @@ export function plan(wahl) {
   if (tiefe) zeilen.push({ label: "Wie tief", wert: tiefe[0] });
   if (wahl?.ort) zeilen.push({ label: "Wo genau", wert: wahl.ort });
   if (pose) zeilen.push({ label: "Haltung", wert: pose.label });
+  if (wahl?.quelle !== null && wahl?.quelle !== undefined) zeilen.push({ label: "Wer filmt", wert: QUELLEN[wahl.quelle] });
   if (wahl?.kamera && CAMS[wahl.kamera]) zeilen.push({ label: "Kamerawinkel", wert: CAMS[wahl.kamera].label });
   if (wahl?.position) zeilen.push({ label: "Deine Position", wert: wahl.position });
   if (anschnitt) zeilen.push({ label: "Anschnitt", wert: anschnitt.label });
@@ -352,7 +376,6 @@ export function plan(wahl) {
   if (wahl?.look) zeilen.push({ label: "Licht", wert: wahl.look });
   if (wahl?.focus) zeilen.push({ label: "Schärfe", wert: wahl.focus });
   if (wahl?.zusatz) zeilen.push({ label: "Zusatz", wert: wahl.zusatz });
-  if (wahl?.quelle !== null && wahl?.quelle !== undefined) zeilen.push({ label: "Wer filmt", wert: QUELLEN[wahl.quelle] });
   return zeilen;
 }
 
@@ -361,7 +384,8 @@ export function uebersicht(wahl) {
 }
 
 function refsText(wahl) {
-  const eng = wahl?.anschnitt && wahl.anschnitt !== "ganz" && wahl.kamera !== "macro";
+  const pov = POV_ACHSEN.includes(wahl?.kamera);
+  const eng = pov || (wahl?.anschnitt && wahl.anschnitt !== "ganz" && wahl.kamera !== "macro");
   const beide = eng ? "one woman and one man" : "one woman and one man, both fully visible";
   switch (wahl?.refs) {
     case 0: return "exactly one woman in frame, nobody else visible";
