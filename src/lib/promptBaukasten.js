@@ -41,7 +41,7 @@ export const CAMS = {
       "Camera in front of the bodies at hip height, faces toward the lens, the contact point low in the frame and partly hidden by the hips.",
   },
   side: {
-    label: "Seitlich, Kontakt im Profil",
+    label: "Dritter, seitlich tief",
     quellen: ["third"],
     achse: "side",
     winkel:
@@ -63,7 +63,7 @@ export const CAMS = {
   },
 };
 
-export const REFS = ["nur sie", "sie und er", "nur er"];
+export const REFS = ["nur Frau @Image1", "Frau und Mann @Image1+2", "nur Mann @Image1"];
 
 export const FOCUS = [
   { id: "contact", label: "Kontaktpunkt" },
@@ -150,7 +150,7 @@ export function plan(state) {
     .map(([id, cam]) => ({ id, ...cam }));
   const cam = cams.find((entry) => entry.id === state.cam) ?? cams[0] ?? null;
 
-  const refs = art.personen === "her" ? [{ id: 0, label: "nur sie" }] : REFS.map((label, index) => ({ id: index, label }));
+  const refs = art.personen === "her" ? [{ id: 0, label: "nur Frau @Image1" }] : REFS.map((label, index) => ({ id: index, label }));
 
   const personen = art.personen === "her" || refsWahl === 0 ? "A woman alone." : "A man and a woman.";
 
@@ -206,6 +206,7 @@ export function buildNegative(state) {
   if (p.pose.neg) teile.push(p.pose.neg);
   teile.push(NEGREF);
   if (p.art.personen === "her") teile.unshift("second person, second person's hand, penis inside her");
+  if (p.refsWahl === 0) teile.push("second head, duplicate face, two faces");
   if (state.cam === "macro") teile.push("full body, wide shot");
   if (state.focus === "face") teile.push("cropped face, head out of frame");
 
