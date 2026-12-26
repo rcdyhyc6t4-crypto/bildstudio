@@ -3,11 +3,22 @@ import {
   ART, ART_ORDER, BLOECKE, CAMS, FOCUS, GRENZE, LEER, LOOKS, NEG_MAX,
   NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, POV_ACHSEN,
   QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, THIRD_CAMERAS,
-  KLEIDUNG, FESSELN, FLUESSIG, MENGE, AUFNAHME, AUSDRUCK, POSITIONEN,
-  STELLUNGEN, ZWEI_MANN,
+  KLEIDUNG, FESSELN, FLUESSIG, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
+  POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
+
+const LEER_ART = { label: "", werkzeuge: null, stellungen: [], tiefe: [], neg: [] };
+
+const ART_SAFE = new Proxy(ART, {
+  get(ziel, key) {
+    if (typeof key === "symbol") return undefined;
+    return key in ziel ? ziel[key] : LEER_ART;
+  },
+});
+
+export { ART_SAFE as ART };
 
 const HANDFESSELN = [
   "Hände über dem Kopf",
@@ -18,7 +29,7 @@ const HANDFESSELN = [
 ];
 
 export function leereWahl() {
-  return { ...LEER, quelle: 0, refs: null, prompt: "", negativ: "" };
+  return { ...LEER, prompt: "", negativ: "" };
 }
 
 export function kurz(text, max = 90) {
@@ -28,7 +39,9 @@ export function kurz(text, max = 90) {
 }
 
 function artVon(wahl) {
-  return wahl?.art ? ART[wahl.art] ?? null : null;
+  if (!wahl) return null;
+  if (typeof wahl === "string") return ART[wahl] ?? null;
+  return wahl.art ? ART[wahl.art] ?? null : null;
 }
 
 function poseVon(wahl) {
@@ -37,6 +50,12 @@ function poseVon(wahl) {
   const liste = wahl?.werkzeug ? art[wahl.werkzeug]?.stellungen : art.stellungen;
   if (!liste) return null;
   return liste.find((p) => p.id === wahl.stellung) ?? null;
+}
+
+function haendeBelegt(wahl) {
+  const pose = poseVon(wahl);
+  if ((pose?.haende ?? 0) >= 2) return true;
+  return Boolean(wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln));
 }
 
 export function aktionenFuer(wahl) {
@@ -52,8 +71,7 @@ export function aktionenFuer(wahl) {
 }
 
 export function werkzeugeFuer(wahl) {
-  const art = artVon(wahl);
-  return art?.werkzeuge ?? null;
+  return artVon(wahl)?.werkzeuge ?? null;
 }
 
 export function posesFuer(wahl) {
@@ -71,8 +89,7 @@ export function kamerasFuer(wahl) {
   if (!pose) return [];
   const erlaubt = SOURCE_CAMERAS[wahl?.quelle ?? 0] ?? SELF_CAMERAS;
   let list = (pose.axes ?? []).filter((a) => erlaubt.includes(a));
-  const haendeFest = (wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln)) || (pose.haende ?? 0) >= 2;
-  if (haendeFest) list = list.filter((a) => !POV_ACHSEN.includes(a));
+  if (haendeBelegt(wahl)) list = list.filter((a) => !POV_ACHSEN.includes(a));
   return list;
 }
 
@@ -84,9 +101,7 @@ export function kleidungFuer() {
   return KLEIDUNG;
 }
 
-export function fesselnFuer(wahl) {
-  const pose = poseVon(wahl);
-  if (!pose) return FESSELN;
+export function fesselnFuer() {
   return FESSELN;
 }
 
@@ -98,6 +113,15 @@ export function positionenFuer(wahl) {
   const pose = poseVon(wahl);
   if (!pose || !POV_ACHSEN.includes(wahl?.kamera)) return [];
   return POSITIONEN;
+}
+
+export function nebenFuer(wahl) {
+  if (haendeBelegt(wahl)) return NEBEN.filter((n) => n !== "Hand frei");
+  return NEBEN;
+}
+
+export function schaerfeFuer() {
+  return SCHAERFE;
 }
 
 export function startWerkzeug(artId) {
@@ -123,38 +147,6 @@ export function startOrt() {
   return ORTE[0];
 }
 
-export function plan(wahl) {
-  const zeilen = [];
-  const art = artVon(wahl);
-  const pose = poseVon(wahl);
-  const tiefe = tiefeSatz(wahl);
-  if (art) zeilen.push({ label: BLOECKE[0].label, wert: art.label });
-  if (wahl?.werkzeug && art?.werkzeuge) {
-    zeilen.push({ label: BLOECKE[1].label, wert: art[wahl.werkzeug]?.label ?? wahl.werkzeug });
-  }
-  if (pose) zeilen.push({ label: BLOECKE[2].label, wert: pose.label });
-  if (wahl?.kamera && CAMS[wahl.kamera]) zeilen.push({ label: BLOECKE[3].label, wert: CAMS[wahl.kamera].label });
-  if (tiefe) zeilen.push({ label: BLOECKE[4].label, wert: tiefe[0] });
-  if (wahl?.ort) zeilen.push({ label: BLOECKE[5].label, wert: wahl.ort });
-  if (wahl?.aufnahme) zeilen.push({ label: BLOECKE[6].label, wert: wahl.aufnahme });
-  if (wahl?.kleidung) zeilen.push({ label: BLOECKE[7].label, wert: wahl.kleidung });
-  if (wahl?.fesseln) zeilen.push({ label: BLOECKE[8].label, wert: wahl.fesseln });
-  if (wahl?.fluessig) zeilen.push({ label: BLOECKE[9].label, wert: wahl.fluessig });
-  if (wahl?.menge) zeilen.push({ label: BLOECKE[10].label, wert: wahl.menge });
-  if (wahl?.ausdruck) zeilen.push({ label: BLOECKE[11].label, wert: wahl.ausdruck });
-  if (wahl?.position) zeilen.push({ label: BLOECKE[12].label, wert: wahl.position });
-  if (wahl?.refs !== null && wahl?.refs !== undefined) zeilen.push({ label: BLOECKE[13].label, wert: REFS[wahl.refs] });
-  if (wahl?.focus) zeilen.push({ label: BLOECKE[14].label, wert: wahl.focus });
-  if (wahl?.look) zeilen.push({ label: BLOECKE[15].label, wert: wahl.look });
-  return zeilen;
-}
-
-export function uebersicht(wahl) {
-  return plan(wahl)
-    .map((z) => z.wert)
-    .join(" · ");
-}
-
 function tiefeSatz(wahl) {
   const art = artVon(wahl);
   if (!art) return null;
@@ -162,6 +154,37 @@ function tiefeSatz(wahl) {
   if (!liste) return null;
   const idx = wahl?.tiefe ?? startTiefe(wahl);
   return liste[idx] ?? null;
+}
+
+export function plan(wahl) {
+  const zeilen = [];
+  const art = artVon(wahl);
+  const pose = poseVon(wahl);
+  const tiefe = tiefeSatz(wahl);
+  if (art) zeilen.push({ label: BLOECKE[0].label, wert: art.label });
+  if (wahl?.werkzeug && art?.werkzeuge) zeilen.push({ label: BLOECKE[1].label, wert: art[wahl.werkzeug]?.label ?? wahl.werkzeug });
+  if (wahl?.ort) zeilen.push({ label: BLOECKE[2].label, wert: wahl.ort });
+  if (pose) zeilen.push({ label: BLOECKE[3].label, wert: pose.label });
+  if (tiefe) zeilen.push({ label: BLOECKE[4].label, wert: tiefe[0] });
+  if (wahl?.kleidung) zeilen.push({ label: BLOECKE[5].label, wert: wahl.kleidung });
+  if (wahl?.fesseln) zeilen.push({ label: BLOECKE[6].label, wert: wahl.fesseln });
+  if (wahl?.fluessig) zeilen.push({ label: BLOECKE[7].label, wert: wahl.fluessig });
+  if (wahl?.menge) zeilen.push({ label: BLOECKE[8].label, wert: wahl.menge });
+  if (wahl?.quelle !== null && wahl?.quelle !== undefined) zeilen.push({ label: BLOECKE[9].label, wert: QUELLEN[wahl.quelle] });
+  if (wahl?.ausdruck) zeilen.push({ label: BLOECKE[10].label, wert: wahl.ausdruck });
+  if (wahl?.kamera && CAMS[wahl.kamera]) zeilen.push({ label: BLOECKE[11].label, wert: CAMS[wahl.kamera].label });
+  if (wahl?.aufnahme) zeilen.push({ label: BLOECKE[12].label, wert: wahl.aufnahme });
+  if (wahl?.position) zeilen.push({ label: BLOECKE[13].label, wert: wahl.position });
+  if (wahl?.neben) zeilen.push({ label: BLOECKE[14].label, wert: wahl.neben });
+  if (wahl?.refs !== null && wahl?.refs !== undefined) zeilen.push({ label: BLOECKE[15].label, wert: REFS[wahl.refs] });
+  if (wahl?.look) zeilen.push({ label: BLOECKE[16].label, wert: wahl.look });
+  if (wahl?.focus) zeilen.push({ label: BLOECKE[17].label, wert: wahl.focus });
+  if (wahl?.zusatz) zeilen.push({ label: BLOECKE[18].label, wert: wahl.zusatz });
+  return zeilen;
+}
+
+export function uebersicht(wahl) {
+  return plan(wahl).map((z) => z.wert).join(" · ");
 }
 
 function refsText(refs) {
@@ -203,8 +226,12 @@ export function buildPrompt(wahl) {
     teile.push(`${wahl.fluessig.toLowerCase()} in small amount (${menge}), short strands only`);
   }
 
+  if (wahl?.quelle !== null && wahl?.quelle !== undefined && QUELLEN[wahl.quelle]) {
+    teile.push(`camera held by: ${QUELLEN[wahl.quelle].toLowerCase()}`);
+  }
   if (wahl?.kamera && CAMS[wahl.kamera]) teile.push(`camera: ${CAMS[wahl.kamera].winkel}`);
   if (wahl?.position) teile.push(`his position: ${wahl.position.toLowerCase()}`);
+  if (wahl?.neben) teile.push(`his free hand: ${wahl.neben.toLowerCase()}`);
 
   if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
     if (wahl.aufnahme === "erwischt") {
@@ -215,8 +242,8 @@ export function buildPrompt(wahl) {
     }
   }
 
-  if (wahl?.focus) teile.push(`framing: ${wahl.focus.toLowerCase()}`);
-
+  if (wahl?.focus) teile.push(`sharp focus on: ${wahl.focus.toLowerCase()}, the rest slightly softer`);
+  if (wahl?.zusatz) teile.push(wahl.zusatz.trim());
   if (wahl?.prompt) teile.push(wahl.prompt.trim());
 
   const text = teile.filter(Boolean).join(". ").replace(/\.\./g, ".");
