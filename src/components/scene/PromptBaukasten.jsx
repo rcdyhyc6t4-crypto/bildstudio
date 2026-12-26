@@ -100,7 +100,8 @@ export default function PromptBaukasten({ onTake, onClose }) {
             ))}
           </div>
           <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-            POV heißt: er hält das Handy selbst, du siehst seinen Arm und seine Hände. „Ein Dritter" heißt: jemand steht daneben und filmt, beide Körper sind ganz im Bild.
+            POV heißt: er hält das Handy selbst, du siehst seinen Arm und seine Hände.
+            Ein Dritter heißt: jemand steht daneben und filmt, beide Körper sind ganz im Bild.
           </p>
         </div>
       ) : (
@@ -108,7 +109,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
           <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Wer hält die Kamera?</p>
           <p className="text-[12px]">{p.quellen[0].label}</p>
           <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-            Hier nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt. Deshalb gibt es hier keine Wahl.
+            Hier gibt es nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt. Deshalb keine Wahl.
           </p>
         </div>
       )}
@@ -138,7 +139,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Feld
           nummer="5"
           label="Wie liegen oder stehen sie?"
-          hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht, zum Beispiel „ihr Becken an seinem"."
+          hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht, zum Beispiel ihr Becken an seinem."
         >
           <Auswahl value={p.poseIdx} onChange={(value) => setze({ pose: Number(value) })}>
             {p.art.poses.map((pose, index) => <option key={pose.label} value={index}>{pose.label}</option>)}
@@ -168,7 +169,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Feld
           nummer="8"
           label="Worauf scharf?"
-          hilfe="Was die Schärfe trifft. Bei Makro fällt „Gesicht unscharf" weg, weil kein Gesicht im Bild ist."
+          hilfe="Was die Schärfe trifft. Bei Makro fällt Gesicht unscharf weg, weil kein Gesicht im Bild ist."
         >
           <Auswahl value={p.focus.id} onChange={(value) => setze({ focus: value })}>
             {p.focusList.map((focus) => <option key={focus.id} value={focus.id}>{focus.label}</option>)}
@@ -189,7 +190,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Feld
           nummer="10"
           label="Was noch?"
-          hilfe="Freiwillig, auf Englisch. Wird wörtlich an die Pose gehängt, zum Beispiel „a pillow under her hips"."
+          hilfe="Freiwillig, auf Englisch. Wird wörtlich an die Pose gehängt, zum Beispiel a pillow under her hips."
         >
           <Input value={p.extra} onChange={(event) => setze({ extra: event.target.value })} placeholder="a pillow under her hips" className="h-10" />
         </Feld>
