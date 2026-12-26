@@ -8,8 +8,9 @@ import {
   positionenFuer, posesFuer, schaerfeFuer, startTiefe, uebersicht,
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
+import PersonenWahl from "./PersonenWahl";
 
-const SPEICHER = "baukasten_wahl_v17";
+const SPEICHER = "baukasten_wahl_v18";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -31,7 +32,7 @@ function lade() {
   }
 }
 
-export default function PromptBaukasten() {
+export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
   const [wahl, setWahl] = useState(lade);
   const [offen, setOffen] = useState(true);
   const [prompt, setPrompt] = useState("");
@@ -70,7 +71,14 @@ export default function PromptBaukasten() {
 
   function waehleArt(id) {
     const neu = leereWahl();
-    const probe = { ...neu, refs: wahl.refs, quelle: wahl.quelle, art: id || null };
+    const probe = {
+      ...neu,
+      refs: wahl.refs,
+      quelle: wahl.quelle,
+      frauBild: wahl.frauBild,
+      mannBild: wahl.mannBild,
+      art: id || null,
+    };
     const ort = orteFuer(probe)[0] ?? null;
     const probe2 = { ...probe, ort };
     const pose = posesFuer(probe2)[0]?.id ?? null;
@@ -103,7 +111,13 @@ export default function PromptBaukasten() {
       return;
     }
     const frisch = leereWahl();
-    setWahl({ ...frisch, refs: neu, quelle: wahl.quelle });
+    setWahl({
+      ...frisch,
+      refs: neu,
+      quelle: wahl.quelle,
+      frauBild: wahl.frauBild,
+      mannBild: wahl.mannBild,
+    });
   }
 
   function spiegele(wert, art) {
@@ -141,6 +155,7 @@ export default function PromptBaukasten() {
   }
 
   const zeilen = useMemo(() => uebersicht(wahl), [wahl]);
+  const mitMann = wahl.refs === 1 || wahl.refs === 2 || wahl.refs === 3;
 
   return (
     <div className="flex flex-col gap-3">
@@ -272,6 +287,29 @@ export default function PromptBaukasten() {
                 optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
                 bei={waehleRefs} />
             </Feld>
+
+            <div className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+              <span className="text-xs font-medium text-neutral-800">
+                16b. Person und Bild
+              </span>
+              <span className="text-[11px] leading-snug text-neutral-500">
+                Bild je Person, unabhängig von der Sichtbarkeit. Wechselst du „Wer ist im Bild“, bleiben die Bilder zugeordnet.
+              </span>
+              <PersonenWahl
+                titel="Sie"
+                wert={wahl.frauBild ?? null}
+                bilder={bilderFrau}
+                bei={(id) => setze({ frauBild: id })}
+              />
+              {mitMann && (
+                <PersonenWahl
+                  titel="Er"
+                  wert={wahl.mannBild ?? null}
+                  bilder={bilderMann}
+                  bei={(id) => setze({ mannBild: id })}
+                />
+              )}
+            </div>
 
             <Feld nr={BLOECKE[16]} hilfe={BLOECKE[16].hilfe}>
               <Auswahl wert={wahl.look ?? ""} platzhalter="Handy, vorhandenes Licht"
