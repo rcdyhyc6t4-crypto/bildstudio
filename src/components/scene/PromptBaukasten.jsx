@@ -7,9 +7,23 @@ import {
   kamerasFuer, kleidungFuer, kurz, leereWahl, orteFuer, positionenFuer,
   posesFuer, startTiefe, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
-import { sendEdit } from "@/lib/server-fns";
+import * as serverFns from "@/lib/server-fns";
 
 const SPEICHER = "baukasten_wahl_v12";
+
+function sendeFunktion() {
+  const namen = [
+    "sendEdit", "sendeEdit", "editImage", "bildSenden",
+    "sendeBild", "generiere", "generateImage",
+  ];
+  for (const n of namen) {
+    if (typeof serverFns[n] === "function") return serverFns[n];
+  }
+  const treffer = Object.entries(serverFns).find(
+    ([name, wert]) => typeof wert === "function" && /send|edit|bild|image/i.test(name)
+  );
+  return treffer ? treffer[1] : null;
+}
 
 function lade() {
   try {
@@ -40,8 +54,14 @@ export default function PromptBaukasten() {
   const aktionen = useMemo(() => aktionenFuer(wahl), [wahl.refs]);
   const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl.art]);
   const stellungen = useMemo(() => posesFuer(wahl), [wahl.art, wahl.werkzeug]);
-  const kameras = useMemo(() => kamerasFuer(wahl), [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln]);
-  const positionen = useMemo(() => positionenFuer(wahl), [wahl.stellung, wahl.kamera]);
+  const kameras = useMemo(
+    () => kamerasFuer(wahl),
+    [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln]
+  );
+  const positionen = useMemo(
+    () => positionenFuer(wahl),
+    [wahl.stellung, wahl.kamera]
+  );
 
   const tiefen = useMemo(() => {
     if (!wahl.art) return [];
@@ -61,10 +81,11 @@ export default function PromptBaukasten() {
 
   function waehleWerkzeug(id) {
     const probe = { ...wahl, werkzeug: id || null, stellung: null, kamera: null, tiefe: null };
+    const erste = posesFuer(probe)[0]?.id ?? null;
     setWahl({
       ...probe,
-      stellung: posesFuer(probe)[0]?.id ?? null,
-      tiefe: startTiefe({ ...probe, stellung: posesFuer(probe)[0]?.id ?? null }),
+      stellung: erste,
+      tiefe: startTiefe({ ...probe, stellung: erste }),
     });
   }
 
@@ -89,16 +110,23 @@ export default function PromptBaukasten() {
       setFehler("Es ist noch kein Prompt im Feld.");
       return;
     }
+    const fn = sendeFunktion();
+    if (!fn) {
+      setFehler("In server-fns wurde keine Sendefunktion gefunden.");
+      return;
+    }
     setBusy(true);
     setFehler("");
     try {
-      const res = await sendEdit({
-        prompt,
-        negativePrompt: negativ,
-        frau,
-        mann,
+      const res = await fn({
+        data: { prompt, negativePrompt: negativ, frau, mann },
       });
-      if (res?.bild) setErgebnis(res.bild);
+      const bild =
+        res?.bild ??
+        res?.url ??
+        res?.image ??
+        (typeof res === "string" ? res : null);
+      if (bild) setErgebnis(bild);
       else setFehler(res?.fehler || "Kein Bild zurückgekommen.");
     } catch (e) {
       setFehler(e?.message || "Senden fehlgeschlagen.");
@@ -140,7 +168,10 @@ export default function PromptBaukasten() {
                 <Auswahl
                   wert={wahl.werkzeug ?? ""}
                   platzhalter="Womit"
-                  optionen={werkzeuge.map((id) => ({ wert: id, text: ART[wahl.art]?.[id]?.label ?? id }))}
+                  optionen={werkzeuge.map((id) => ({
+                    wert: id,
+                    text: ART[wahl.art]?.[id]?.label ?? id,
+                  }))}
                   bei={waehleWerkzeug}
                 />
               </Feld>
@@ -193,7 +224,12 @@ export default function PromptBaukasten() {
                 wert={wahl.aufnahme ?? ""}
                 platzhalter="normal"
                 optionen={AUFNAHME.map((a) => ({ wert: a, text: a }))}
-                bei={(v) => setze({ aufnahme: v || null, ausdruck: v === "erwischt" ? wahl.ausdruck : null })}
+                bei={(v) =>
+                  setze({
+                    aufnahme: v || null,
+                    ausdruck: v === "erwischt" ? wahl.ausdruck : null,
+                  })
+                }
               />
             </Feld>
 
@@ -220,7 +256,12 @@ export default function PromptBaukasten() {
                 wert={wahl.fluessig ?? ""}
                 platzhalter="kein"
                 optionen={fluessigFuer().map((f) => ({ wert: f, text: f }))}
-                bei={(v) => setze({ fluessig: v || null, menge: v && v !== "kein" ? wahl.menge ?? "wenig" : null })}
+                bei={(v) =>
+                  setze({
+                    fluessig: v || null,
+                    menge: v && v !== "kein" ? wahl.menge ?? "wenig" : null,
+                  })
+                }
               />
             </Feld>
 
@@ -262,7 +303,15 @@ export default function PromptBaukasten() {
                 wert={wahl.refs ?? ""}
                 platzhalter="Wer ist zu sehen"
                 optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
-                bei={(v) => setze({ refs: v === "" ? null : Number(v), art: null, werkzeug: null, stellung: null, kamera: null })}
+                bei={(v) =>
+                  setze({
+                    refs: v === "" ? null : Number(v),
+                    art: null,
+                    werkzeug: null,
+                    stellung: null,
+                    kamera: null,
+                  })
+                }
               />
             </Feld>
 
@@ -284,7 +333,9 @@ export default function PromptBaukasten() {
               />
             </Feld>
 
-            <p className="text-xs text-neutral-500">{kurz(zeilen, 160) || "Noch nichts gewählt."}</p>
+            <p className="text-xs text-neutral-500">
+              {kurz(zeilen, 160) || "Noch nichts gewählt."}
+            </p>
           </div>
         )}
       </div>
@@ -315,7 +366,6 @@ export default function PromptBaukasten() {
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          readOnly={!raw && false}
           rows={8}
           className="w-full rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-100"
         />
