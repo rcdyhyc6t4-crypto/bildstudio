@@ -11,7 +11,8 @@
 // Zunge an seinem Mund. Ohne Anker schwebt das Objekt vor der Vulva.
 //
 // Pose: id, gruppe (Stellung für Sortierung und Negativ), text, contact, axes, neg.
-// Aktion: id, label, text, hands, braucht; optional werkzeuge, stellungen, cam.
+// Aktion: id, label, text, hands, braucht; optional beide, werkzeuge, stellungen, cam.
+// hands: eine Hand belegt, beide: zwei Hände belegt — nur dann fällt POV weg.
 // braucht: "beide" heißt, die Handlung setzt seinen Körper voraus und fällt bei „nur sie" weg.
 // {L} in den Tiefentexten wird durch contact der gewählten Pose ersetzt.
 
@@ -28,6 +29,56 @@ export const STELLUNGEN = [
   "Stehend",
   "Vornüber",
 ];
+
+// Deine eigene Position beim Fotografieren. Nur bei POV, nur was zur Stellung und
+// zum Ort der Pose passt. Ohne Position wirkt POV wie ein schwebendes Auge.
+export const POSITIONEN = [
+  {
+    id: "neben",
+    label: "neben ihr",
+    text: "He is right beside her, the phone held out at arm's length at his eye level, his forearm entering the frame at the lower edge, her shoulder close to the lens.",
+    gruppen: ["Rückenlage", "Seitlage", "Bäuchlings", "Kniend", "Sitzend", "Stehend", "Vornüber"],
+  },
+  {
+    id: "vor",
+    label: "vor ihr",
+    text: "He is in front of her, the phone held low at chest height, his forearm and knee at the frame edge, her face toward the lens, the contact point below it.",
+    gruppen: ["Rückenlage", "Seitlage", "Sitzend", "Kniend", "Stehend", "Vornüber", "Reitend"],
+  },
+  {
+    id: "ueber",
+    label: "über ihr, von oben",
+    text: "He is above her, propped on one forearm, the phone in the other hand pointing straight down, his chest and shoulder at the frame edge, the contact point centered.",
+    gruppen: ["Rückenlage", "Bäuchlings", "Vornüber"],
+  },
+  {
+    id: "hinter",
+    label: "hinter ihr",
+    text: "He is behind her, the phone held over her shoulder, his forearm at the frame edge, her back and the contact point running away from the lens.",
+    gruppen: ["Seitlage", "Bäuchlings", "Kniend", "Sitzend", "Stehend", "Vornüber", "Reitend"],
+  },
+  {
+    id: "bett",
+    label: "vor dem Bett, stehend",
+    text: "He stands on the floor in front of the bed, the phone at chest height, the mattress edge in the lower frame, her body from the front, slightly from above.",
+    ort: /bed|mattress|pillow|headboard/i,
+  },
+  {
+    id: "stuhl",
+    label: "vor dem Stuhl, stehend",
+    text: "He stands in front of the chair, the phone at chest height, the seat edge in the lower frame, her body from the front.",
+    ort: /chair|armchair|sofa|armrest|cushion/i,
+  },
+  {
+    id: "wand",
+    label: "vor der Wand, stehend",
+    text: "He stands in front of her at the wall, the phone at chest height, her shoulders and the plaster behind her in the frame.",
+    ort: /wall|plaster|skirting/i,
+  },
+];
+
+// Posen, in denen seine Hände den Körper tragen und keine Hand für das Handy bleibt.
+export const POV_AUS = ["stand_haengend"];
 
 // --- Tiefenstufen je Werkzeug. Eigene Beschriftungen, damit Penis und Dildo sich unterscheiden.
 const D_PENIS = [
@@ -156,9 +207,9 @@ export const BLOECKE = {
       { id: "haare", label: "Haare gehalten", text: "His fist twisted in her hair, head pulled back, throat stretched.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "hals", label: "Hand an der Kehle", text: "His hand flat on her throat, light pressure, chin lifted.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "handgelenke", label: "Hände auf den Rücken", text: "Both her wrists pinned at the small of her back.", hands: false, stellungen: ["Kniend", "Bäuchlings"] },
-      { id: "hueften", label: "er hält ihre Hüften", text: "Both his hands clamped on her hips, holding her in place.", hands: true, braucht: "beide" },
+      { id: "hueften", label: "er hält ihre Hüften", text: "Both his hands clamped on her hips, holding her in place.", hands: true, beide: true, braucht: "beide" },
       { id: "dagegen", label: "sie drückt dagegen", text: "She pushes her hips back against him, meeting every thrust.", hands: false, stellungen: ["Kniend", "Bäuchlings", "Vornüber"] },
-      { id: "beine", label: "Beine gehalten", text: "He holds both her thighs open, spread wide, feet off the bed.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"], stellungen: ["Rückenlage", "Sitzend"] },
+      { id: "beine", label: "Beine gehalten", text: "He holds both her thighs open, spread wide, feet off the bed.", hands: true, beide: true, braucht: "beide", werkzeuge: ["penis", "dildo"], stellungen: ["Rückenlage", "Sitzend"] },
       { id: "selbst", label: "sie spielt sich selbst", text: "Her own hand between her legs, fingers working, wrist bent.", hands: false, werkzeuge: ["penis", "dildo"] },
       { id: "gewicht", label: "Gewicht auf ihr", text: "His chest lowered onto her back, weight pressing her into the mattress.", hands: false, braucht: "beide", stellungen: ["Bäuchlings"] },
       { id: "abdruck", label: "Handabdruck", text: "A red handprint on her ass cheek, skin still flushed.", hands: false, stellungen: ["Kniend", "Bäuchlings", "Vornüber"] },
@@ -242,7 +293,7 @@ export const BLOECKE = {
       { id: "haende_frei", label: "Hände frei", text: "Both his hands on her hips.", hands: false, braucht: "beide" },
       { id: "haare", label: "Haare gehalten", text: "His fist in her hair, head pulled back.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "dagegen", label: "sie drückt dagegen", text: "She pushes back against him, slow and deliberate.", hands: false, stellungen: ["Kniend", "Bäuchlings", "Vornüber"] },
-      { id: "hueften", label: "er hält ihre Hüften", text: "Both his hands clamped on her hips, holding her still.", hands: true, braucht: "beide" },
+      { id: "hueften", label: "er hält ihre Hüften", text: "Both his hands clamped on her hips, holding her still.", hands: true, beide: true, braucht: "beide" },
       { id: "selbst", label: "Spielzeug dazu", text: "Her own hand between her legs, fingers on her clit.", hands: false, werkzeuge: ["penis", "dildo"] },
       { id: "ruecken_druck", label: "Hand auf dem Rücken", text: "His palm flat between her shoulder blades, pressing her down.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"], stellungen: ["Bäuchlings", "Kniend"] },
       { id: "blick_schulter", label: "Blick über die Schulter", text: "Her face turned, eyes back to him or the lens.", hands: false, cam: ["behind", "macro"] },
@@ -325,7 +376,7 @@ export const BLOECKE = {
     actions: [
       { id: "haende_frei", label: "Hände frei", text: "Her hands on his thighs.", hands: false, braucht: "beide" },
       { id: "hand_schaft", label: "Hand am Schaft", text: "Her own hand wrapped around the base, moving with her mouth.", hands: false, werkzeuge: ["penis", "dildo"] },
-      { id: "kopf_gehalten", label: "er hält ihren Kopf", text: "Both his hands on the sides of her head, holding her steady.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
+      { id: "kopf_gehalten", label: "er hält ihren Kopf", text: "Both his hands on the sides of her head, holding her steady.", hands: true, beide: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "haare", label: "Haare gehalten", text: "His fist in her hair, head held at his hip.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "blick_oben", label: "Blick nach oben", text: "Her eyes rolled up to the lens while her mouth works.", hands: false, cam: ["pov", "front", "macro"] },
       { id: "speichel", label: "Speichel", text: "Saliva running at the corner of her mouth, chin wet.", hands: false },
@@ -383,9 +434,9 @@ export const BLOECKE = {
       { id: "hand_haar", label: "Hand im Haar", text: "Her free hand twisted into her hair.", hands: false, stellungen: ["Kniend", "Rückenlage", "Sitzend"] },
       { id: "hand_schenkel", label: "Hand am Oberschenkel", text: "Her free hand gripping her own thigh, fingers denting.", hands: false },
       { id: "hand_hals", label: "Hand am Hals", text: "Her free hand flat on her own throat.", hands: false, stellungen: ["Rückenlage", "Kniend", "Sitzend"] },
-      { id: "blick", label: "Blick in die Kamera", text: "Her eyes open, straight into the lens.", hands: false, cam: ["front", "macro"] },
+      { id: "blick", label: "Blick in die Kamera", text: "Her eyes open, straight into the lens.", hands: false, cam: ["front", "macro", "pov"] },
       { id: "augen_zu", label: "Augen zu", text: "Her eyes shut, mouth open, breath caught.", hands: false },
-      { id: "mund_offen", label: "Mund offen", text: "Her lips parted, breath visible, no sound.", hands: false, cam: ["front", "macro"] },
+      { id: "mund_offen", label: "Mund offen", text: "Her lips parted, breath visible, no sound.", hands: false, cam: ["front", "macro", "pov"] },
     ],
   },
 
@@ -418,8 +469,8 @@ export const BLOECKE = {
       { id: "blick_oben", label: "Blick nach oben", text: "Her eyes up to him or the lens while her hand moves.", hands: false, cam: ["pov", "front", "macro"] },
       { id: "zweite_hand", label: "Hand am Schaft", text: "Her second hand on the base, both hands working.", hands: false },
       { id: "speichel", label: "Speichel", text: "Saliva on the glans, wet shine.", hands: false },
-      { id: "er_fuehrt", label: "er hält ihre Hand", text: "His hand over hers, guiding the pace.", hands: false, braucht: "beide" },
-      { id: "hand_bauch", label: "Hand an seinem Bauch", text: "Her free hand flat on his stomach, fingers spread.", hands: false, braucht: "beide" },
+      { id: "er_fuehrt", label: "er hält ihre Hand", text: "His hand over hers, guiding the pace.", hands: true, braucht: "beide" },
+      { id: "hand_bauch", label: "Hand an seinem Bauch", text: "Her free hand flat on his stomach, fingers spread.", hands: true, braucht: "beide" },
       { id: "stirn_huefte", label: "Stirn an seiner Hüfte", text: "Her forehead resting at his hip, eyes down.", hands: false, stellungen: ["Seitlage", "Kniend"] },
     ],
   },
@@ -454,12 +505,12 @@ export const BLOECKE = {
       { id: "stand_wand", gruppe: "Stehend", text: "She leans back at the wall, one foot up on the skirting, he stands close in front.", contact: "his hand from below, her thigh over his wrist", axes: ["front", "side", "macro"], neg: "she sits, wall not visible" },
     ],
     actions: [
-      { id: "hand_frei", label: "Hand frei", text: "His other hand on her hip.", hands: true, braucht: "beide" },
+      { id: "hand_frei", label: "Hand frei", text: "His other hand loose on his own thigh, fingers relaxed.", hands: false, braucht: "beide" },
       { id: "hand_brust", label: "Hand an der Brust", text: "His other hand cupping her breast.", hands: true, braucht: "beide" },
       { id: "hand_hals", label: "Hand an der Kehle", text: "His other hand flat on her throat.", hands: true, braucht: "beide" },
-      { id: "blick", label: "Blick in die Kamera", text: "Her eyes into the lens, mouth open.", hands: true, cam: ["front", "macro"] },
+      { id: "blick", label: "Blick in die Kamera", text: "Her eyes into the lens, mouth open.", hands: false, cam: ["front", "macro", "pov"] },
       { id: "haelt_ihn", label: "sie hält seine Hand", text: "Her hand over his, pressing it in.", hands: true, braucht: "beide" },
-      { id: "stirn_schlaele", label: "Stirn an seiner Schläfe", text: "Her forehead against his temple, eyes shut.", hands: true, braucht: "beide", stellungen: ["Seitlage", "Kniend", "Sitzend"] },
+      { id: "stirn_schlaele", label: "Stirn an seiner Schläfe", text: "Her forehead against his temple, eyes shut.", hands: false, braucht: "beide", stellungen: ["Seitlage", "Kniend", "Sitzend"] },
     ],
   },
 
@@ -520,7 +571,7 @@ export const BLOECKE = {
     actions: [
       { id: "haende_frei", label: "Hände frei", text: "Her hands in his hair.", hands: false },
       { id: "sie_drueckt", label: "sie drückt zusammen", text: "Both her hands pushing her breasts together around it.", hands: false, werkzeuge: ["penis"] },
-      { id: "er_drueckt", label: "er drückt zusammen", text: "Both his hands pushing her breasts together, fingers spread.", hands: true, braucht: "beide", werkzeuge: ["penis"] },
+      { id: "er_drueckt", label: "er drückt zusammen", text: "Both his hands pushing her breasts together, fingers spread.", hands: true, beide: true, braucht: "beide", werkzeuge: ["penis"] },
       { id: "blick", label: "Blick in die Kamera", text: "Her eyes into the lens, mouth open.", hands: false, cam: ["front", "pov", "macro"] },
       { id: "haare", label: "Hand im Haar", text: "Her hand twisted into her own hair.", hands: false },
       { id: "speichel", label: "Speichel", text: "Saliva on the glans, running down the shaft.", hands: false, werkzeuge: ["penis"] },
