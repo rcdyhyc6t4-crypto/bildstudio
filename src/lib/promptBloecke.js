@@ -8,29 +8,30 @@ export const ART_ORDER = [
   "stehen_bett", "hand", "brueste", "schenkel", "zwei_maenner", "anal_ihn",
 ];
 
-// Reihenfolge der Felder. Jedes Feld wird über key angesprochen, nie über Index.
+// Reihenfolge von oben nach unten: erst was zu sehen ist, dann wie fotografiert wird,
+// dann das Beiwerk. Jedes Feld wird über key angesprochen, nie über Index.
+// Jedes Feld darf nur nehmen, was die Felder darüber zulassen.
 export const BLOECKE = [
-  { key: "art", nr: 1, label: "Was passiert", hilfe: "Die Spielart bestimmt Werkzeuge, Haltungen und Tiefen. Wechselst du sie, wird der Rest zurückgesetzt." },
-  { key: "werkzeug", nr: 2, label: "Womit", hilfe: "Jedes Werkzeug hat eigene Anatomie, eigene Tiefen und ein eigenes Negativ." },
-  { key: "ort", nr: 3, label: "Wo genau", hilfe: "Der Ort ist eine konkrete Position, kein Raum. Fahrersitz und Beifahrersitz sind getrennt, weil dort andere Lagen gehen." },
-  { key: "stellung", nr: 4, label: "Haltung", hilfe: "Nur Lagen, in denen beide an dieser Position Platz haben. Die Haltung beschreibt die Lage, die Tiefe steht in Feld 5." },
-  { key: "tiefe", nr: 5, label: "Wie tief", hilfe: "Steht als Geometrie vorne und am Ende noch einmal als harte Vorgabe. Keine Haltung behauptet selbst eine Tiefe." },
-  { key: "kleidung", nr: 6, label: "Kleidung", hilfe: "Was sie noch anhat. „Slip beiseite“ braucht Hautkontakt, nicht bei Fesselungen am ganzen Körper." },
-  { key: "fesseln", nr: 7, label: "Fesseln", hilfe: "Nur was der Ort hergibt. Ans Bett gebunden geht nicht im Aufzug, Hände auf dem Rücken überall." },
-  { key: "fluessig", nr: 8, label: "Flüssigkeit", hilfe: "Squirt nur, wenn die Vulva im Bild ist. Sperma nur, wenn ein Penis im Spiel ist. Alles bleibt knapp." },
-  { key: "menge", nr: 9, label: "Menge", hilfe: "Standard ist wenig. Nur bei Bedarf steigern." },
-  { key: "quelle", nr: 10, label: "Wer filmt", hilfe: "Du selbst, sie oder ein Dritter. POV bleibt, solange eine Hand frei ist. In engen Orten fällt der Dritte weg." },
-  { key: "kamera", nr: 11, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen. Der Blick über den Bauch geht nur, wenn sie jenseits deines Bauchs liegt." },
-  { key: "anschnitt", nr: 12, label: "Anschnitt", hilfe: "Wie viel vom Körper im Bild ist. „Nur Kontakt“ schaltet auf Makro." },
-  { key: "aufnahme", nr: 13, label: "Aufnahme", hilfe: "Heimlich heißt: sie merkt nichts, schief, zu eng, Motiv am Rand, Rauschen. „Erwischt“ dreht es um." },
-  { key: "blick", nr: 14, label: "Ihr Blick", hilfe: "In die Kamera nur, wenn sie nicht heimlich fotografiert wird. Bei „erwischt“ ist es vorbelegt." },
-  { key: "ausdruck", nr: 15, label: "Ausdruck", hilfe: "Nur bei erwischt. Überrascht, ertappt, lachend oder halb weggedreht." },
-  { key: "position", nr: 16, label: "Deine Position", hilfe: "Nur bei eigener Hand: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
-  { key: "neben", nr: 17, label: "Nebenhandlung", hilfe: "Was die freie Hand tut. Bei zwei belegten Händen bleibt keine." },
-  { key: "refs", nr: 18, label: "Wer ist im Bild", hilfe: "Bestimmt, welche Handlungen überhaupt gehen. Ohne Mann fallen alle Handlungen weg, die seinen Penis brauchen." },
-  { key: "look", nr: 19, label: "Licht", hilfe: "Handyoptik. Kein Studio, kein Blitzlicht-Set." },
-  { key: "focus", nr: 20, label: "Schärfe", hilfe: "Worauf die Kamera scharf stellt. Alles andere wird weicher." },
-  { key: "zusatz", nr: 21, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
+  { key: "refs", nr: 1, label: "Wer ist im Bild", hilfe: "Zuerst die Personen. Sie bestimmen, welche Handlungen überhaupt zur Auswahl stehen. Wechselst du sie, fällt alles darunter weg, was nicht mehr passt." },
+  { key: "art", nr: 2, label: "Was passiert", hilfe: "Die Spielart bestimmt Werkzeug, Tiefe, Ort und Haltung. Alles darunter richtet sich danach." },
+  { key: "werkzeug", nr: 3, label: "Womit", hilfe: "Nur wenn die Handlung Werkzeuge hat. Jedes Werkzeug bringt eigene Tiefen und ein eigenes Negativ mit." },
+  { key: "tiefe", nr: 4, label: "Wie tief", hilfe: "Steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Keine Haltung behauptet selbst eine Tiefe." },
+  { key: "ort", nr: 5, label: "Wo genau", hilfe: "Der Ort ist eine konkrete Position, kein Raum. Er filtert die Haltungen, nicht umgekehrt." },
+  { key: "stellung", nr: 6, label: "Haltung", hilfe: "Nur Lagen, in denen beide an diesem Ort Platz haben." },
+  { key: "kamera", nr: 7, label: "Kamerawinkel", hilfe: "Nur Winkel, die zu Haltung und Quelle passen. POV fällt weg, wenn beide Hände belegt sind oder gefesselt." },
+  { key: "position", nr: 8, label: "Deine Position", hilfe: "Nur bei einer POV-Kamera: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
+  { key: "anschnitt", nr: 9, label: "Anschnitt", hilfe: "Wie viel vom Körper im Bild ist. Muss zum Winkel passen: nah erlaubt Kontakt, weit nicht." },
+  { key: "neben", nr: 10, label: "Freie Hand", hilfe: "Was die freie Hand tut. Bei zwei belegten Händen bleibt keine." },
+  { key: "fesseln", nr: 11, label: "Fesseln", hilfe: "Nur was der Ort hergibt. Handfesseln nehmen die POV-Kamera weg." },
+  { key: "kleidung", nr: 12, label: "Kleidung", hilfe: "Was sie noch anhat. Kommt nach dem Fesseln, weil Fesseln am Körper sitzt." },
+  { key: "fluessig", nr: 13, label: "Flüssigkeit", hilfe: "Squirt nur, wenn die Vulva im Bild ist. Sperma nur, wenn ein Penis im Spiel ist." },
+  { key: "menge", nr: 14, label: "Menge", hilfe: "Nur wenn es Flüssigkeit gibt. Standard ist wenig." },
+  { key: "aufnahme", nr: 15, label: "Aufnahme", hilfe: "Heimlich heißt: sie merkt nichts, schief, zu eng, Rauschen. „Erwischt“ braucht ihr Gesicht im Bild." },
+  { key: "blick", nr: 16, label: "Ihr Blick", hilfe: "In die Kamera nur, wenn sie nicht heimlich fotografiert wird und ihr Gesicht im Bild ist." },
+  { key: "ausdruck", nr: 17, label: "Ausdruck", hilfe: "Nur bei erwischt." },
+  { key: "look", nr: 18, label: "Licht", hilfe: "Handyoptik. Kein Blitz, wenn Flüssigkeit im Bild ist." },
+  { key: "focus", nr: 19, label: "Schärfe", hilfe: "Worauf die Kamera scharf stellt. Gesicht nur, wenn es im Bild ist." },
+  { key: "zusatz", nr: 20, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const EN = {
@@ -419,6 +420,15 @@ export const HER_CAMERAS = [
   "sie_oben", "sie_hinten", "sie_hinten_tief", "sie_arm", "sie_nah",
 ];
 
+// Nahe Winkel: dort ist ein enger Anschnitt physisch möglich.
+export const NAH_CAMS = [
+  "macro", "pov_nah", "sie_nah", "cam_third_nah",
+  "seitlich_tief", "vorn_tief", "hinten_tief", "pov_ruecken", "pov_low",
+];
+
+// Weite Winkel: dort geht kein enger Anschnitt.
+export const WEIT_CAMS = ["pov_arm", "sie_arm", "cam_third_hoch", "oben"];
+
 export const POV_ACHSEN = SELF_CAMERAS;
 export const POV_AUS = [];
 
@@ -436,12 +446,8 @@ export const FOCUS = ["ganz", "Gesicht", "Oberkörper", "Hände", "Vulva", "Anus
 export const SCHAERFE = ["Kontakt und Gesicht", "Kontakt", "Gesicht", "Körper", "alles"];
 export const LOOKS = ["Tageslicht", "Abendlicht", "Kunstlicht", "Kerze", "Dämmerung", "Blitz"];
 
-// Anschnitt: wie viel vom Körper im Bild ist.
 export const ANSCHNITT = [
-  {
-    id: "ganz", label: "ganzer Körper",
-    text: "", neg: [],
-  },
+  { id: "ganz", label: "ganzer Körper", text: "", neg: [] },
   {
     id: "oberkoerper", label: "Oberkörper und Kopf",
     text: "framed from the waist up, her face and chest fill the frame",
@@ -464,7 +470,6 @@ export const ANSCHNITT = [
   },
 ];
 
-// Ihr Blick. In die Kamera geht nur, wenn sie nicht heimlich fotografiert wird.
 export const BLICK = [
   { id: "kamera", label: "in die Kamera", text: "her eyes straight to the lens", neg: ["no eyes closed", "no looking away"] },
   { id: "ihm", label: "zu dir hoch", text: "her eyes up at him", neg: ["no eyes to the lens"] },
@@ -509,15 +514,14 @@ export const ZWEI_MANN = [
 ];
 
 export const LEER = {
-  art: null, werkzeug: null, ort: null, stellung: null, tiefe: null,
-  kleidung: null, fesseln: null, fluessig: null, menge: null, quelle: 0,
-  ausdruck: null, kamera: null, anschnitt: null, aufnahme: null, blick: null,
-  position: null, neben: null, refs: null, look: null, focus: null, zusatz: "",
+  refs: null, art: null, werkzeug: null, tiefe: null, ort: null, stellung: null,
+  kamera: null, position: null, anschnitt: null, neben: null, fesseln: null,
+  kleidung: null, fluessig: null, menge: null, aufnahme: null, blick: null,
+  ausdruck: null, look: null, focus: null, zusatz: "", quelle: 0,
 };
 
 // ---------- Tiefen ----------
-// {Z} ist das Ziel der Handlung: ihre Öffnung, ihr Anus, seine Lippen, sein Anus.
-// Die Geometrie nennt den Winkel mit, damit nichts senkrecht herausragt.
+// {Z} ist das Ziel der Handlung: ihre Öffnung, ihr Anus, ihre Lippen, sein Anus.
 
 export const D_PENIS = [
   ["Eichel", "penis_eichel",
@@ -616,10 +620,6 @@ export const D_ZUNGE_HIM = [
 
 // ---------- Handlungen ----------
 // Haltungen beschreiben nur die Lage. Keine Tiefe, keine Matratze, kein Kissen.
-// pov_ruecken nur, wenn sie jenseits deines Bauchs liegt.
-// pov_zwischen nur, wenn sie zwischen deinen Beinen ist.
-// pov_seitlich nur, wenn sie neben deiner Hüfte ist.
-// pov_senkrecht nur, wenn du über ihr liegst oder sie unter dir ist.
 
 const D_NAH = ["pov_nah", "pov_arm"];
 const DRITT = ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah"];
