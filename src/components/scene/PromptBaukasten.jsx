@@ -9,7 +9,7 @@ import {
   schaerfeFuer, startTiefe, tiefeFuer, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v24";
+const SPEICHER = "baukasten_wahl_v25";
 
 function lade() {
   try {
@@ -190,6 +190,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
               )}
             </Feld>
 
+            <Feld k="quelle">
+              <Auswahl wert={String(wahl.quelle ?? 0)} platzhalter="wie aufnehmen"
+                optionen={quellen.map((i) => ({ wert: String(i), text: QUELLEN[i] }))}
+                bei={waehleQuelle} feld="quelle" />
+            </Feld>
+
             <Feld k="kamera">
               {kameras.length > 0 ? (
                 <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
@@ -211,7 +217,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             )}
 
             <Feld k="anschnitt">
-              <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="ganzer Körper"
+              <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="ganzer Körper, ganze Szene"
                 optionen={anschnitte.map((a) => ({ wert: a.id, text: a.label }))}
                 bei={(v) => setze({ anschnitt: v || null })} feld="anschnitt" />
             </Feld>
