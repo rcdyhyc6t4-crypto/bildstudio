@@ -1,18 +1,17 @@
 // src/components/scene/PromptBaukasten.jsx
 // Der Baukasten: Auswahlfelder von oben nach unten, nummeriert.
-// Was zur Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
-// Spielart, Werkzeug, Tiefe, Personen und Position reisen mit, damit die Prüfung sie kennt.
+// Was zu Ort oder Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
 import { useMemo, useState } from "react";
 import { RotateCcw, Table2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, POSITIONEN, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
-  leereWahl, plan, startTiefe, uebersicht,
+  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, ORTE, POSITIONEN, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
+  leereWahl, plan, posesFuer, startTiefe, uebersicht,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v4";
+const SPEICHER = "baukasten_wahl_v7";
 
 const laden = () => {
   try {
@@ -28,8 +27,9 @@ const laden = () => {
       : start.pose;
     const stufen = ART[start.art].werkzeuge.find((eintrag) => eintrag.id === werkzeug)?.depths ?? [];
     const tiefe = stufen.some((stufe) => stufe[1] === gespeichert.tiefe) ? gespeichert.tiefe : start.tiefe;
+    const ort = ORTE.some((eintrag) => eintrag.id === gespeichert.ort) ? gespeichert.ort : start.ort;
     const position = POSITIONEN.some((eintrag) => eintrag.id === gespeichert.position) ? gespeichert.position : "";
-    return { ...start, ...gespeichert, art: start.art, werkzeug, pose, tiefe, position };
+    return { ...start, ...gespeichert, art: start.art, werkzeug, pose, tiefe, ort, position };
   } catch {
     return leereWahl("vag");
   }
@@ -83,7 +83,15 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const werkzeugWechsel = (werkzeugId) => {
     const neu = leereWahl(state.art);
-    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId) });
+    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId), ort: state.ort });
+  };
+
+  // Wechselt der Ort, zieht die Pose auf die erste, die dort noch geht.
+  const ortWechsel = (ortId) => {
+    const poses = posesFuer(p.art, ortId);
+    const pose = poses[0] ?? p.pose;
+    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl);
+    setzen({ ort: ortId, pose: pose.id, position: "", aktion: passend[0]?.id ?? "" });
   };
 
   // Wechselt die Pose, bleibt die Handlung nur, wenn sie weiter passt.
@@ -91,7 +99,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
     const pose = p.art.poses.find((entry) => entry.id === poseId);
     const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl);
     const behalten = passend.some((aktion) => aktion.id === state.aktion);
-    setzen({ pose: poseId, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+    setzen({ pose: poseId, position: "", aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
   };
 
   // Wechselt die Personenzahl, fällt jede Handlung weg, die seinen Körper braucht.
@@ -137,7 +145,19 @@ export default function PromptBaukasten({ onTake, onClose }) {
         </Feld>
       )}
 
-      <Feld nummer="3" titel="Haltung" hilfe="Nach Stellung sortiert. Die Haltung liefert den Kontaktpunkt, an dem die Tiefe verankert wird.">
+      <Feld nummer="3" titel="Wo" hilfe="Der Ort schneidet die Haltungen mit. Was dort nicht geht, wird gar nicht erst angeboten.">
+        {p.orte.length ? (
+          <Wahl value={p.ort?.id ?? ""} onChange={ortWechsel}>
+            {p.orte.map((ort) => <option key={ort.id} value={ort.id}>{ort.label}</option>)}
+          </Wahl>
+        ) : (
+          <p className="rounded-lg border bg-background px-2.5 py-1.5 text-[12px] text-muted-foreground">
+            Für diese Haltung gibt es keinen Ort.
+          </p>
+        )}
+      </Feld>
+
+      <Feld nummer="4" titel="Haltung" hilfe="Nach Stellung sortiert, gefiltert nach Ort. Liegt er, stehen die Lagen oben — dafür gibt es POV von unten.">
         <Wahl value={state.pose} onChange={poseWechsel}>
           {p.gruppen.map((gruppe) => (
             <optgroup key={gruppe.gruppe} label={gruppe.gruppe}>
@@ -148,21 +168,25 @@ export default function PromptBaukasten({ onTake, onClose }) {
       </Feld>
 
       {p.werkzeug.depths.length > 0 && (
-        <Feld nummer="4" titel="Wie tief" hilfe="Die Stufe beschreibt nur die Geometrie. Wie stark es gestaucht wirkt, entscheidet die Kamera.">
+        <Feld
+          nummer="5"
+          titel={p.werkzeug.artig === "contact" ? "Wie viel Auflage" : "Wie tief"}
+          hilfe="Die Stufe steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Wird sie nicht erreicht, steht das im Negativ."
+        >
           <Wahl value={state.tiefe} onChange={(wert) => setzen({ tiefe: wert })}>
             {p.werkzeug.depths.map((stufe) => <option key={stufe[1]} value={stufe[1]}>{stufe[0]}</option>)}
           </Wahl>
         </Feld>
       )}
 
-      <Feld nummer="5" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV bleibt, solange eine Hand frei ist, und fällt erst weg, wenn beide belegt sind.">
+      <Feld nummer="6" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV bleibt, solange eine Hand frei ist, und fällt erst weg, wenn beide belegt sind.">
         <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert, position: "" })}>
           {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
         </Wahl>
       </Feld>
 
       {state.quelle === "him" && (
-        <Feld nummer="6" titel="Deine Position" hilfe="Nur bei POV. Wo du stehst, während du fotografierst. Angeboten wird nur, was zur Haltung und zum Ort passt.">
+        <Feld nummer="7" titel="Deine Position" hilfe="Nur bei POV. Wo du bist, während du fotografierst. Aus dem Liegen gibt es kein „über ihr“, dafür die Kamera von unten.">
           {p.positionen.length ? (
             <Wahl value={p.position?.id ?? ""} onChange={(wert) => setzen({ position: wert })}>
               {p.positionen.map((position) => <option key={position.id} value={position.id}>{position.label}</option>)}
@@ -175,7 +199,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         </Feld>
       )}
 
-      <Feld nummer="7" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
+      <Feld nummer="8" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
         {p.cams.length ? (
           <Wahl value={p.cam?.id ?? ""} onChange={(wert) => setzen({ cam: wert })}>
             {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
@@ -187,7 +211,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="8" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel und Personenzahl passt. Zwei belegte Hände nehmen POV aus der Kameraliste, eine belegte Hand bleibt erlaubt.">
+      <Feld nummer="9" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel und Personenzahl passt. Zwei belegte Hände nehmen POV aus der Kameraliste, eine belegte Hand bleibt erlaubt.">
         {p.aktionen.length ? (
           <Wahl value={p.aktion?.id ?? ""} onChange={(wert) => setzen({ aktion: wert })}>
             {p.aktionen.map((aktion) => <option key={aktion.id} value={aktion.id}>{aktion.label}</option>)}
@@ -199,25 +223,25 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="9" titel="Wer ist im Bild" hilfe={"Nur eine Person, oder sie und er. Bei „nur sie“ fallen Handlungen weg, die seinen Körper brauchen."}>
+      <Feld nummer="10" titel="Wer ist im Bild" hilfe={"Nur eine Person, oder sie und er. Bei „nur sie“ fallen Handlungen weg, die seinen Körper brauchen."}>
         <Wahl value={state.refs} onChange={refsWechsel}>
           {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="10" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
+      <Feld nummer="11" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
         <Wahl value={state.look} onChange={(wert) => setzen({ look: wert })}>
           {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="11" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
+      <Feld nummer="12" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
         <Wahl value={state.focus} onChange={(wert) => setzen({ focus: wert })}>
           {FOCUS.map((punkt) => <option key={punkt.id} value={punkt.id}>{punkt.label}</option>)}
         </Wahl>
       </Feld>
 
-      <Feld nummer="12" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
+      <Feld nummer="13" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
         <Input value={state.extras} onChange={(event) => setzen({ extras: event.target.value })} placeholder="z. B. Schweiß auf der Haut" />
       </Feld>
 
@@ -267,7 +291,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-            ● frei nutzbar · ○ nur solange eine Hand frei bleibt · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 5.
+            ● frei nutzbar · ○ nur solange eine Hand frei bleibt · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 6.
           </p>
         </div>
       )}
