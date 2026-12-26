@@ -1,11 +1,14 @@
 // src/lib/promptBaukasten.js
 // Bausteine für den Prompt-Baukasten. Drei Schichten, strikt getrennt:
-// Geometrie steht in den Blöcken (kamerafrei), der Blickwinkel an der Kamera,
+// Geometrie steht in den Blöcken (kamerfrei), der Blickwinkel an der Kamera,
 // die sichtbare Länge als Maß in Handbreiten. Alles, was sich ausschließt,
 // steht in den Achsen: eine Pose erlaubt nur bestimmte Kameraachsen,
 // eine Aktion mit belegten Händen nimmt POV und Draufsicht heraus.
 
-import { BLOECKE } from "@/lib/promptBloecke";
+import { ART_ORDER, BLOECKE } from "@/lib/promptBloecke";
+
+// Die Reihenfolge gehört zu den Daten und wird von hier nur weitergereicht.
+export { ART_ORDER };
 
 export const NEGREF = "duplicate head, two faces, second head, hair across the face, studio light, softbox, portrait crop, changed face, swapped people";
 
@@ -13,8 +16,6 @@ export const QUELLEN = [
   { id: "pov", label: "POV" },
   { id: "third", label: "Ein Dritter" },
 ];
-
-export const ART_ORDER = ["vag", "anal", "oral", "solo", "handjob", "fingering"];
 
 export const CAMS = [
   { id: "hand_flash", quelle: "pov", axis: "pov", label: "Handy einhändig, Blitz", en: "POV smartphone photo, one-handed, held slightly crooked, harsh direct on-camera flash, dark room, overexposed foreground falling off to black.", winkel: "Camera above his hips looking down the line of the contact point, strongly foreshortened, his body at the top edge." },
