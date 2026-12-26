@@ -9,7 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v14";
+const SPEICHER = "baukasten_wahl_v15";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -45,7 +45,11 @@ export default function PromptBaukasten() {
 
   const aktionen = useMemo(() => aktionenFuer(wahl), [wahl.refs]);
   const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl.art]);
-  const stellungen = useMemo(() => posesFuer(wahl), [wahl.art, wahl.werkzeug]);
+  const orte = useMemo(() => orteFuer(wahl), [wahl.art]);
+  const stellungen = useMemo(
+    () => posesFuer(wahl),
+    [wahl.art, wahl.werkzeug, wahl.ort]
+  );
   const kameras = useMemo(
     () => kamerasFuer(wahl),
     [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln]
@@ -71,6 +75,12 @@ export default function PromptBaukasten() {
 
   function waehleWerkzeug(id) {
     const probe = { ...wahl, werkzeug: id || null, stellung: null, kamera: null, tiefe: null };
+    const erste = posesFuer(probe)[0]?.id ?? null;
+    setWahl({ ...probe, stellung: erste, tiefe: startTiefe({ ...probe, stellung: erste }) });
+  }
+
+  function waehleOrt(id) {
+    const probe = { ...wahl, ort: id || null, stellung: null, kamera: null, tiefe: null, fesseln: null };
     const erste = posesFuer(probe)[0]?.id ?? null;
     setWahl({ ...probe, stellung: erste, tiefe: startTiefe({ ...probe, stellung: erste }) });
   }
@@ -149,18 +159,22 @@ export default function PromptBaukasten() {
             )}
 
             <Feld nr={BLOECKE[2]} hilfe={BLOECKE[2].hilfe}>
-              <Auswahl wert={wahl.ort ?? ""} platzhalter="Ort"
-                optionen={orteFuer().map((o) => ({ wert: o, text: o }))}
-                bei={(v) => setze({ ort: v || null })} />
+              <Auswahl wert={wahl.ort ?? ""} platzhalter="Ort wählen"
+                optionen={orte.map((o) => ({ wert: o, text: o }))}
+                bei={waehleOrt} />
             </Feld>
 
-            {stellungen.length > 0 && (
-              <Feld nr={BLOECKE[3]} hilfe={BLOECKE[3].hilfe}>
+            <Feld nr={BLOECKE[3]} hilfe={BLOECKE[3].hilfe}>
+              {stellungen.length > 0 ? (
                 <Auswahl wert={wahl.stellung ?? ""} platzhalter="Haltung"
                   optionen={stellungen.map((p) => ({ wert: p.id, text: p.label }))}
                   bei={waehleStellung} />
-              </Feld>
-            )}
+              ) : (
+                <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                  Für diesen Ort gibt es bei dieser Handlung keine Haltung.
+                </p>
+              )}
+            </Feld>
 
             {tiefen.length > 0 && (
               <Feld nr={BLOECKE[4]} hilfe={BLOECKE[4].hilfe}>
@@ -178,13 +192,13 @@ export default function PromptBaukasten() {
 
             <Feld nr={BLOECKE[6]} hilfe={BLOECKE[6].hilfe}>
               <Auswahl wert={wahl.fesseln ?? ""} platzhalter="nichts gefesselt"
-                optionen={fesselnFuer().map((f) => ({ wert: f, text: f }))}
+                optionen={fesselnFuer(wahl).map((f) => ({ wert: f, text: f }))}
                 bei={(v) => setze({ fesseln: v || null, kamera: null })} />
             </Feld>
 
             <Feld nr={BLOECKE[7]} hilfe={BLOECKE[7].hilfe}>
               <Auswahl wert={wahl.fluessig ?? ""} platzhalter="nichts"
-                optionen={fluessigFuer().map((f) => ({ wert: f, text: f }))}
+                optionen={fluessigFuer(wahl).map((f) => ({ wert: f, text: f }))}
                 bei={(v) => setze({ fluessig: v || null, menge: v && v !== "kein" ? wahl.menge ?? "wenig" : null })} />
             </Feld>
 
@@ -241,7 +255,7 @@ export default function PromptBaukasten() {
             <Feld nr={BLOECKE[15]} hilfe={BLOECKE[15].hilfe}>
               <Auswahl wert={wahl.refs ?? ""} platzhalter="Wer ist im Bild"
                 optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
-                bei={(v) => setze({ refs: v === "" ? null : Number(v), art: null, werkzeug: null, stellung: null, kamera: null })} />
+                bei={(v) => setze({ refs: v === "" ? null : Number(v), art: null, werkzeug: null, ort: null, stellung: null, kamera: null })} />
             </Feld>
 
             <Feld nr={BLOECKE[16]} hilfe={BLOECKE[16].hilfe}>
