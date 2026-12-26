@@ -9,7 +9,7 @@ import {
   schaerfeFuer, startTiefe, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v22";
+const SPEICHER = "baukasten_wahl_v23";
 
 function lade() {
   try {
@@ -38,7 +38,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
     [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln, wahl.ort]
   );
   const quellen = useMemo(() => quellenFuer(wahl), [wahl.ort]);
-  const positionen = useMemo(() => positionenFuer(wahl), [wahl.stellung, wahl.kamera]);
+  const positionen = useMemo(() => positionenFuer(wahl), [wahl.stellung, wahl.kamera, wahl.ort]);
   const anschnitte = useMemo(() => anschnittFuer(wahl), [wahl.art, wahl.kamera]);
   const neben = useMemo(() => nebenFuer(wahl), [wahl.stellung, wahl.fesseln]);
   const fesseln = useMemo(() => fesselnFuer(wahl), [wahl.ort]);
@@ -55,7 +55,6 @@ export default function PromptBaukasten({ onTake, onClose }) {
     return liste ?? [];
   }, [wahl.art, wahl.werkzeug]);
 
-  // Jede Änderung läuft durch bereinige: das Untere fällt, nie das Obere.
   function setze(patch) {
     setWahl((alt) => bereinige({ ...alt, ...patch }));
   }
