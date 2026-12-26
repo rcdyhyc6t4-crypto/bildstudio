@@ -25,6 +25,9 @@ import { BLOCKS, TOYS } from "@/lib/sceneCatalog";
 import { checkPromptResult, editImage, estimateRun, getToyView } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
+// Eigener Prompt: true = der Text geht unverändert raus, ohne Regelwerk und ohne Modell.
+const RAW_PROMPT = true;
+
 // Gespeicherten Prompt wählen, Personen zuordnen, Umfeld und Spielzeug ergänzen.
 // Der Aufbau der Seite bleibt gleich: links die Wahl, rechts das Ergebnis.
 export default function PromptStudio() {
@@ -224,12 +227,16 @@ export default function PromptStudio() {
       const split = takeNegative(prompt);
       // Der Negativ-Prompt aus dem eigenen Feld zählt mit.
       const extraNegative = negative.split(/[,;\n]/).map((entry) => entry.trim()).filter(Boolean);
-      const ready = normalizePrompt([split.body, ...additions].filter(Boolean).join(" "), { negative: [...split.negative, ...extraNegative] });
-      // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
-      // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
-      const check = await checkBeforeSend({ model, prompt: ready.prompt });
-      setNotes(check.problems);
-      const final = check.prompt;
+      // RAW_PROMPT: der Text geht unverändert raus, nur die Bildverweise kommen dazu.
+      let final = [split.body, ...additions].filter(Boolean).join(" ");
+      if (!RAW_PROMPT) {
+        const ready = normalizePrompt(final, { negative: [...split.negative, ...extraNegative] });
+        // Position, Aktion, Umfeld und Spielzeug können Fehler bringen:
+        // der fertige Prompt geht deshalb vor dem Absenden noch einmal durch die Prüfung.
+        const check = await checkBeforeSend({ model, prompt: ready.prompt });
+        setNotes(check.problems);
+        final = check.prompt;
+      }
       setPrompt(final);
 
       const response = await editImage({
