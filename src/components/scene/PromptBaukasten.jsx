@@ -16,10 +16,15 @@ function laden() {
   return LEER;
 }
 
-const Feld = ({ label, children }) => (
+// Jedes Feld sagt, was es bewirkt. Nummeriert, damit die Reihenfolge einen Ablauf ergibt.
+const Feld = ({ nummer, label, hilfe, children }) => (
   <div>
-    <p className="mb-1 text-[11px] text-muted-foreground">{label}</p>
+    <p className="mb-1 text-[11px] font-medium">
+      <span className="mr-1 text-muted-foreground">{nummer}</span>
+      {label}
+    </p>
     {children}
+    {hilfe && <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{hilfe}</p>}
   </div>
 );
 
@@ -60,7 +65,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   return (
     <div className="space-y-3 rounded-xl border bg-secondary/30 p-3">
-      <Feld label="Spielart">
+      <p className="text-[11px] leading-snug text-muted-foreground">
+        Von oben nach unten: erst was passiert, dann wie es aufgenommen wird, dann die Feinheiten.
+        Unter jeder Zeile steht, was sie im Prompt ändert.
+      </p>
+
+      <Feld
+        nummer="1"
+        label="Was passiert?"
+        hilfe="Bestimmt den Anatomie-Block, die Tiefenstufen, die Handlungen und den Negativ-Block."
+      >
         <Auswahl
           value={p.artId}
           onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: startTiefe(value) })}
@@ -71,7 +85,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
       {p.quellen.length > 1 ? (
         <div>
-          <p className="mb-1 text-[11px] text-muted-foreground">Quelle</p>
+          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Wer hält die Kamera?</p>
           <div className="flex flex-wrap gap-1.5">
             {p.quellen.map((quelle) => (
               <Button
@@ -85,68 +99,110 @@ export default function PromptBaukasten({ onTake, onClose }) {
               </Button>
             ))}
           </div>
+          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+            POV heißt: er hält das Handy selbst, du siehst seinen Arm und seine Hände. „Ein Dritter" heißt: jemand steht daneben und filmt, beide Körper sind ganz im Bild.
+          </p>
         </div>
       ) : (
-        <p className="text-[11px] text-muted-foreground">Quelle: {p.quellen[0].label}</p>
+        <div>
+          <p className="mb-1 text-[11px] font-medium"><span className="mr-1 text-muted-foreground">2</span>Wer hält die Kamera?</p>
+          <p className="text-[12px]">{p.quellen[0].label}</p>
+          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+            Hier nur eine Möglichkeit: niemand hält das Handy, es steht oder liegt. Deshalb gibt es hier keine Wahl.
+          </p>
+        </div>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld label="Kamera">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld
+          nummer="3"
+          label="Welche Kamera?"
+          hilfe="Wie das Handy gehalten wird und wie schief das Bild ist. Was zur Pose nicht passt, fehlt in dieser Liste."
+        >
           <Auswahl value={p.cam.id} onChange={(value) => setze({ cam: value })}>
             {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
           </Auswahl>
         </Feld>
-        <Feld label="Referenz">
+        <Feld
+          nummer="4"
+          label="Wen schickst du mit?"
+          hilfe="Bestimmt, ob Gesicht und Körper aus deinen Bildern übernommen werden. Mit Referenz kommt zusätzlich der Schutz gegen doppelte Köpfe ins Negativ."
+        >
           <Auswahl value={p.ref.id} onChange={(value) => setze({ ref: value })}>
             {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
           </Auswahl>
         </Feld>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld label="Pose">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld
+          nummer="5"
+          label="Wie liegen oder stehen sie?"
+          hilfe="Die Grundhaltung. Sie legt fest, welcher Kontaktpunkt im Tiefensatz steht, zum Beispiel „ihr Becken an seinem"."
+        >
           <Auswahl value={p.poseIdx} onChange={(value) => setze({ pose: Number(value) })}>
             {p.art.poses.map((pose, index) => <option key={pose.label} value={index}>{pose.label}</option>)}
           </Auswahl>
         </Feld>
-        <Feld label="Handlung">
+        <Feld
+          nummer="6"
+          label="Was tut er dabei?"
+          hilfe="Eine Zusatzbewegung obendrauf. Handlungen, bei denen er beide Hände braucht, nehmen POV aus der Kameraliste."
+        >
           <Auswahl value={p.actIdx} onChange={(value) => setze({ action: Number(value) })}>
             {p.art.actions.map((action, index) => <option key={action.label} value={index}>{action.label}</option>)}
           </Auswahl>
         </Feld>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld label="Tiefe">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld
+          nummer="7"
+          label="Wie weit drin?"
+          hilfe="Wie viel drin ist. Danach richtet sich, welcher Anatomie-Block eingesetzt wird."
+        >
           <Auswahl value={p.depth} onChange={(value) => setze({ depth: Number(value) })}>
             {p.depths.map((depth, index) => <option key={depth.key} value={index}>{depth.label}</option>)}
           </Auswahl>
         </Feld>
-        <Feld label="Schärfe">
+        <Feld
+          nummer="8"
+          label="Worauf scharf?"
+          hilfe="Was die Schärfe trifft. Bei Makro fällt „Gesicht unscharf" weg, weil kein Gesicht im Bild ist."
+        >
           <Auswahl value={p.focus.id} onChange={(value) => setze({ focus: value })}>
             {p.focusList.map((focus) => <option key={focus.id} value={focus.id}>{focus.label}</option>)}
           </Auswahl>
         </Feld>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld label="Licht und Look">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Feld
+          nummer="9"
+          label="Wie sieht das Licht aus?"
+          hilfe="Licht und Bildcharakter. Steht am Ende des Prompts und fällt beim Kürzen zuerst weg."
+        >
           <Auswahl value={p.look.id} onChange={(value) => setze({ look: value })}>
             {p.looks.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
           </Auswahl>
         </Feld>
-        <Feld label="Zusatz (optional, englisch)">
+        <Feld
+          nummer="10"
+          label="Was noch?"
+          hilfe="Freiwillig, auf Englisch. Wird wörtlich an die Pose gehängt, zum Beispiel „a pillow under her hips"."
+        >
           <Input value={p.extra} onChange={(event) => setze({ extra: event.target.value })} placeholder="a pillow under her hips" className="h-10" />
         </Feld>
       </div>
 
       <div>
-        <p className="mb-1 text-[11px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
+        <p className="mb-1 text-[11px] font-medium">Das kommt dabei heraus · {prompt.length} Zeichen</p>
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{prompt}</pre>
       </div>
 
       <div>
-        <p className="mb-1 text-[11px] text-muted-foreground">Negativ · {negative.length} Zeichen</p>
+        <p className="mb-1 text-[11px] font-medium">Negativ · {negative.length} Zeichen</p>
+        <p className="mb-1 text-[11px] leading-snug text-muted-foreground">Was nicht ins Bild soll. Wird getrennt gesendet und nie in den Prompt geschrieben.</p>
         <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{negative}</pre>
       </div>
 
