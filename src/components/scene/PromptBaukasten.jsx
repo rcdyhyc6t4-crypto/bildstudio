@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 
 import {
@@ -9,23 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v13";
-
-function promptFeld() {
-  return (
-    document.querySelector('textarea[placeholder^="Prompt hier schreiben"]') ||
-    document.querySelectorAll("textarea")[0] ||
-    null
-  );
-}
-
-function negativFeld() {
-  return (
-    document.querySelector('textarea[placeholder^="Was nicht ins Bild soll"]') ||
-    document.querySelectorAll("textarea")[1] ||
-    null
-  );
-}
+const SPEICHER = "baukasten_wahl_v14";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -50,6 +34,10 @@ function lade() {
 export default function PromptBaukasten() {
   const [wahl, setWahl] = useState(lade);
   const [offen, setOffen] = useState(true);
+  const [prompt, setPrompt] = useState("");
+  const [negativ, setNegativ] = useState("");
+  const promptRef = useRef(null);
+  const negativRef = useRef(null);
 
   useEffect(() => {
     localStorage.setItem(SPEICHER, JSON.stringify(wahl));
@@ -93,40 +81,59 @@ export default function PromptBaukasten() {
     setWahl({ ...probe, kamera: erlaubt[0] ?? null, tiefe: startTiefe(probe) });
   }
 
+  function spiegele(wert, art) {
+    document.querySelectorAll("textarea").forEach((el) => {
+      if (el === promptRef.current || el === negativRef.current) return;
+      const ph = el.getAttribute("placeholder") || "";
+      const passt =
+        art === "prompt" ? ph.startsWith("Prompt hier") : ph.startsWith("Was nicht");
+      if (passt) schreibe(el, wert);
+    });
+  }
+
   function bauen() {
-    schreibe(promptFeld(), buildPrompt(wahl));
-    promptFeld()?.focus();
+    const p = buildPrompt(wahl);
+    const n = buildNegative(wahl);
+    setPrompt(p);
+    setNegativ(n);
+    spiegele(p, "prompt");
+    spiegele(n, "negativ");
+    promptRef.current?.focus();
   }
 
   function nurNegativ() {
-    schreibe(negativFeld(), buildNegative(wahl));
+    const n = buildNegative(wahl);
+    setNegativ(n);
+    spiegele(n, "negativ");
   }
 
   function zuruecksetzen() {
     setWahl(leereWahl());
-    schreibe(promptFeld(), "");
-    schreibe(negativFeld(), "");
+    setPrompt("");
+    setNegativ("");
+    spiegele("", "prompt");
+    spiegele("", "negativ");
   }
 
   const zeilen = useMemo(() => uebersicht(wahl), [wahl]);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-xl border border-neutral-800 bg-neutral-900">
+      <div className="rounded-xl border border-neutral-200 bg-white">
         <button
           type="button"
           onClick={() => setOffen((o) => !o)}
           className="flex w-full items-center justify-between px-4 py-3 text-left"
         >
-          <span className="text-sm font-medium text-neutral-200">Baukasten</span>
+          <span className="text-sm font-medium text-neutral-900">Baukasten</span>
           <ChevronDown
             size={18}
-            className={offen ? "rotate-180 text-neutral-400" : "text-neutral-400"}
+            className={`text-neutral-500 ${offen ? "rotate-180" : ""}`}
           />
         </button>
 
         {offen && (
-          <div className="flex flex-col gap-3 border-t border-neutral-800 p-4">
+          <div className="flex flex-col gap-3 border-t border-neutral-200 p-4">
             <Feld nr={BLOECKE[0]} hilfe={BLOECKE[0].hilfe}>
               <Auswahl wert={wahl.art ?? ""} platzhalter="Handlung wählen"
                 optionen={aktionen.map((id) => ({ wert: id, text: ART[id]?.label ?? id }))}
@@ -254,7 +261,7 @@ export default function PromptBaukasten() {
                 value={wahl.zusatz ?? ""}
                 onChange={(e) => setze({ zusatz: e.target.value })}
                 placeholder="z. B. Schweiß auf der Haut"
-                className="rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-100"
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900"
               />
             </Feld>
 
@@ -271,14 +278,41 @@ export default function PromptBaukasten() {
           <Wand2 size={16} /> Prompt bauen
         </button>
         <button type="button" onClick={nurNegativ}
-          className="rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-800">
+          className="rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-800 hover:bg-neutral-100">
           Nur Negativ
         </button>
         <button type="button" onClick={zuruecksetzen}
-          className="inline-flex items-center gap-2 rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800">
+          className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100">
           <RotateCcw size={16} /> Zurücksetzen
         </button>
       </div>
+
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-neutral-700">Prompt</span>
+        <textarea
+          ref={promptRef}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          rows={8}
+          placeholder="Prompt hier schreiben oder oben bauen"
+          className="w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm text-neutral-900"
+        />
+      </label>
+
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-neutral-700">Negativ-Prompt</span>
+        <textarea
+          ref={negativRef}
+          value={negativ}
+          onChange={(e) => setNegativ(e.target.value)}
+          rows={4}
+          placeholder="Was nicht ins Bild soll, z. B. keine Schrift, keine fremden Personen"
+          className="w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm text-neutral-700"
+        />
+        <span className="text-[11px] text-neutral-500">
+          Wird beim Senden als „Negative: …“ angehängt.
+        </span>
+      </label>
     </div>
   );
 }
@@ -286,7 +320,7 @@ export default function PromptBaukasten() {
 function Feld({ nr, hilfe, children }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-neutral-300">
+      <span className="text-xs font-medium text-neutral-800">
         {nr.nr}. {nr.label}
       </span>
       {children}
@@ -300,7 +334,7 @@ function Auswahl({ wert, platzhalter, optionen, bei }) {
     <select
       value={wert}
       onChange={(e) => bei(e.target.value)}
-      className="rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-100"
+      className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900"
     >
       <option value="">{platzhalter}</option>
       {optionen.map((o) => (
