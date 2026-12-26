@@ -54,9 +54,9 @@ export default function Sidebar({ onNavigate }) {
         <Link to="/prompts" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Bookmark className="h-[18px] w-[18px]" /> Prompt-Bibliothek
         </Link>
-        <Link to="/promptstudio" onClick={guard} activeProps={ACTIVE} className={ITEM}>
+        <a href="/promptstudio" onClick={onNavigate} className={ITEM}>
           <PenLine className="h-[18px] w-[18px]" /> Prompt-Werkstatt
-        </Link>
+        </a>
         <Link to="/toys" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Package className="h-[18px] w-[18px]" /> Toys
         </Link>
