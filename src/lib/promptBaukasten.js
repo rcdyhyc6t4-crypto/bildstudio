@@ -1,7 +1,6 @@
 // src/lib/promptBaukasten.js
 // Aufbau des Baukastens. Die Texte liegen in promptBloecke.js.
-// Was sich ausschließt, steht in den Achsen: eine Pose erlaubt nur bestimmte
-// Kameraachsen, eine Aktion mit belegten Händen nimmt POV und Draufsicht heraus.
+// Tiefenstufen hängen am Werkzeug, damit dort nicht Eichel steht, wo ein Dildo ist.
 
 import { ART_ORDER, BLOECKE } from "@/lib/promptBloecke";
 
@@ -48,14 +47,14 @@ export const LOOKS = [
 
 export const ART = BLOECKE;
 
-export const LEER = { art: "vag", womit: "penis", quelle: "pov", cam: "hand_flash", ref: "none", pose: 0, action: 0, depth: 0, focus: "junction", look: "flash", extra: "" };
+export const LEER = { art: "vag", womit: "penis", quelle: "pov", cam: "hand_flash", ref: "none", pose: 0, action: 0, depth: 1, focus: "junction", look: "flash", extra: "" };
 
 // Was geht noch, was fliegt raus. Alles, was nicht in den Listen steht, ist nicht wählbar.
 export function plan(state) {
   const artId = ART[state.art] ? state.art : "vag";
   const art = ART[artId];
 
-  // Das Werkzeug bestimmt Anatomie und Negativ. Ohne Wahl das erste.
+  // Das Werkzeug bestimmt Anatomie, Negativ und die Tiefenstufen. Ohne Wahl das erste.
   const werkzeug = art.werkzeuge.find((eintrag) => eintrag.id === state.womit) ?? art.werkzeuge[0];
 
   const poseIdx = art.poses[state.pose] ? state.pose : 0;
@@ -84,13 +83,15 @@ export function plan(state) {
   const focusList = FOCUS.filter((entry) => !(entry.needsFace && cam.axis === "macro"));
   const focus = focusList.find((entry) => entry.id === state.focus) ?? focusList[0];
 
-  const depth = art.depths[state.depth] ? state.depth : 0;
+  // Die Tiefe kommt aus dem Werkzeug, nicht aus der Spielart.
+  const depths = werkzeug.depths;
+  const depth = depths[state.depth] ? state.depth : depths.findIndex((entry) => entry.key === werkzeug.depthDefault);
   const look = LOOKS.find((entry) => entry.id === state.look) ?? LOOKS[0];
 
   return {
     art, artId, werkzeug, werkzeuge: art.werkzeuge,
     pose, poseIdx, action, actIdx, quellen, quelle, cams, cam, refs, ref,
-    focusList, focus, depths: art.depths, depth, looks: LOOKS, look,
+    focusList, focus, depths, depth: depth < 0 ? 0 : depth, looks: LOOKS, look,
     extra: state.extra ?? "",
   };
 }
@@ -112,10 +113,11 @@ export function buildNegative(p) {
   return p.werkzeug.neg + ", " + NEGREF;
 }
 
-// Starttiefe der Spielart: der hinterlegte Standard, sonst die erste Stufe.
-export function startTiefe(artId) {
+// Starttiefe des Werkzeugs: der hinterlegte Standard, sonst die erste Stufe.
+export function startTiefe(artId, womit) {
   const art = ART[artId];
   if (!art) return 0;
-  const index = art.depths.findIndex((depth) => depth.key === art.depthDefault);
+  const werkzeug = art.werkzeuge.find((eintrag) => eintrag.id === womit) ?? art.werkzeuge[0];
+  const index = werkzeug.depths.findIndex((entry) => entry.key === werkzeug.depthDefault);
   return index < 0 ? 0 : index;
 }
