@@ -8,29 +8,28 @@ export const ART_ORDER = [
   "stehen_bett", "hand", "brueste", "schenkel", "zwei_maenner", "anal_ihn",
 ];
 
-// Reihenfolge von oben nach unten: erst was zu sehen ist, dann wie fotografiert wird,
-// dann das Beiwerk. Jedes Feld wird über key angesprochen, nie über Index.
 export const BLOECKE = [
   { key: "refs", nr: 1, label: "Wer ist im Bild", hilfe: "Zuerst die Personen. Sie bestimmen, welche Handlungen überhaupt zur Auswahl stehen. Wechselst du sie, fällt alles darunter weg, was nicht mehr passt." },
   { key: "art", nr: 2, label: "Was passiert", hilfe: "Die Spielart bestimmt Werkzeug, Tiefe, Ort und Haltung. Alles darunter richtet sich danach." },
   { key: "werkzeug", nr: 3, label: "Womit", hilfe: "Nur wenn die Handlung Werkzeuge hat. Jedes Werkzeug bringt eigene Tiefen und ein eigenes Negativ mit." },
   { key: "tiefe", nr: 4, label: "Wie tief", hilfe: "Steht als Geometrie im Prompt und am Ende noch einmal als harte Vorgabe. Die Haltungen behaupten selbst keine Tiefe mehr." },
-  { key: "ort", nr: 5, label: "Wo genau", hilfe: "Der Ort ist eine konkrete Position, kein Raum. Er filtert die Haltungen, nicht umgekehrt." },
+  { key: "ort", nr: 5, label: "Wo genau", hilfe: "Der Ort ist eine konkrete Position, kein Raum. Er filtert Haltungen und Quellen, nicht umgekehrt." },
   { key: "stellung", nr: 6, label: "Haltung", hilfe: "Nur Lagen, in denen beide an diesem Ort Platz haben. Die Lage, nicht der Kontakt." },
-  { key: "kamera", nr: 7, label: "Kamerawinkel", hilfe: "Nur Winkel, die zu Haltung und Quelle passen. POV fällt weg, wenn beide Hände belegt sind oder gefesselt." },
-  { key: "position", nr: 8, label: "Deine Position", hilfe: "Nur bei einer POV-Kamera: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
-  { key: "anschnitt", nr: 9, label: "Anschnitt", hilfe: "Wie viel vom Körper im Bild ist. Muss zum Winkel passen: nah erlaubt Kontakt, weit nicht." },
-  { key: "neben", nr: 10, label: "Freie Hand", hilfe: "Was die freie Hand tut. Bei zwei belegten Händen bleibt keine." },
-  { key: "fesseln", nr: 11, label: "Fesseln", hilfe: "Nur was der Ort hergibt. Handfesseln nehmen die POV-Kamera weg." },
-  { key: "kleidung", nr: 12, label: "Kleidung", hilfe: "Was sie noch anhat. Kommt nach dem Fesseln, weil Fesseln am Körper sitzt." },
-  { key: "fluessig", nr: 13, label: "Flüssigkeit", hilfe: "Squirt nur, wenn die Vulva im Bild ist. Sperma nur, wenn ein Penis im Spiel ist." },
-  { key: "menge", nr: 14, label: "Menge", hilfe: "Nur wenn es Flüssigkeit gibt. Standard ist wenig." },
-  { key: "aufnahme", nr: 15, label: "Aufnahme", hilfe: "Heimlich heißt: sie merkt nichts, schief, zu eng, Rauschen. „Erwischt“ braucht ihr Gesicht im Bild." },
-  { key: "blick", nr: 16, label: "Ihr Blick", hilfe: "In die Kamera nur, wenn sie nicht heimlich fotografiert wird und ihr Gesicht im Bild ist." },
-  { key: "ausdruck", nr: 17, label: "Ausdruck", hilfe: "Nur bei erwischt." },
-  { key: "look", nr: 18, label: "Licht", hilfe: "Handyoptik. Kein Blitz, wenn Flüssigkeit im Bild ist." },
-  { key: "focus", nr: 19, label: "Schärfe", hilfe: "Worauf die Kamera scharf stellt. Gesicht nur, wenn es im Bild ist." },
-  { key: "zusatz", nr: 20, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
+  { key: "quelle", nr: 7, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder aus der Ferne. Aus der Ferne heißt: niemand hält, niemand ist im Bild, die Kamera steht auf Abstand." },
+  { key: "kamera", nr: 8, label: "Kamerawinkel", hilfe: "Nur Winkel, die zu Haltung und Quelle passen. Von der Totale bis dicht am Kontakt." },
+  { key: "position", nr: 9, label: "Deine Position", hilfe: "Nur bei einer POV-Kamera: neben ihr, vor ihr, vor dem Bett oder hinter ihr." },
+  { key: "anschnitt", nr: 10, label: "Anschnitt", hilfe: "Wie viel vom Körper im Bild ist. „Ganzer Körper“ zeigt die ganze Szene mit Raum." },
+  { key: "neben", nr: 11, label: "Freie Hand", hilfe: "Was die freie Hand tut. Bei zwei belegten Händen bleibt keine." },
+  { key: "fesseln", nr: 12, label: "Fesseln", hilfe: "Nur was der Ort hergibt. Handfesseln nehmen die POV-Kamera weg, aus der Ferne bleibt sie möglich." },
+  { key: "kleidung", nr: 13, label: "Kleidung", hilfe: "Was sie noch anhat. Kommt nach dem Fesseln, weil Fesseln am Körper sitzt." },
+  { key: "fluessig", nr: 14, label: "Flüssigkeit", hilfe: "Squirt nur, wenn die Vulva im Bild ist. Sperma nur, wenn ein Penis im Spiel ist." },
+  { key: "menge", nr: 15, label: "Menge", hilfe: "Nur wenn es Flüssigkeit gibt. Standard ist wenig." },
+  { key: "aufnahme", nr: 16, label: "Aufnahme", hilfe: "Heimlich heißt: sie merkt nichts, schief, zu eng, Rauschen. „Erwischt“ braucht ihr Gesicht im Bild." },
+  { key: "blick", nr: 17, label: "Ihr Blick", hilfe: "In die Kamera nur, wenn sie nicht heimlich fotografiert wird und ihr Gesicht im Bild ist." },
+  { key: "ausdruck", nr: 18, label: "Ausdruck", hilfe: "Nur bei erwischt." },
+  { key: "look", nr: 19, label: "Licht", hilfe: "Handyoptik. Kein Blitz, wenn Flüssigkeit im Bild ist." },
+  { key: "focus", nr: 20, label: "Schärfe", hilfe: "Worauf die Kamera scharf stellt. Gesicht nur, wenn es im Bild ist." },
+  { key: "zusatz", nr: 21, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const EN = {
@@ -107,6 +106,7 @@ export const EN = {
   "du filmst": "you yourself, in your own hand",
   "sie filmt": "her",
   "Dritter filmt": "a third person",
+  "aus der Ferne": "nobody, the phone left standing at a distance",
 
   "überrascht": "surprised",
   "ertappt": "caught",
@@ -150,6 +150,9 @@ export const ORTE = [
 export const ENG = [
   "Fahrersitz", "Beifahrersitz", "Rückbank", "Kofferraum", "Aufzug", "Dusche", "Umkleide",
 ];
+
+// Orte ohne Ablage: dort kann die Kamera nicht stehen.
+export const OHNE_FERN = ["Dusche", "Aufzug"];
 
 const LIEG = [
   "Bett", "Couch", "Sessel", "Bad", "Arbeitsplatte", "Waschmaschine",
@@ -198,6 +201,13 @@ export const NEGPOV = [
   "no third person angle",
   "no visible phone",
   "no wide room view",
+];
+
+export const NEGFERN = [
+  "no hand holding the phone",
+  "no arm in frame",
+  "no selfie angle",
+  "no phone in the frame",
 ];
 
 export const NEGFLUID = [
@@ -262,6 +272,16 @@ export const CAMS = {
   sie_hinten_tief: { label: "Sie filmt von hinten tief", winkel: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge", solo: "phone in her own hand low behind her, pointing forward and up, her thigh along the edge" },
   sie_arm: { label: "Sie filmt mit ausgestrecktem Arm", winkel: "phone in her own hand at arm's length away from her, wider framing, the contact small in the middle", solo: "phone in her own hand at arm's length, wider framing, her body small in the middle" },
   sie_nah: { label: "Sie filmt dicht am Kontakt", winkel: "phone in her own hand right beside the contact, her fingers along the edge, wide angle distortion", solo: "phone in her own hand right beside the contact, her fingers along the edge" },
+
+  fern_totale: { label: "Totale aus der Ferne, ganze Szene mit Raum", fern: "phone left standing three to four steps away, the whole scene inside the frame including the room around it, both bodies complete from head to feet, nobody holding it" },
+  fern_weit_tief: { label: "Weit weg am Boden, von unten", fern: "phone left standing on the floor far away, pointing slightly up, the whole scene inside the frame, nobody holding it" },
+  fern_halb: { label: "Aus der Ferne auf Hüfthöhe", fern: "phone left standing a step away on a surface at hip height, the contact centred, both bodies in frame, nobody holding it" },
+  fern_vorn: { label: "Aus der Ferne von vorn", fern: "phone left standing in front of them a step away, looking back at the scene, nobody holding it" },
+  fern_hinten: { label: "Aus der Ferne von hinten", fern: "phone left standing behind them a step away, looking forward over the near body, nobody holding it" },
+  fern_hoch: { label: "Erhöht von oben, Übersicht", fern: "phone left standing up on a shelf or ledge above them, looking down over the whole scene, nobody holding it" },
+  fern_schief: { label: "Aus der Ferne, schief aufgestellt", fern: "phone left standing propped and tilted on a surface, the frame slightly crooked, nobody holding it" },
+  fern_nah: { label: "Aus der Ferne dicht am Kontakt", fern: "phone left standing right beside the contact on the same surface, close, nobody holding it" },
+  fern_handy: { label: "Aus der Ferne, Handy selbst im Bild", fern: "phone left standing a step away, the phone itself small in the lower corner of the frame, nobody holding it" },
 };
 
 export const SELF_CAMERAS = [
@@ -280,22 +300,32 @@ export const HER_CAMERAS = [
   "sie_oben", "sie_hinten", "sie_hinten_tief", "sie_arm", "sie_nah",
 ];
 
+export const FERN_CAMERAS = [
+  "fern_totale", "fern_weit_tief", "fern_halb", "fern_vorn",
+  "fern_hinten", "fern_hoch", "fern_schief", "fern_nah", "fern_handy",
+];
+
+// Weite Fernwinkel: dort geht kein Ausschnitt, dort geht die ganze Szene.
+export const WEIT_FERN = ["fern_totale", "fern_weit_tief", "fern_hoch"];
+
 export const NAH_CAMS = [
-  "macro", "pov_nah", "sie_nah", "cam_third_nah",
+  "macro", "pov_nah", "sie_nah", "cam_third_nah", "fern_nah",
   "seitlich_tief", "vorn_tief", "hinten_tief", "pov_ruecken", "pov_low",
 ];
 
-export const WEIT_CAMS = ["pov_arm", "sie_arm", "cam_third_hoch", "oben"];
+export const WEIT_CAMS = [
+  "pov_arm", "sie_arm", "cam_third_hoch", "oben",
+  "fern_totale", "fern_weit_tief", "fern_hoch",
+];
 
-// Von oben blickt man über die Rücken. Ob nur die Eichel anliegt, ist nicht zu sehen.
-export const VON_OBEN = ["oben", "cam_third_hoch"];
+export const VON_OBEN = ["oben", "cam_third_hoch", "fern_hoch"];
 
 export const POV_ACHSEN = SELF_CAMERAS;
 export const POV_AUS = [];
 
-export const QUELLEN = ["du filmst", "sie filmt", "Dritter filmt"];
+export const QUELLEN = ["du filmst", "sie filmt", "Dritter filmt", "aus der Ferne"];
 
-export const SOURCE_CAMERAS = [SELF_CAMERAS, HER_CAMERAS, THIRD_CAMERAS];
+export const SOURCE_CAMERAS = [SELF_CAMERAS, HER_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS];
 
 export const STELLUNGEN = ["liegen", "sitzen", "kanten", "wand", "stehen"];
 
@@ -308,7 +338,7 @@ export const SCHAERFE = ["Kontakt und Gesicht", "Kontakt", "Gesicht", "Körper",
 export const LOOKS = ["Tageslicht", "Abendlicht", "Kunstlicht", "Kerze", "Dämmerung", "Blitz"];
 
 export const ANSCHNITT = [
-  { id: "ganz", label: "ganzer Körper", text: "", neg: [] },
+  { id: "ganz", label: "ganzer Körper, ganze Szene", text: "", neg: [] },
   {
     id: "oberkoerper", label: "Oberkörper und Kopf",
     text: "framed from the waist up, her face and chest fill the frame",
@@ -382,8 +412,6 @@ export const LEER = {
 };
 
 // ---------- Tiefen ----------
-// {Z} ist das Ziel der Handlung. Die Stufen beschreiben den Kontakt.
-// Die Haltungen beschreiben nur die Lage, nie den Kontakt.
 
 export const D_PENIS = [
   ["Eichel", "penis_eichel",
@@ -481,7 +509,6 @@ export const D_ZUNGE_HIM = [
 ];
 
 // ---------- Handlungen ----------
-// Haltungen beschreiben nur die Lage. Kein Kontakt, keine Tiefe, kein Kissen.
 
 const D_NAH = ["pov_nah", "pov_arm"];
 const DRITT = ["cam_third", "cam_third_low", "cam_third_hoch", "cam_third_seitlich", "cam_third_hinten", "cam_third_nah"];
