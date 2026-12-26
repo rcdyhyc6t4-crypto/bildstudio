@@ -1,180 +1,151 @@
 // src/lib/promptPruefer.js
-// Prüft einen Prompt vor dem Senden. Ergänzt nur, formuliert nicht um,
-// sortiert die Abschnitte und kürzt notfalls am Ende. Nie in der Mitte.
+// Prüft einen gebauten Prompt vor dem Übernehmen. Ergänzt nur, formuliert nicht um,
+// sortiert die Abschnitte in die feste Reihenfolge und kürzt notfalls am Ende.
+// Gekürzt wird nie in der Mitte: erst der Look, dann die Schärfe, dann der Zusatz.
 
 import { ART, NEGREF } from "@/lib/promptBaukasten";
 
 const GRENZE = 1000;
 
-const SPUREN = [
-  ["solo", /\bwoman alone\b|\bshe alone\b|\bher own (?:hand|fingers)\b|\bhis hand instead of hers\b/i],
-  ["handjob", /\bhandjob\b|\bher (?:fist|fingers|hand) (?:closed|wrapped)\b|\bfist closed\b|\bpre-cum\b/i],
-  ["fingering", /\bfingering\b|\bhis\b[^.,]{0,12}\b(?:fingers|hand|palm)\b/i],
-  ["anal", /\banal\b|\banus\b|\banilingus\b/i],
-  ["oral", /\boral\b|\bmouth\b|\blips\b|\btongue\b|\bthroat\b|\bcorona\b/i],
-  ["vag", /\bvaginal\b|\bvulva\b|\blabia\b|\bclitoris\b|\bvagina\b|\bcunnilingus\b/i],
-];
+const IDENTITAET = "SAME WOMAN as in the reference images: identical face, identical hair, identical body, same moles. Do not beautify.";
+const MARKE = /SAME WOMAN/i;
 
-const WERKZEUG_SPUREN = [
-  ["zunge", /\btongue\b|\bcunnilingus\b|\banilingus\b/i],
-  ["dildo", /\bdildo\b/i],
-  ["finger", /\bher own (?:hand|fingers)\b|\bhis (?:fingers|hand|palm)\b|\bfingertips\b|\bknuckles\b/i],
-  ["hand", /\bher (?:fist|hand) (?:closed|wrapped)\b|\bfist closed\b/i],
-];
+const KAMERA = /\b(?:POV smartphone|Amateur phone|Macro detail|Frame grab|Camera (?:above|from|straight|low|in profile|behind|very close))\b/i;
+const TIEFE = /\bInsertion depth\s*:/i;
+const ANATOMIE = /\bAnatomically correct\b/i;
+const SCHAERFE = /\b(?:Sharpest area|Junction sharpest|Shallow depth of field)\b/i;
+const LOOK = /\b(?:Harsh flash|Flat contrast|Warm ceiling lamp|Morning light through|Single warm lamp)\b/i;
+const REFERENZ = /\bReferences\s*:/i;
+const NEGATIV = /\b(?:Negative|Negativ|Exclude|Excluded|Avoid)\s*:/i;
 
-const PERSONEN = /^(?:a man and a woman|a woman alone)\b/i;
-const KAMERA = /\bphoto\b|\bsnapshot\b|\bframe grab\b|\bmacro detail\b|\bphotograph\b/i;
-const SCHAERFE = /\bsharpest\b|\bout of focus\b|\bdepth of field\b/i;
-const LOOK = /\bblack falloff\b|\bflat contrast\b|\bceiling lamp\b|\bmorning light\b|\bdark edges\b/i;
-const REFERENZ = /^\s*references:/i;
-const ANATOMIE = /\banatomically correct\b/i;
-const NEGATIV = /^-?\s*(?:negative|negativ):/i;
+const sorte = (absatz) => {
+  if (NEGATIV.test(absatz)) return "negativ";
+  if (TIEFE.test(absatz)) return "tiefe";
+  if (ANATOMIE.test(absatz)) return "anatomie";
+  if (SCHAERFE.test(absatz)) return "schaerfe";
+  if (LOOK.test(absatz)) return "look";
+  if (REFERENZ.test(absatz)) return "referenz";
+  if (KAMERA.test(absatz)) return "kamera";
+  return "rest";
+};
 
-const KLEIN = (text) => text.toLowerCase();
-const OHNE_PUNKT = (text) => text.replace(/[,.\s]+$/, "");
+const ORDNUNG = ["rest", "kamera", "referenz", "tiefe", "anatomie", "schaerfe", "look"];
 
-export function spielartFinden(text) {
-  for (const [art, spuren] of SPUREN) {
-    if (spuren.test(text)) return art;
+const NEGATIV_ZEICHEN = /[,;\n]/;
+
+// Nur Kopffehler fallen bei Makro weg: dort ist kein Kopf im Bild.
+const KOPF = /duplicate head|two faces|second head|hair across the face|changed face|swapped people/i;
+
+const aufraeumen = (text) => String(text ?? "")
+  .replace(/```[a-z]*/gi, " ")
+  .replace(/[""]/g, "\"")
+  .replace(/[–—]/g, "-")
+  .replace(/[ \t]{2,}/g, " ")
+  .replace(/\s+([.,;:])/g, "$1")
+  .replace(/\.{2,}/g, ".")
+  .trim();
+
+const saeubern = (liste) => {
+  const gesehen = new Set();
+  const raus = [];
+  for (const roh of liste) {
+    const eintrag = String(roh ?? "").replace(/^[-•*\s]+/, "").replace(/[.;\s]+$/, "").trim();
+    if (!eintrag) continue;
+    const schluessel = eintrag.toLowerCase();
+    if (gesehen.has(schluessel)) continue;
+    gesehen.add(schluessel);
+    raus.push(eintrag);
   }
-  return null;
-}
+  return raus;
+};
 
-function spielartUeberPose(text) {
-  const klein = KLEIN(text);
-  for (const [art, tabelle] of Object.entries(ART)) {
-    if (tabelle.poses.some((pose) => klein.includes(KLEIN(pose.text)))) return art;
+export function pruefen(roh, { spielart = "", womit = "" } = {}) {
+  const probleme = [];
+  let text = aufraeumen(roh);
+  if (!text) return { prompt: "", negative: "", probleme: ["Der Prompt ist leer."] };
+
+  // 1. Negativ abschneiden: eigenes Feld, nicht Teil des Bildtextes.
+  const negativ = [];
+  const geschnitten = [];
+  for (const absatz of text.split(/\n{2,}/)) {
+    if (NEGATIV.test(absatz)) {
+      const [kopf, ...rest] = absatz.split(NEGATIV);
+      if (kopf.trim()) geschnitten.push(kopf.trim());
+      negativ.push(...rest.join(" ").split(NEGATIV_ZEICHEN));
+      probleme.push("Der Negativ-Teil stand im Prompt und wurde getrennt.");
+    } else {
+      geschnitten.push(absatz.trim());
+    }
   }
-  return null;
-}
+  text = geschnitten.join("\n\n");
 
-function werkzeugFinden(art, text) {
-  for (const [id, spuren] of WERKZEUG_SPUREN) {
-    if (ART[art].werkzeuge.some((eintrag) => eintrag.id === id) && spuren.test(text)) return id;
-  }
-  return null;
-}
-
-// Erkannt wird an den Tiefensätzen des Werkzeugs, dann am Anfang seines Anatomie-Blocks.
-function stufeFinden(werkzeug, absaetze) {
-  for (const depth of werkzeug.depths) {
-    const marke = KLEIN(OHNE_PUNKT(depth.text.split("{L}")[0]));
-    if (marke.length > 5 && absaetze.some((absatz) => KLEIN(absatz).includes(marke))) return depth.key;
-  }
-  for (const absatz of absaetze) {
-    const klein = KLEIN(absatz);
-    const treffer = werkzeug.depths.find((depth) => klein.includes(KLEIN(werkzeug.anat[depth.key].slice(0, 55))));
-    if (treffer) return treffer.key;
-  }
-  return null;
-}
-
-function einordnen(absatz, werkzeug) {
-  if (PERSONEN.test(absatz)) return -1;
-  if (ANATOMIE.test(absatz)) return 4;
-  if (werkzeug.depths.some((depth) => KLEIN(absatz).includes(KLEIN(OHNE_PUNKT(depth.text.split("{L}")[0]))))) return 3;
-  if (REFERENZ.test(absatz)) return 1;
-  if (SCHAERFE.test(absatz)) return 5;
-  if (LOOK.test(absatz)) return 6;
-  if (KAMERA.test(absatz)) return 0;
-  return 2;
-}
-
-export function pruefen(text, { art, womit, tiefe, negativ } = {}) {
-  const roh = String(text ?? "").trim();
-  if (!roh) return { prompt: "", negative: String(negativ ?? ""), ergaenzt: [] };
-
-  const erkannt = (ART[art] ? art : null) ?? spielartFinden(roh) ?? spielartUeberPose(roh);
-  if (!erkannt) {
-    return { prompt: roh, negative: String(negativ ?? ""), ergaenzt: [], hinweis: "Spielart nicht erkannt, nichts ergänzt." };
+  // 2. Sortieren. Alles Unbekannte bleibt vorn als Einleitung.
+  const eimer = { rest: [], kamera: [], referenz: [], tiefe: [], anatomie: [], schaerfe: [], look: [] };
+  for (const absatz of text.split(/\n{2,}/)) {
+    const sauber = absatz.trim();
+    if (!sauber) continue;
+    eimer[sorte(sauber)].push(sauber);
   }
 
-  const werkzeug = ART[erkannt].werkzeuge.find((eintrag) => eintrag.id === womit)
-    ?? ART[erkannt].werkzeuge.find((eintrag) => eintrag.id === werkzeugFinden(erkannt, roh))
-    ?? ART[erkannt].werkzeuge[0];
+  // 3. Genau ein Identitätsblock, vorn.
+  const alle = ORDNUNG.flatMap((name) => eimer[name]);
+  const hatIdentitaet = alle.some((absatz) => MARKE.test(absatz));
+  const rest = eimer.rest.join(" ").trim();
+  eimer.rest = [];
+  const kopf = [hatIdentitaet ? rest : `${IDENTITAET} ${rest.replace(IDENTITAET, "").trim()}`.trim()];
+  if (!hatIdentitaet) probleme.push("Der Identitätsblock fehlte und wurde vorangestellt.");
 
-  const negativTeile = [];
-  const absaetze = roh
-    .replace(/\s+-?\s*(?:Negative|Negativ):\s*/gi, "\n\nNegative: ")
-    .split(/\n{2,}/).map((teil) => teil.trim()).filter(Boolean).filter((absatz) => {
-      if (NEGATIV.test(absatz)) {
-        negativTeile.push(absatz.replace(NEGATIV, "").trim());
-        return false;
+  // 4. Tiefensatz mit genau einem Punkt.
+  eimer.tiefe = eimer.tiefe.map((absatz) => {
+    const satz = absatz.trim();
+    if (/[.!?]$/.test(satz)) return satz;
+    probleme.push("Der Tiefensatz endete ohne Punkt.");
+    return `${satz}.`;
+  });
+
+  // 5. Negativ: Werkzeug-Block aus der Auswahl, allgemeine Fehler, keine Doppelungen.
+  const art = ART[spielart];
+  const werkzeug = art?.werkzeuge?.find((eintrag) => eintrag.id === womit) ?? art?.werkzeuge?.[0];
+  if (werkzeug?.neg) negativ.unshift(werkzeug.neg);
+  const makro = /\bno faces\b|\bMacro detail\b/i.test(text);
+  negativ.push(...(makro ? NEGREF.split(/,\s*/).filter((eintrag) => !KOPF.test(eintrag)) : NEGREF.split(/,\s*/)));
+  if (!negativ.length) probleme.push("Es stand kein Negativ im Prompt.");
+
+  let negativText = saeubern(negativ).join(", ");
+  if (negativText.length > 600) {
+    negativText = negativText.slice(0, 600).replace(/,\s*[^,]*$/, "");
+    probleme.push("Das Negativ war zu lang und wurde auf 600 Zeichen gekürzt.");
+  }
+
+  // 6. Zusammensetzen in fester Reihenfolge.
+  const teile = () => [
+    ...kopf,
+    ...eimer.kamera,
+    ...eimer.referenz,
+    ...eimer.tiefe,
+    ...eimer.anatomie,
+    ...eimer.schaerfe,
+    ...eimer.look,
+  ].filter(Boolean);
+
+  let prompt = teile().join("\n\n");
+
+  // 7. Kürzen am Ende, nie in der Mitte.
+  if (prompt.length > GRENZE) {
+    eimer.look = [];
+    prompt = teile().join("\n\n");
+    probleme.push("Zu lang: der Look fiel weg.");
+    if (prompt.length > GRENZE) {
+      eimer.schaerfe = [];
+      prompt = teile().join("\n\n");
+      probleme.push("Zu lang: auch die Schärfe fiel weg.");
+      if (prompt.length > GRENZE && eimer.rest.length) {
+        eimer.rest = [];
+        prompt = teile().join("\n\n");
+        probleme.push("Zu lang: auch der Zusatz fiel weg.");
       }
-      return true;
-    });
-
-  const stufeKey = (werkzeug.depths.some((depth) => depth.key === tiefe) ? tiefe : null)
-    ?? stufeFinden(werkzeug, absaetze)
-    ?? werkzeug.depthDefault;
-  const stufe = werkzeug.depths.find((depth) => depth.key === stufeKey) ?? werkzeug.depths[0];
-
-  const ergaenzt = [];
-  const nach = (platz) => absaetze.filter((absatz) => einordnen(absatz, werkzeug) === platz);
-
-  let personen = nach(-1).join(" ");
-  if (!personen) {
-    personen = ART[erkannt].personen === "her" ? "A woman alone." : "A man and a woman.";
-    ergaenzt.push("Personenzeile ergänzt");
+    }
   }
 
-  const kamera = nach(0).join(" ");
-  const referenz = nach(1).join(" ");
-  const pose = nach(2).join(" ");
-  const schaerfe = nach(5).join(" ");
-  const look = nach(6).join(" ");
-
-  const poseTreffer = ART[erkannt].poses.find((eintrag) => KLEIN(pose).includes(KLEIN(eintrag.text)));
-  const anker = poseTreffer?.contact ?? ART[erkannt].poses[0].contact;
-
-  let tiefenSatz = nach(3).join(" ");
-  if (!tiefenSatz) {
-    const fuehrung = ["vag", "anal", "oral"].includes(erkannt) ? "Insertion depth: " : "Depth: ";
-    tiefenSatz = fuehrung + stufe.text.replace("{L}", anker).replace(/\.+$/, "") + ".";
-    ergaenzt.push("Tiefensatz ergänzt");
-  }
-
-  let anatomie = nach(4).join("\n\n");
-  if (!anatomie) {
-    anatomie = werkzeug.anat[stufe.key] ?? werkzeug.anat[werkzeug.depthDefault];
-    ergaenzt.push("Anatomie-Block ergänzt");
-  }
-
-  let teile = [
-    { platz: -1, wert: personen },
-    { platz: 0, wert: kamera },
-    { platz: 1, wert: referenz },
-    { platz: 2, wert: pose },
-    { platz: 3, wert: tiefenSatz },
-    { platz: 4, wert: anatomie },
-    { platz: 5, wert: schaerfe },
-    { platz: 6, wert: look },
-  ].filter((teil) => teil.wert);
-
-  const zusammen = () => teile.map((teil) => teil.wert).join("\n\n");
-  let ausgabe = zusammen();
-
-  if (ausgabe.length > GRENZE && teile.some((teil) => teil.platz === 6)) {
-    teile = teile.filter((teil) => teil.platz !== 6);
-    ergaenzt.push("Look gekürzt");
-    ausgabe = zusammen();
-  }
-  if (ausgabe.length > GRENZE && teile.some((teil) => teil.platz === 5)) {
-    teile = teile.filter((teil) => teil.platz !== 5);
-    ergaenzt.push("Schärfe gekürzt");
-    ausgabe = zusammen();
-  }
-
-  let negativText = [String(negativ ?? "").trim(), negativTeile.join(", ")].filter(Boolean).join(", ");
-  if (negativTeile.length) ergaenzt.push("Negativ aus dem Prompt übernommen");
-  if (!negativText) {
-    negativText = werkzeug.neg + (referenz ? ", " + NEGREF : "");
-    ergaenzt.push("Negativ gestellt");
-  }
-
-  const hinweis = ausgabe.length > GRENZE
-    ? `Noch ${ausgabe.length} Zeichen: Anatomie und Tiefensatz bleiben, es wird nicht weiter gekürzt.`
-    : undefined;
-
-  return { prompt: ausgabe, negative: negativText, ergaenzt, hinweis, art: erkannt, womit: werkzeug.id, tiefe: stufe.key };
+  return { prompt: prompt.trim(), negative: negativText, probleme };
 }
