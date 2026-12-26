@@ -1,6 +1,7 @@
 // src/lib/promptBaukasten.js
 // Logik des Baukastens: Plan, Prompt, Negativ.
 // Der Prompt wird aus Bausteinen zusammengesetzt, nie umformuliert.
+// Auswahltexte deutsch, Prompt-Text englisch.
 // Reihenfolge: Personen, Ort, Pose, Kleidung, Tiefe, Winkel, Position, Aufnahme, Ausdruck, Anatomie, Handlung, Fesseln, Flüssigkeit, Menge, Look, Fokus, Kontrolle, Extras.
 
 import {
@@ -36,7 +37,8 @@ export const CAMS = {
   macro: { label: "Makro, ganz nah", quellen: ["her", "third"], achse: "macro", winkel: "Camera very close on the contact point, frame filled by the two bodies, shallow angle, no face in frame." },
 };
 
-export const REFS = ["nur sie", "sie und er", "sie und zwei Männer", "nur er"];
+// 0 nur sie · 1 sie und er · 2 sie und zwei Männer · 3 nur er · 4 sie, er außerhalb des Bildes
+export const REFS = ["nur sie", "sie und er", "sie und zwei Männer", "nur er", "sie, er nicht im Bild"];
 
 export const FOCUS = [
   { id: "contact", label: "Kontaktpunkt" },
@@ -140,7 +142,6 @@ export function fluessigFuer(art, refs, cam) {
   });
 }
 
-// Heimlich heißt: niemand schaut in die Linse. Erwischt heißt: sie schaut, aber erschrocken.
 export function aktionenFuer(art, werkzeug, pose, refs, gefesselt, heimlich) {
   const beide = refs !== 0;
   return (art?.actions ?? []).filter((aktion) => {
@@ -166,7 +167,15 @@ export function positionenFuer(pose, ortId, cam) {
 
 export function leereWahl(artId) {
   const werkzeug = startWerkzeug(artId);
-  return { ...LEER, art: artId, werkzeug, pose: startPose(artId), tiefe: startTiefe(artId, werkzeug), ort: startOrt(artId) };
+  return {
+    ...LEER,
+    art: artId,
+    werkzeug,
+    pose: startPose(artId),
+    tiefe: startTiefe(artId, werkzeug),
+    ort: startOrt(artId),
+    refs: ART[artId]?.personen === "her" ? 0 : 1,
+  };
 }
 
 export function plan(state) {
@@ -178,7 +187,7 @@ export function plan(state) {
   const poses = posesFuer(art, ort?.id);
   const pose = poses.find((entry) => entry.id === state.pose) ?? poses[0];
 
-  const refsWahl = art.personen === "her" ? 0 : (state.refs ?? 1);
+  const refsWahl = state.refs ?? 1;
   const fesselnWahl = state.fesseln ?? "keine";
   const gefesselt = fesselnWahl !== "keine";
   const aufnahmeWahl = state.aufnahme ?? "normal";
@@ -224,15 +233,17 @@ export function plan(state) {
   const positionen = state.quelle === "him" && cam ? positionenFuer(pose, ort?.id, cam.id) : [];
   const position = positionen.find((entry) => entry.id === state.position) ?? positionen[0] ?? null;
 
-  const refs = art.personen === "her" ? [{ id: 0, label: "nur sie" }] : REFS.map((label, index) => ({ id: index, label }));
+  const refs = REFS.map((label, index) => ({ id: index, label }));
 
-  const personen = art.personen === "her" || refsWahl === 0
+  const personen = refsWahl === 0
     ? "A woman alone."
     : refsWahl === 3
       ? "A man alone."
       : refsWahl === 2
         ? "A woman and two men."
-        : "A man and a woman.";
+        : refsWahl === 4
+          ? "A woman in frame, a man with her whose body stays out of frame."
+          : "A man and a woman.";
 
   const zweiter = refsWahl === 2 ? (ZWEI_MANN[pose.gruppe] ?? "") : "";
 
@@ -258,7 +269,7 @@ export function uebersicht(state) {
       const rest = erlaubt.filter((achse) => !POV_ACHSEN.includes(achse));
       return {
         id: pose.id,
-        kurz: pose.text.split(",")[0],
+        kurz: pose.label,
         frei: p.belegt === 0 ? erlaubt : rest,
         mitHand: p.belegt > 0 ? [...rest, ...pov] : [],
       };
@@ -327,10 +338,12 @@ export function buildNegative(state) {
   if (p.erwischt) teile.push(NEGERWISCHT);
   teile.push(NEGREF);
   if (p.art.personen === "her") {
-    teile.unshift(state.quelle === "him" ? "penis inside her" : "second person, second person's hand, penis inside her");
+    if (p.refsWahl === 4) teile.unshift("penis inside her, his torso in frame");
+    else teile.unshift(state.quelle === "him" ? "penis inside her" : "second person, second person's hand, penis inside her");
   }
   if (p.refsWahl === 2) teile.push("only two people, missing third person");
   if (p.refsWahl === 3) teile.push("woman in frame, female body");
+  if (p.refsWahl === 4) teile.push("his whole body in frame, his face");
   if (state.cam === "macro") teile.push("full body, wide shot");
   if (state.focus === "face") teile.push("cropped face, head out of frame");
 
@@ -343,7 +356,7 @@ export function buildNegative(state) {
 
 export function kurz(state) {
   const p = plan(state);
-  return [p.personen, p.ort?.label, p.pose.text, p.kleidung?.label, p.fesseln?.label, p.fluessig?.label, p.menge?.label, p.aufnahme?.label, p.ausdruck?.label, p.stufe?.[0], p.position?.label, p.aktion?.text]
+  return [p.personen, p.ort?.label, p.pose.label, p.kleidung?.label, p.fesseln?.label, p.fluessig?.label, p.menge?.label, p.aufnahme?.label, p.ausdruck?.label, p.stufe?.[0], p.position?.label, p.aktion?.label]
     .filter((teil) => teil && teil !== "nackt" && teil !== "nichts gefesselt" && teil !== "nichts" && teil !== "normal, wie abgesprochen")
     .join(" · ");
 }
