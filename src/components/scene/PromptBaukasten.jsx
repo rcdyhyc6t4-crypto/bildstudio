@@ -16,7 +16,6 @@ function laden() {
   return LEER;
 }
 
-// Jedes Feld sagt, was es bewirkt. Nummeriert, damit die Reihenfolge einen Ablauf ergibt.
 const Feld = ({ nummer, label, hilfe, children }) => (
   <div>
     <p className="mb-1 text-[11px] font-medium">
@@ -73,11 +72,17 @@ export default function PromptBaukasten({ onTake, onClose }) {
       <Feld
         nummer="1"
         label="Was passiert?"
-        hilfe="Der Ort. Bestimmt die Tiefenstufen, die Handlungen und den Negativ-Block."
+        hilfe="Der Ort. Bestimmt die Handlungen und den Negativ-Block."
       >
         <Auswahl
           value={p.artId}
-          onChange={(value) => setze({ art: value, pose: 0, action: 0, depth: startTiefe(value), womit: ART[value].werkzeuge[0].id })}
+          onChange={(value) => setze({
+            art: value,
+            pose: 0,
+            action: 0,
+            womit: ART[value].werkzeuge[0].id,
+            depth: startTiefe(value, ART[value].werkzeuge[0].id),
+          })}
         >
           {ART_ORDER.map((id) => <option key={id} value={id}>{ART[id].label}</option>)}
         </Auswahl>
@@ -87,9 +92,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Feld
           nummer="2"
           label="Womit?"
-          hilfe="Penis, Dildo, Finger oder Zunge. Jedes Werkzeug hat einen eigenen Anatomie-Block und ein eigenes Negativ: beim Dildo steht kein Penis im Negativ, bei den Fingern kein Schaft."
+          hilfe="Penis, Dildo, Finger oder Zunge. Jedes Werkzeug hat eigene Tiefenstufen, einen eigenen Anatomie-Block und ein eigenes Negativ: beim Dildo steht kein Penis im Negativ, bei der Zunge kein Schaft."
         >
-          <Auswahl value={p.werkzeug.id} onChange={(value) => setze({ womit: value })}>
+          <Auswahl
+            value={p.werkzeug.id}
+            onChange={(value) => setze({ womit: value, depth: startTiefe(p.artId, value) })}
+          >
             {p.werkzeuge.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
           </Auswahl>
         </Feld>
@@ -178,7 +186,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         <Feld
           nummer="8"
           label="Wie weit drin?"
-          hilfe="Wie viel drin ist. Danach richtet sich, welcher Anatomie-Block eingesetzt wird."
+          hilfe="Wie viel drin ist. Die Stufen richten sich nach dem Werkzeug: beim Dildo steht Spitze, beim Penis Eichel, bei der Zunge Zungenspitze."
         >
           <Auswahl value={p.depth} onChange={(value) => setze({ depth: Number(value) })}>
             {p.depths.map((depth, index) => <option key={depth.key} value={index}>{depth.label}</option>)}
