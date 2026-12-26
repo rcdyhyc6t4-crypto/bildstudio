@@ -3,7 +3,7 @@ import {
   ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, GRENZE, LEER, LOOKS,
   NAH_CAMS, NEG_MAX, NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGPOV, NEGREF,
   ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS,
-  WEIT_CAMS, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
+  VON_OBEN, WEIT_CAMS, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
   FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
   POSITIONEN, SCHAERFE,
 } from "./promptBloecke";
@@ -21,15 +21,18 @@ const ART_SAFE = new Proxy(ART, {
 
 export { ART_SAFE as ART };
 
-// Nur echte Handfesseln. "gespreizt" fesselt die Beine, die Hände bleiben frei.
 const HANDFESSELN = [
   "Hände über dem Kopf", "Hände festgebunden", "Hände auf dem Rücken", "an den Stuhl",
 ];
 
 const OHNE_VULVA = ["oral", "hand", "brueste", "schenkel"];
-
-// Orte, vor denen es ein "vor dem Bett" gibt.
 const VOR_BETT = ["Bett", "Couch", "Hotelzimmer", "Sessel"];
+
+// Handlungen, bei denen die Eichel am Kontakt liegt und von oben nicht zu sehen ist.
+const SPUERBAR = [
+  "solo", "fingern", "dildo", "lecken", "oral", "anal", "reiten",
+  "stehen_bett", "zwei_maenner", "anal_ihn",
+];
 
 function en(wert) {
   if (!wert) return "";
@@ -74,18 +77,28 @@ function haendeBelegt(wahl) {
   return Boolean(wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln));
 }
 
+// Die Haltung darf eine eigene Tiefenliste mitbringen, sonst gilt die der Handlung.
+function tiefenListe(wahl) {
+  const art = artVon(wahl);
+  if (!art) return [];
+  if (wahl?.werkzeug) return art[wahl.werkzeug]?.tiefe ?? [];
+  const pose = poseVon(wahl);
+  return pose?.tiefe ?? art.tiefe ?? [];
+}
+
 function zielVon(wahl) {
   const art = artVon(wahl);
+  const pose = poseVon(wahl);
   if (!art) return "her opening";
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.ziel) return art[wahl.werkzeug].ziel;
-  return art.ziel ?? "her opening";
+  return pose?.ziel ?? art.ziel ?? "her opening";
 }
 
 function mitZiel(satz, wahl) {
   return String(satz ?? "").replace(/\{Z\}/g, zielVon(wahl));
 }
 
-// ---------- Stufen von oben nach unten ----------
+// ---------- Stufen ----------
 
 export function aktionenFuer(wahl) {
   const r = wahl?.refs;
@@ -137,7 +150,21 @@ export function kamerasFuer(wahl) {
   const erlaubt = SOURCE_CAMERAS[q] ?? SELF_CAMERAS;
   let list = (pose.axes ?? []).filter((a) => erlaubt.includes(a));
   if (haendeBelegt(wahl)) list = list.filter((a) => !POV_ACHSEN.includes(a));
+  // Die Eichel am Kontakt sieht man von oben nicht.
+  if (wahl?.tiefe === 0 && SPUERBAR.includes(wahl?.art)) {
+    list = list.filter((a) => !VON_OBEN.includes(a));
+  }
   return list;
+}
+
+// Tiefenstufen mit Sperre. Stufe 0 fällt weg, wenn die Kamera von oben blickt.
+export function tiefeFuer(wahl) {
+  const vonOben = VON_OBEN.includes(wahl?.kamera) && SPUERBAR.includes(wahl?.art);
+  return tiefenListe(wahl).map((stufe, index) => ({
+    index,
+    label: stufe[0],
+    gesperrt: vonOben && index === 0 ? "Von oben liegt sein Körper davor, die Eichel ist nicht zu sehen." : null,
+  }));
 }
 
 export function positionenFuer(wahl) {
@@ -221,10 +248,8 @@ export function startOrt(wahl) {
 }
 
 function tiefeSatz(wahl) {
-  const art = artVon(wahl);
-  if (!art) return null;
-  const liste = (wahl?.werkzeug ? art[wahl.werkzeug]?.tiefe : art.tiefe) ?? art.tiefe;
-  if (!liste) return null;
+  const liste = tiefenListe(wahl);
+  if (!liste.length) return null;
   const idx = wahl?.tiefe ?? startTiefe(wahl);
   return liste[idx] ?? null;
 }
@@ -239,9 +264,8 @@ function blickSatz(wahl) {
 }
 
 // ---------- Aufräumen ----------
-// Läuft nach jeder Änderung streng von oben nach unten. Was eine obere Auswahl
-// unmöglich macht, fällt weg. Steht eine Quelle ohne Winkel da, sucht sie sich
-// die nächste, die einen hergibt — nie eine leere Kameralliste.
+// Streng von oben nach unten. Was eine obere Auswahl unmöglich macht, fällt weg.
+// Steht eine Quelle ohne Winkel da, sucht sie sich die nächste, die einen hergibt.
 
 export function bereinige(wahl) {
   const w = { ...wahl };
@@ -268,12 +292,11 @@ export function bereinige(wahl) {
   const posen = posesFuer(w);
   if (!w.stellung || !posen.some((p) => p.id === w.stellung)) w.stellung = posen[0]?.id ?? null;
 
-  const tiefen = w.werkzeug ? ART[w.art]?.[w.werkzeug]?.tiefe : ART[w.art]?.tiefe;
-  if (w.tiefe !== null && w.tiefe !== undefined && (!tiefen || w.tiefe >= tiefen.length)) {
+  const tiefen = tiefenListe(w);
+  if (w.tiefe !== null && w.tiefe !== undefined && (!tiefen.length || w.tiefe >= tiefen.length)) {
     w.tiefe = startTiefe(w);
   }
 
-  // Fesseln vor die Kamera: Handfesseln nehmen POV weg.
   const fesseln = fesselnFuer(w);
   if (w.fesseln && !fesseln.includes(w.fesseln)) w.fesseln = null;
 
@@ -323,13 +346,13 @@ export function bereinige(wahl) {
   return w;
 }
 
-// Warum eine Option ausgegraut ist.
 export function grund(feld, wert) {
   if (feld === "refs") return "";
   if (feld === "art") return "Passt nicht zu der Personenzahl.";
   if (feld === "werkzeug") return "Gehört nicht zu dieser Handlung.";
   if (feld === "ort") return "An diesem Ort geht die Handlung nicht.";
   if (feld === "stellung") return "An diesem Ort nicht möglich.";
+  if (feld === "tiefe") return "Von oben liegt sein Körper davor.";
   if (feld === "kamera") return "Für Haltung und Quelle gibt es den Winkel nicht.";
   if (feld === "position") return "Nur bei einer POV-Kamera.";
   if (feld === "anschnitt" && wert === "gesicht") return "Ihr Gesicht ist nur beim Blasen und Lecken am Kontakt.";
