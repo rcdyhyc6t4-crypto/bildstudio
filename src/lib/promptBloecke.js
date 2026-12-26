@@ -1,20 +1,22 @@
 // src/lib/promptBloecke.js
-// Daten des Baukastens: Spielarten, Werkzeuge, Anatomie, Tiefen, Negativ, Posen, Handlungen.
+// Daten des Baukastens: Spielarten, Werkzeuge, Anatomie, Tiefen, Negativ, Orte, Posen, Handlungen.
 //
-// Drei Schichten, strikt getrennt:
-//   1. Geometrie — steht hier, kamerfrei. Gilt aus jedem Winkel.
-//   2. Blickwinkel — steht an der Kamera in promptBaukasten.js.
-//   3. Länge — als Maß in Handbreiten, ebenfalls in der Geometrie.
+// Vier Schichten, strikt getrennt:
+//   1. Ort — steht in ORTE, bestimmt Fläche und Umgebung.
+//   2. Geometrie — steht hier, kamerfrei. Gilt aus jedem Winkel.
+//   3. Blickwinkel — steht an der Kamera in promptBaukasten.js.
+//   4. Länge — als Maß in Handbreiten, ebenfalls in der Geometrie.
 //
 // Jedes Werkzeug verankert seine Wurzel an dem Körper, der tatsächlich dahinter sitzt:
 // Penis an seiner Schambeingegend, Dildo an ihrer Hand, Finger an seiner Handfläche,
 // Zunge an seinem Mund. Ohne Anker schwebt das Objekt vor der Vulva.
 //
-// Pose: id, gruppe (Stellung für Sortierung und Negativ), text, contact, axes, neg.
+// Pose: id, gruppe, text, contact, axes, neg; povUnten bei Posen, in denen er liegt.
 // Aktion: id, label, text, hands, braucht; optional beide, werkzeuge, stellungen, cam.
 // hands: eine Hand belegt, beide: zwei Hände belegt — nur dann fällt POV weg.
-// braucht: "beide" heißt, die Handlung setzt seinen Körper voraus und fällt bei „nur sie" weg.
-// {L} in den Tiefentexten wird durch contact der gewählten Pose ersetzt.
+// Tiefe: [Label, id, Geometrie, Maßsatz, Negativ]. Der Maßsatz steht am Promptende.
+// artig: "contact" heißt Fläche oder Grip statt Eindringen, die Kontrollzeile heißt dort Coverage.
+// {L} in den Tiefentexten wird durch contact der Pose ersetzt, {O} durch den Ort.
 
 export const ART_ORDER = ["vag", "anal", "oral", "solo", "handjob", "fingering", "brust", "schenkel"];
 
@@ -30,8 +32,178 @@ export const STELLUNGEN = [
   "Vornüber",
 ];
 
-// Deine eigene Position beim Fotografieren. Nur bei POV, nur was zur Stellung und
-// zum Ort der Pose passt. Ohne Position wirkt POV wie ein schwebendes Auge.
+// Wo es stattfindet. passt ist der Filter in beide Richtungen. generisch heißt, der Ort
+// trägt jede Pose, die kein eigenes Möbelstück braucht. Ersatzorte benennen im Text,
+// was sie ersetzen, damit das Modell die Kante nicht sucht.
+export const ORTE = [
+  {
+    id: "bett",
+    label: "Bett",
+    noun: "bed",
+    passt: /bed|mattress|pillow|headboard|sheet/i,
+    generisch: true,
+    text: "The scene is on a bed, the sheet pushed aside, the headboard close behind her, mattress sagging under the weight.",
+    neg: "hotel lobby, studio backdrop, sofa",
+  },
+  {
+    id: "hotel",
+    label: "Hotelzimmer",
+    noun: "hotel bed",
+    passt: /bed|mattress|pillow|headboard/i,
+    generisch: true,
+    text: "The scene is in a hotel room, white bedding, a lamp on the nightstand, curtains drawn.",
+    neg: "home clutter, daylight through curtains",
+  },
+  {
+    id: "couch",
+    label: "Couch",
+    noun: "couch",
+    passt: /sofa|armrest|cushion/i,
+    text: "The scene is on a couch, cushions pushed back, the armrest within reach, the fabric creased.",
+    neg: "bed frame, headboard, studio",
+  },
+  {
+    id: "sessel",
+    label: "Sessel",
+    noun: "armchair",
+    passt: /chair|armchair/i,
+    text: "The scene is in an armchair, the seat deep, one armrest beside her, upholstery worn.",
+    neg: "bed, mattress, wide room",
+  },
+  {
+    id: "waschmaschine",
+    label: "Waschmaschine",
+    noun: "washer",
+    passt: /washer|appliance/i,
+    text: "The scene is on top of a washing machine, the metal edge cold under her, the room small and tiled.",
+    neg: "bedroom, soft furniture",
+  },
+  {
+    id: "kommode",
+    label: "Kommode",
+    noun: "dresser",
+    passt: /dresser|wood/i,
+    text: "The scene is at a wooden dresser, the top edge at her hips, the room behind her dark.",
+    neg: "bed, sofa, upholstery",
+  },
+  {
+    id: "kueche",
+    label: "Küche, Arbeitsplatte",
+    noun: "counter",
+    passt: /washer|appliance|dresser|wood|bed|edge/i,
+    text: "The scene is in a kitchen, the worktop edge where a bed edge would be, the counter cold, one lamp on, dishes pushed aside.",
+    neg: "bedroom, carpet, soft furniture",
+  },
+  {
+    id: "schreibtisch",
+    label: "Schreibtisch",
+    noun: "desk",
+    passt: /dresser|wood|bed|edge/i,
+    text: "The scene is at a desk, the desk edge where a bed edge would be, the monitor pushed aside, chair tipped over.",
+    neg: "bedroom, bed sheets, upholstery",
+  },
+  {
+    id: "treppe",
+    label: "Treppe",
+    noun: "step",
+    passt: /bed|edge|wall/i,
+    text: "The scene is on a staircase, the step edge where a bed edge would be, the handrail cold, light falling from above.",
+    neg: "flat floor, bedroom, wide space",
+  },
+  {
+    id: "bad",
+    label: "Badewanne",
+    noun: "tub",
+    passt: /wall|floor|tile|bed|edge/i,
+    text: "The scene is on the edge of a bathtub, the porcelain rim where a bed edge would be, tiles behind her.",
+    neg: "bedroom, carpet, soft light",
+  },
+  {
+    id: "dusche",
+    label: "Dusche",
+    noun: "shower wall",
+    passt: /wall|floor|tile/i,
+    text: "The scene is in a shower, tiles behind her, water running, steam on the lens.",
+    neg: "bedroom, dry tiles, soft light",
+  },
+  {
+    id: "wand",
+    label: "An der Wand",
+    noun: "wall",
+    passt: /wall|plaster|skirting/i,
+    text: "The scene is against a wall, the plaster cool on her skin, feet apart on the floor.",
+    neg: "bed, sofa, furniture behind her",
+  },
+  {
+    id: "flur",
+    label: "Flur",
+    noun: "hallway wall",
+    passt: /wall|plaster|skirting|floor/i,
+    text: "The scene is in a narrow hallway, the wall at her back, a door frame beside her, the ceiling lamp on.",
+    neg: "bedroom, wide room, daylight",
+  },
+  {
+    id: "keller",
+    label: "Keller",
+    noun: "cellar wall",
+    passt: /wall|plaster|skirting|floor/i,
+    text: "The scene is in a cellar, bare wall at her back, a single bulb above, the air cool.",
+    neg: "bedroom, daylight, soft furniture",
+  },
+  {
+    id: "balkon",
+    label: "Balkon",
+    noun: "railing",
+    passt: /wall|bed|mattress|pillow|sofa|cushion|floor/i,
+    text: "The scene is on a balcony at dusk, the railing at her back, the street below, cool air on the skin.",
+    neg: "bedroom, ceiling lamp, indoor wall",
+  },
+  {
+    id: "draussen",
+    label: "Draußen, Decke",
+    noun: "blanket",
+    passt: /bed|mattress|pillow|sofa|cushion|floor/i,
+    generisch: true,
+    text: "The scene is outdoors on a blanket on the ground, grass at the edges, open sky above, daylight.",
+    neg: "indoor ceiling, wallpaper, bedroom",
+  },
+  {
+    id: "park",
+    label: "Park, Decke",
+    noun: "blanket",
+    passt: /bed|mattress|pillow|sofa|cushion|floor/i,
+    text: "The scene is in a park on a blanket, grass around it, daylight through leaves, a path in the background.",
+    neg: "indoor ceiling, wallpaper, bedroom",
+  },
+  {
+    id: "strand",
+    label: "Strand, Handtuch",
+    noun: "towel",
+    passt: /bed|mattress|pillow|sofa|cushion|floor/i,
+    text: "The scene is on a beach on a towel, sand at the edges, low evening light, water in the background.",
+    neg: "indoor ceiling, wallpaper, bedroom",
+  },
+  {
+    id: "boden",
+    label: "Boden",
+    noun: "floor",
+    passt: /floor|rug|bed|mattress|pillow/i,
+    generisch: true,
+    text: "The scene is on the floor, a rug under her, the room around it dark.",
+    neg: "bed frame, headboard, mattress on a frame",
+  },
+  {
+    id: "auto",
+    label: "Auto, Rückbank",
+    noun: "back seat",
+    passt: /bed|mattress|pillow|sofa|cushion|seat/i,
+    generisch: true,
+    text: "The scene is on the back seat of a car, one door open, the seat edge where a bed edge would be, street light from outside, seat fabric under her.",
+    neg: "room, wide space, ceiling",
+  },
+];
+
+// Deine eigene Position beim Fotografieren. Nur bei POV, nur was zu Stellung und Ort passt.
 export const POSITIONEN = [
   {
     id: "neben",
@@ -58,69 +230,70 @@ export const POSITIONEN = [
     gruppen: ["Seitlage", "Bäuchlings", "Kniend", "Sitzend", "Stehend", "Vornüber", "Reitend"],
   },
   {
-    id: "bett",
-    label: "vor dem Bett, stehend",
-    text: "He stands on the floor in front of the bed, the phone at chest height, the mattress edge in the lower frame, her body from the front, slightly from above.",
-    ort: /bed|mattress|pillow|headboard/i,
-  },
-  {
-    id: "stuhl",
-    label: "vor dem Stuhl, stehend",
-    text: "He stands in front of the chair, the phone at chest height, the seat edge in the lower frame, her body from the front.",
-    ort: /chair|armchair|sofa|armrest|cushion/i,
+    id: "davor",
+    label: "davor, stehend",
+    text: "He stands on the floor in front of the {O}, the phone at chest height, the edge of it in the lower frame, her body from the front.",
+    orte: ["bett", "hotel", "couch", "sessel", "waschmaschine", "kommode", "kueche", "schreibtisch", "treppe", "bad", "auto", "draussen", "park", "strand", "balkon"],
   },
   {
     id: "wand",
-    label: "vor der Wand, stehend",
-    text: "He stands in front of her at the wall, the phone at chest height, her shoulders and the plaster behind her in the frame.",
-    ort: /wall|plaster|skirting/i,
+    label: "an der Wand, stehend",
+    text: "He stands in front of her at the wall, the phone at chest height, her shoulders and the wall behind her in the frame.",
+    orte: ["wand", "dusche", "flur", "keller"],
   },
 ];
 
 // Posen, in denen seine Hände den Körper tragen und keine Hand für das Handy bleibt.
 export const POV_AUS = ["stand_haengend"];
 
-// --- Tiefenstufen je Werkzeug. Eigene Beschriftungen, damit Penis und Dildo sich unterscheiden.
+// --- Tiefenstufen je Werkzeug: [Label, id, Geometrie, Maßsatz, Negativ].
+// Der Maßsatz wird am Promptende wiederholt, weil Modelle die Mitte gern überlesen.
 const D_PENIS = [
-  ["nur die Eichel", "tip", "only the glans inside, {L}, the rest of the shaft outside at a shallow angle"],
-  ["halb", "half", "halfway in, {L}, the rear half of the shaft still outside, no more than a hand's width visible"],
-  ["komplett, Anschlag", "deep", "buried to the base, {L}, the base flat against her, no shaft section visible"],
+  ["nur die Eichel", "tip", "only the glans inside, {L}, the rest of the shaft outside at a shallow angle", "only the glans inside, the shaft fully visible outside", "shaft buried while claimed tip only, half the shaft inside"],
+  ["halb", "half", "halfway in, {L}, the rear half of the shaft still outside, no more than a hand's width visible", "at least half the shaft inside, only a hand's width of shaft outside", "only the glans inside while claimed half, full shaft visible"],
+  ["komplett, Anschlag", "deep", "buried to the base, {L}, the base flat against her, no shaft section visible", "buried to the base, nothing of the shaft visible outside", "shaft still visible while claimed buried"],
 ];
 
 const D_DILDO = [
-  ["nur die Spitze", "tip", "only the tip of the dildo inside, {L}, the shaft outside at a shallow angle"],
-  ["halb", "half", "halfway in, {L}, the rear half of the dildo still outside, no more than a hand's width visible"],
-  ["komplett", "deep", "pushed in to the base, {L}, the base at her opening, nothing of the shaft visible"],
+  ["nur die Spitze", "tip", "only the tip of the dildo inside, {L}, the shaft outside at a shallow angle", "only the tip inside, the whole shaft outside", "dildo half inserted while claimed tip only"],
+  ["halb", "half", "halfway in, {L}, the rear half of the dildo still outside, no more than a hand's width visible", "at least half the toy inside, only a hand's width outside", "only the tip inside while claimed half"],
+  ["komplett", "deep", "pushed in to the base, {L}, the base at her opening, nothing of the shaft visible", "pushed to the base, nothing of the toy visible outside", "toy still visible outside while claimed deep"],
 ];
 
 const D_FINGER = [
-  ["Fingerspitzen am Eingang", "rim", "fingertips at her opening, {L}, the hand outside"],
-  ["zwei Finger drin", "inside", "two fingers inside to the second knuckle, {L}, the palm outside"],
-  ["Handfläche an der Vulva", "palm", "his palm flat on her, fingers buried, {L}"],
+  ["Fingerspitzen am Eingang", "rim", "fingertips at her opening, {L}, the hand outside", "fingertips at the opening, the hand outside", "fingers buried while claimed fingertips only"],
+  ["zwei Finger drin", "inside", "two fingers inside to the second knuckle, {L}, the palm outside", "two fingers inside to the second knuckle", "fingertips only while claimed two fingers inside"],
+  ["Handfläche an der Vulva", "palm", "his palm flat on her, fingers buried, {L}", "palm flat on her, fingers buried", "palm away from her while claimed flat on her"],
 ];
 
 const D_ZUNGE = [
-  ["Zungenspitze", "rim", "the tip of his tongue at her opening, {L}, his mouth just outside"],
-  ["Zunge drin", "inside", "his tongue inside her, {L}, his mouth against her"],
-  ["Zunge tief", "deep", "his tongue pushed in as far as it reaches, {L}, his mouth pressed flat on her"],
+  ["Zungenspitze", "rim", "the tip of his tongue at her opening, {L}, his mouth just outside", "the tip of his tongue at the opening, his mouth outside", "tongue deep while claimed tip only"],
+  ["Zunge drin", "inside", "his tongue inside her, {L}, his mouth against her", "his tongue inside her, his mouth on her", "tongue outside while claimed inside"],
+  ["Zunge tief", "deep", "his tongue pushed in as far as it reaches, {L}, his mouth pressed flat on her", "his tongue as deep as it reaches, his mouth pressed flat", "tongue only at the rim while claimed deep"],
 ];
 
 const D_ORAL = [
-  ["Lippen", "lips", "only the glans between her lips, {L}, the shaft outside"],
-  ["Eichel", "head", "the glans in her mouth, {L}, no more than a hand's width of shaft outside her lips"],
-  ["halb", "half", "halfway in her mouth, {L}, the hand's width mark at her lips"],
-  ["komplett, Anschlag", "deep", "buried to the base, {L}, her nose at his body, nothing of the shaft visible"],
+  ["Lippen", "lips", "only the glans between her lips, {L}, the shaft outside", "only the glans between her lips, the shaft outside", "half the shaft in her mouth while claimed lips only"],
+  ["Eichel", "head", "the glans in her mouth, {L}, no more than a hand's width of shaft outside her lips", "the glans in her mouth, no more than a hand's width of shaft outside her lips", "shaft fully visible while claimed in her mouth"],
+  ["halb", "half", "halfway in her mouth, {L}, the hand's width mark at her lips", "at least half the shaft in her mouth, only a hand's width outside her lips", "only the glans in her mouth while claimed half"],
+  ["komplett, Anschlag", "deep", "buried to the base, {L}, her nose at his body, nothing of the shaft visible", "buried to the base, her nose at his body, no shaft visible outside her lips", "shaft visible outside her lips while claimed deep"],
+];
+
+const D_HAND = [
+  ["nur die Eichel", "tip", "only the glans held between her fingers, {L}, the shaft free below", "only the glans held, the shaft free below her hand", "fist closed around the whole shaft while claimed glans only"],
+  ["halb", "half", "her fist closed around the lower half of the shaft, {L}, the glans free above her hand", "her fist around half the shaft, the glans free", "fist at the glans only while claimed half"],
+  ["ganz in der Faust", "deep", "her fist closed at his body, {L}, the whole shaft in her hand, only the glans free above her thumb", "her fist at his body, only the glans free", "shaft half free while claimed fully gripped"],
 ];
 
 const D_BRUST = [
-  ["Schaft zwischen den Brüsten", "press", "the shaft pressed flat in the fold between her breasts, {L}, the glans just above them"],
-  ["Eichel zwischen den Lippen", "lips", "the glans pushed up between her breasts to her lips, {L}, her mouth on it"],
+  ["Schaft zwischen den Brüsten", "press", "the shaft pressed flat in the fold between her breasts, {L}, the glans just above them", "the shaft in the fold, the glans just above her breasts", "shaft above her chest while claimed in the fold"],
+  ["Eichel zwischen den Lippen", "lips", "the glans pushed up between her breasts to her lips, {L}, her mouth on it", "the glans at her lips, her mouth on it", "glans above her breasts while claimed at her lips"],
 ];
 
 const D_SCHENKEL = [
-  ["Schaft zwischen den Schenkeln", "press", "the shaft flat in the fold of her closed thighs, {L}, the glans just in front"],
-  ["Eichel an der Vulva", "slip", "the shaft between her thighs, the glans slipping at her opening, {L}"],
-  ["Eichel zwischen den Lippen", "lips", "the shaft between her thighs, the glans held between her labia, {L}"],
+  ["Schaft zwischen den Schenkeln", "press", "the shaft flat in the fold of her closed thighs, {L}, the glans just in front", "the shaft in the fold of her thighs, the glans just in front", "shaft outside the thighs while claimed in the fold"],
+  ["Eichel an der Vulva", "slip", "the shaft between her thighs, the glans slipping at her opening, {L}", "the shaft between her thighs, the glans at her opening", "glans away from her opening while claimed at it"],
+  ["Eichel zwischen den Lippen", "lips", "the shaft between her thighs, the glans held between her labia, {L}", "the glans held between her labia", "glans outside her labia while claimed held"],
 ];
 
 export const BLOECKE = {
@@ -213,7 +386,7 @@ export const BLOECKE = {
       { id: "selbst", label: "sie spielt sich selbst", text: "Her own hand between her legs, fingers working, wrist bent.", hands: false, werkzeuge: ["penis", "dildo"] },
       { id: "gewicht", label: "Gewicht auf ihr", text: "His chest lowered onto her back, weight pressing her into the mattress.", hands: false, braucht: "beide", stellungen: ["Bäuchlings"] },
       { id: "abdruck", label: "Handabdruck", text: "A red handprint on her ass cheek, skin still flushed.", hands: false, stellungen: ["Kniend", "Bäuchlings", "Vornüber"] },
-      { id: "blick", label: "Blick in die Kamera", text: "Her eyes open, straight into the lens, mouth slack.", hands: false, cam: ["front", "pov", "macro"] },
+      { id: "blick", label: "Blick in die Kamera", text: "Her eyes open, straight into the lens, mouth slack.", hands: false, cam: ["front", "pov", "pov_low", "macro"] },
       { id: "zittern", label: "zitternd, außer Atem", text: "Her thighs trembling, breath ragged, sweat running at the temple.", hands: false },
       { id: "hand_haelt", label: "sie hält seine Hand", text: "Her hand over his, fingers laced, pressing it in.", hands: false, braucht: "beide", werkzeuge: ["finger", "zunge"] },
       { id: "kopf_hebt", label: "Kopf gehoben", text: "She lifts her head off the mattress, chin up, throat long.", hands: false, stellungen: ["Bäuchlings", "Kniend", "Vornüber"] },
@@ -362,23 +535,27 @@ export const BLOECKE = {
       { id: "knie_vor_ihm", gruppe: "Kniend", text: "She kneels in front of him, thighs apart on her heels, hands on his hips, chin lifted.", contact: "her lips at the shaft, her nose near his body", axes: ["pov", "side", "front"], neg: "she stands, head level with his chest" },
       { id: "knie_haende_schenkel", gruppe: "Kniend", text: "She kneels upright, hands flat on her own thighs, back straight, chin up.", contact: "her lips at the shaft, throat long", axes: ["pov", "side", "front"], neg: "she leans forward, back rounded" },
       { id: "knie_sofa", gruppe: "Kniend", text: "She kneels on the cushion, forearms on the backrest, he stands in front of her.", contact: "her lips at the shaft, head tipped back", axes: ["pov", "side"], neg: "she sits on the sofa, no cushion under the knees" },
-      { id: "knie_ueber_ihm", gruppe: "Kniend", text: "He lies on his back, she kneels above his hips and leans down over him.", contact: "her lips at the shaft from above", axes: ["side", "front"], neg: "he sits, she kneels on the floor" },
+      { id: "knie_ueber_ihm", gruppe: "Kniend", povUnten: true, text: "He lies on his back, she kneels above his hips and leans down over him, hair falling on his stomach.", contact: "her lips at the shaft from above", axes: ["pov_low", "side", "front"], neg: "he sits, she kneels on the floor" },
+      { id: "knie_seitlich_er_liegt", gruppe: "Kniend", povUnten: true, text: "He lies on his back, she kneels beside his hip and bends over him, one hand flat on his thigh.", contact: "her lips at the shaft from the side", axes: ["pov_low", "side", "macro"], neg: "she kneels between his legs, both upright" },
       { id: "sitz_vor_ihm", gruppe: "Sitzend", text: "She sits on the bed edge in front of him, back straight, one hand around the base.", contact: "her mouth at the shaft, the base in her hand", axes: ["pov", "side", "front"], neg: "she kneels, hips low" },
       { id: "sitz_zwischen_beinen", gruppe: "Sitzend", text: "He sits on the bed edge, she sits on the floor between his knees, hands on his thighs.", contact: "her lips at the shaft, looking up", axes: ["pov", "side", "front"], neg: "she kneels upright, head high" },
       { id: "sitz_zwischen_knien", gruppe: "Sitzend", text: "He sits leaning back on both hands, she kneels forward between his knees, back arched.", contact: "her mouth at the shaft, hands on his thighs", axes: ["pov", "side"], neg: "she sits back on her heels, chest down" },
       { id: "sitz_bettkante_er_steht", gruppe: "Sitzend", text: "He stands, she sits on the bed edge, head tipped back, throat long.", contact: "her lips at the shaft, her throat stretched", axes: ["pov", "side"], neg: "he sits, she stands" },
-      { id: "ruecken_kante", gruppe: "Rückenlage", text: "She lies on her back, head tipped back over the bed edge, throat open, hair hanging.", contact: "her lips at the shaft, upside down", axes: ["side", "front"], neg: "head propped on a pillow, throat closed" },
+      { id: "sitz_zwischen_beinen_er_liegt", gruppe: "Sitzend", povUnten: true, text: "He lies on his back with his knees up and apart, she sits between his thighs and leans down over him, elbows beside his hips.", contact: "her lips at the shaft, her chin at his base", axes: ["pov_low", "front", "side"], neg: "she kneels upright, his legs flat" },
+      { id: "ruecken_kante", gruppe: "Rückenlage", text: "She lies on her back, head tipped back over the bed edge, throat open, hair hanging.", contact: "her lips at the shaft, upside down", axes: ["pov", "side", "front"], neg: "head propped on a pillow, throat closed" },
       { id: "seit_neben_ihm", gruppe: "Seitlage", text: "She lies on her side, head turned to him, he kneels at her head.", contact: "her lips at the shaft, cheek hollow", axes: ["side", "macro"], neg: "she sits, both upright" },
+      { id: "seit_neben_ihm_er_liegt", gruppe: "Seitlage", povUnten: true, text: "He lies on his back, she lies on her side beside him at his hip, propped on one elbow, her free hand at the base.", contact: "her lips at the shaft, her cheek at his hip", axes: ["pov_low", "side", "macro"], neg: "she sits up, far from him" },
       { id: "seit_69_oben", gruppe: "Seitlage", text: "She lies over him the other way round, her hips above his face, elbows on the mattress.", contact: "her lips at the shaft, hips lowered over him", axes: ["behind", "side", "macro"], neg: "hips raised away from his face" },
       { id: "seit_69_unten", gruppe: "Seitlage", text: "He lies over her the other way round, weight on his forearms, her hands at his hips.", contact: "her lips at the shaft from below, hips up", axes: ["side", "front"], neg: "hips lowered, no arch" },
       { id: "stand_vor_ihr", gruppe: "Stehend", text: "He stands in front of her, one knee on the bed, her head tipped back.", contact: "her lips at the shaft, her chin up", axes: ["pov", "side", "front"], neg: "he sits or kneels, head low" },
+      { id: "vornueber_ueber_ihm_er_liegt", gruppe: "Vornüber", povUnten: true, text: "He lies on his back, she is propped over him on both forearms, hair falling, mouth on him.", contact: "her lips at the shaft, her hair on his stomach", axes: ["pov_low", "side", "front"], neg: "she sits back, arms straight" },
     ],
     actions: [
       { id: "haende_frei", label: "Hände frei", text: "Her hands on his thighs.", hands: false, braucht: "beide" },
       { id: "hand_schaft", label: "Hand am Schaft", text: "Her own hand wrapped around the base, moving with her mouth.", hands: false, werkzeuge: ["penis", "dildo"] },
       { id: "kopf_gehalten", label: "er hält ihren Kopf", text: "Both his hands on the sides of her head, holding her steady.", hands: true, beide: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
       { id: "haare", label: "Haare gehalten", text: "His fist in her hair, head held at his hip.", hands: true, braucht: "beide", werkzeuge: ["penis", "dildo"] },
-      { id: "blick_oben", label: "Blick nach oben", text: "Her eyes rolled up to the lens while her mouth works.", hands: false, cam: ["pov", "front", "macro"] },
+      { id: "blick_oben", label: "Blick nach oben", text: "Her eyes rolled up to the lens while her mouth works.", hands: false, cam: ["pov", "pov_low", "front", "macro"] },
       { id: "speichel", label: "Speichel", text: "Saliva running at the corner of her mouth, chin wet.", hands: false },
       { id: "hand_haelt", label: "Hand in seiner", text: "Her free hand holding his, fingers laced.", hands: false, braucht: "beide", stellungen: ["Stehend", "Sitzend"] },
       { id: "stirn_huefte", label: "Stirn an seiner Hüfte", text: "Her forehead resting at his hip, eyes down.", hands: false, stellungen: ["Kniend", "Seitlage"] },
@@ -447,26 +624,29 @@ export const BLOECKE = {
       {
         id: "hand",
         label: "mit seiner Hand",
-        depthDefault: "hand",
-        depths: [],
+        artig: "contact",
+        depthDefault: "half",
+        depths: D_HAND,
         anat: {
-          hand: "Anatomically correct grip: her fist closed around the shaft, the glans free above her thumb and index, the base of the shaft at his body, nothing floating. No more than a hand's width of shaft outside her fist. Lube or pre-cum shining at the glans, contact shadow — no gap, no air.",
+          tip: "Anatomically correct grip: only the glans held between her fingers, her hand just under the corona, the shaft free below, the base at his body, nothing floating. Pre-cum at the glans, contact shadow — no gap, no air.",
+          half: "Anatomically correct grip: her fist closed around the lower half of the shaft, the glans free above her hand, no more than a hand's width of shaft visible, the base at his body, nothing floating. Lube shining on the shaft, contact shadow — no gap, no air.",
+          deep: "Anatomically correct grip: her fist closed at his body, the whole shaft in her hand, only the glans free above her thumb and index, nothing floating. Lube or pre-cum at the glans, contact shadow — no gap, no air.",
         },
         neg: "cock floating, shaft not in her fist, hand without forearm, fingers merged, glans covered while claimed free, toy-like anatomy",
       },
     ],
     poses: [
       { id: "knie_vor_ihm", gruppe: "Kniend", text: "She kneels in front of him, thighs on her heels, looking up.", contact: "her fist at the shaft, her wrist at his hip", axes: ["pov", "side", "front"], neg: "she stands, head at his chest" },
-      { id: "knie_ueber_ihm", gruppe: "Kniend", text: "He lies on his back, she kneels above his thighs, weight back on her heels.", contact: "her fist at the shaft from above, wrist straight", axes: ["side", "front", "macro"], neg: "he sits, she kneels on the floor" },
+      { id: "knie_ueber_ihm", gruppe: "Kniend", povUnten: true, text: "He lies on his back, she kneels above his thighs, weight back on her heels.", contact: "her fist at the shaft from above, wrist straight", axes: ["pov_low", "side", "front", "macro"], neg: "he sits, she kneels on the floor" },
       { id: "seit_neben_ihm", gruppe: "Seitlage", text: "She sits beside him, shoulder to shoulder, leaning in.", contact: "her fist at the shaft, her forearm across his thigh", axes: ["side", "front", "macro"], neg: "she kneels in front, far away" },
-      { id: "seit_kopf_huefte", gruppe: "Seitlage", text: "She lies on her side beside him, head resting at his hip, one arm across his thigh.", contact: "her fist at the shaft, her cheek at his hip", axes: ["side", "macro"], neg: "she sits upright beside him" },
+      { id: "seit_kopf_huefte", gruppe: "Seitlage", povUnten: true, text: "She lies on her side beside him, head resting at his hip, one arm across his thigh.", contact: "her fist at the shaft, her cheek at his hip", axes: ["pov_low", "side", "macro"], neg: "she sits upright beside him" },
       { id: "sitz_zwischen_beinen", gruppe: "Sitzend", text: "He sits leaning back, she sits between his knees, cheek near his thigh.", contact: "her fist at the shaft, looking up", axes: ["pov", "side"], neg: "she stands in front of him" },
       { id: "sitz_hinter_ihm", gruppe: "Sitzend", text: "He sits on the floor between her knees, she sits on the sofa behind him, arms around him.", contact: "her fist at the shaft from behind, her chin at his shoulder", axes: ["front", "side"], neg: "she sits in front of him" },
       { id: "stand_vor_ihm", gruppe: "Stehend", text: "He sits on the bed edge, she stands between his knees, looking down.", contact: "her fist at the shaft, her wrist at his hip", axes: ["side", "front", "pov"], neg: "she kneels, head low" },
-      { id: "vornueber_ueber_ihm", gruppe: "Vornüber", text: "He lies on his back, she is propped on one elbow above him, hair falling.", contact: "her fist at the shaft from above", axes: ["side", "front", "macro"], neg: "she sits back, arms straight" },
+      { id: "vornueber_ueber_ihm", gruppe: "Vornüber", povUnten: true, text: "He lies on his back, she is propped on one elbow above him, hair falling.", contact: "her fist at the shaft from above", axes: ["pov_low", "side", "front", "macro"], neg: "she sits back, arms straight" },
     ],
     actions: [
-      { id: "blick_oben", label: "Blick nach oben", text: "Her eyes up to him or the lens while her hand moves.", hands: false, cam: ["pov", "front", "macro"] },
+      { id: "blick_oben", label: "Blick nach oben", text: "Her eyes up to him or the lens while her hand moves.", hands: false, cam: ["pov", "pov_low", "front", "macro"] },
       { id: "zweite_hand", label: "Hand am Schaft", text: "Her second hand on the base, both hands working.", hands: false },
       { id: "speichel", label: "Speichel", text: "Saliva on the glans, wet shine.", hands: false },
       { id: "er_fuehrt", label: "er hält ihre Hand", text: "His hand over hers, guiding the pace.", hands: true, braucht: "beide" },
@@ -521,6 +701,7 @@ export const BLOECKE = {
       {
         id: "penis",
         label: "mit seinem Penis zwischen den Brüsten",
+        artig: "contact",
         depthDefault: "press",
         depths: D_BRUST,
         anat: {
@@ -532,10 +713,11 @@ export const BLOECKE = {
       {
         id: "finger",
         label: "mit seinen Fingern an den Warzen",
+        artig: "contact",
         depthDefault: "tip",
         depths: [
-          ["Fingerspitzen", "tip", "his fingertips on her nipples, {L}, the hand outside"],
-          ["gekniffen", "pinch", "her nipples pinched between thumb and index, {L}, the hand outside"],
+          ["Fingerspitzen", "tip", "his fingertips on her nipples, {L}, the hand outside", "fingertips on the nipples, the hand outside", "fingers buried while claimed fingertips"],
+          ["gekniffen", "pinch", "her nipples pinched between thumb and index, {L}, the hand outside", "nipples pinched between thumb and index", "open hand while claimed pinched"],
         ],
         anat: {
           tip: "Anatomically correct touch: his fingertips on her nipples, the breast lifted slightly, his palm above, his wrist outside, nothing floating. The areola drawn tight. Contact shadow — no gap, no air.",
@@ -546,10 +728,11 @@ export const BLOECKE = {
       {
         id: "zunge",
         label: "mit seiner Zunge an den Warzen",
+        artig: "contact",
         depthDefault: "tip",
         depths: [
-          ["Zungenspitze", "tip", "the tip of his tongue on her nipple, {L}, his mouth just outside"],
-          ["Zunge breit", "flat", "his tongue flat over the areola, {L}, his mouth pressed on"],
+          ["Zungenspitze", "tip", "the tip of his tongue on her nipple, {L}, his mouth just outside", "the tongue tip on the nipple, his mouth outside", "mouth flat on her while claimed tip"],
+          ["Zunge breit", "flat", "his tongue flat over the areola, {L}, his mouth pressed on", "the tongue flat over the areola, his mouth pressed on", "tongue tip only while claimed flat"],
         ],
         anat: {
           tip: "Anatomically correct touch with the tongue: the tip of his tongue on her nipple, the areola drawn tight, his mouth just outside, her chin below. Wet, contact shadow — no gap, no air.",
@@ -586,6 +769,7 @@ export const BLOECKE = {
       {
         id: "penis",
         label: "mit seinem Penis zwischen den Schenkeln",
+        artig: "contact",
         depthDefault: "press",
         depths: D_SCHENKEL,
         anat: {
