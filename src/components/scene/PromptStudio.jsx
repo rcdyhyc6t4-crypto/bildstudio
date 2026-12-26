@@ -12,7 +12,6 @@ import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import PromptImages from "@/components/scene/PromptImages";
 import PromptResult from "@/components/scene/PromptResult";
 import ToyPicker from "@/components/scene/ToyPicker";
-import ResultPersons from "@/components/assets/ResultPersons";
 import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,6 +107,14 @@ export default function PromptStudio() {
     ? [!hasHer ? "sie" : "", !hasHim ? "ihn" : ""].filter(Boolean)
     : [];
 
+  // Wer im Prompt genannt ist, wird gleich ausgewählt.
+  const pickPersons = (text) => {
+    const count = personsNeeded(text ?? "").count;
+    const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
+    const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
+    setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
+  };
+
   const take = (row) => {
     setSnippet(row);
     // Positiv in das Prompt-Feld, Negativ in sein eigenes Feld.
@@ -115,10 +122,7 @@ export default function PromptStudio() {
     setNegative(row.negative ?? "");
     setResult(null);
     setError(null);
-    const count = personsNeeded(row.text ?? "").count;
-    const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
-    const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
-    setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
+    pickPersons(row.text);
   };
 
   // Was der Baukasten liefert, ersetzt den Text. Eigene Hand ist danach gefragt.
@@ -128,10 +132,7 @@ export default function PromptStudio() {
     setNegative(builtNegative);
     setResult(null);
     setError(null);
-    const count = personsNeeded(builtPrompt).count;
-    const her = sets.find((set) => (set.kind ?? "her") !== "him" && set.is_default) ?? sets.find((set) => (set.kind ?? "her") !== "him");
-    const him = sets.find((set) => set.kind === "him" && set.is_default) ?? sets.find((set) => set.kind === "him");
-    setPersonIds([her?.id, count === 2 ? him?.id : null].filter(Boolean));
+    pickPersons(builtPrompt);
     toast.success("Prompt übernommen.");
   };
 
@@ -336,25 +337,6 @@ export default function PromptStudio() {
               </div>
             </div>
 
-            <div>
-              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt aus der Bibliothek</p>
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Prompt suchen" className="h-11 md:h-9" />
-              <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-1">
-                {!snippets.length && <p className="p-3 text-center text-[13px] text-muted-foreground">Keine Prompts gefunden.</p>}
-                {snippets.map((row) => (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => take(row)}
-                    className={`block w-full rounded-md px-2 py-1.5 text-left text-[13px] transition hover:bg-secondary ${snippet?.id === row.id ? "bg-secondary" : ""}`}
-                  >
-                    <span className="font-medium">{row.title}</span>
-                    <span className="line-clamp-1 text-muted-foreground"> {row.text}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Der Schalter: an heißt, der Text geht so raus, wie er hier steht. */}
             <div className="rounded-xl border bg-secondary/30 p-3">
               <label className="flex items-start gap-2 text-[13px]">
@@ -375,11 +357,25 @@ export default function PromptStudio() {
               </label>
             </div>
 
+            {/* Bauen steht oben: was hier gebaut wird, landet direkt im Feld darunter. */}
+            <div>
+              <Button
+                type="button"
+                className="w-full gap-2"
+                variant={builder ? "secondary" : "default"}
+                onClick={() => setBuilder((open) => !open)}
+              >
+                <Pencil />
+                {builder ? "Baukasten schließen" : "Prompt bauen"}
+              </Button>
+              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
+            </div>
+
             <Textarea
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
               rows={8}
-              placeholder="Prompt hier schreiben oder unten bauen"
+              placeholder="Prompt hier schreiben oder oben bauen"
               className="font-mono text-[12px]"
             />
             <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
@@ -387,11 +383,22 @@ export default function PromptStudio() {
             {!raw && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
 
             <div>
-              <Button type="button" size="sm" variant="outline" className="gap-2" onClick={() => setBuilder((open) => !open)}>
-                <Pencil />
-                {builder ? "Baukasten schließen" : "Prompt bauen"}
-              </Button>
-              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt aus der Bibliothek</p>
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Prompt suchen" className="h-11 md:h-9" />
+              <div className="mt-2 max-h-44 space-y-1 overflow-y-auto rounded-lg border p-1">
+                {!snippets.length && <p className="p-3 text-center text-[13px] text-muted-foreground">Keine Prompts gefunden.</p>}
+                {snippets.map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => take(row)}
+                    className={`block w-full rounded-md px-2 py-1.5 text-left text-[13px] transition hover:bg-secondary ${snippet?.id === row.id ? "bg-secondary" : ""}`}
+                  >
+                    <span className="font-medium">{row.title}</span>
+                    <span className="line-clamp-1 text-muted-foreground"> {row.text}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Nur was der Prompt nicht schon enthält: Umfeld und Spielzeug. */}
