@@ -9,7 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v15";
+const SPEICHER = "baukasten_wahl_v16";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -70,7 +70,11 @@ export default function PromptBaukasten() {
 
   function waehleArt(id) {
     const neu = leereWahl();
-    setWahl({ ...neu, refs: wahl.refs, quelle: wahl.quelle, art: id || null });
+    const probe = { ...neu, refs: wahl.refs, quelle: wahl.quelle, art: id || null };
+    const ort = orteFuer(probe)[0] ?? null;
+    const probe2 = { ...probe, ort };
+    const pose = posesFuer(probe2)[0]?.id ?? null;
+    setWahl({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
   }
 
   function waehleWerkzeug(id) {
@@ -89,6 +93,17 @@ export default function PromptBaukasten() {
     const probe = { ...wahl, stellung: id || null, kamera: null, neben: null };
     const erlaubt = kamerasFuer(probe);
     setWahl({ ...probe, kamera: erlaubt[0] ?? null, tiefe: startTiefe(probe) });
+  }
+
+  function waehleRefs(v) {
+    const neu = v === "" ? null : Number(v);
+    const probe = { ...wahl, refs: neu };
+    if (wahl.art && aktionenFuer(probe).includes(wahl.art)) {
+      setWahl(probe);
+      return;
+    }
+    const frisch = leereWahl();
+    setWahl({ ...frisch, refs: neu, quelle: wahl.quelle });
   }
 
   function spiegele(wert, art) {
@@ -255,7 +270,7 @@ export default function PromptBaukasten() {
             <Feld nr={BLOECKE[15]} hilfe={BLOECKE[15].hilfe}>
               <Auswahl wert={wahl.refs ?? ""} platzhalter="Wer ist im Bild"
                 optionen={REFS.map((r, i) => ({ wert: String(i), text: r }))}
-                bei={(v) => setze({ refs: v === "" ? null : Number(v), art: null, werkzeug: null, ort: null, stellung: null, kamera: null })} />
+                bei={waehleRefs} />
             </Feld>
 
             <Feld nr={BLOECKE[16]} hilfe={BLOECKE[16].hilfe}>
