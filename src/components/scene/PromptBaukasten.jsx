@@ -6,10 +6,10 @@ import {
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, blickFuer, buildNegative,
   buildPrompt, fesselnFuer, fluessigFuer, grund, kamerasFuer, kleidungFuer, kurz,
   leereWahl, lookFuer, nebenFuer, orteFuer, positionenFuer, posesFuer, quellenFuer,
-  schaerfeFuer, startTiefe, uebersicht, werkzeugeFuer,
+  schaerfeFuer, startTiefe, tiefeFuer, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v23";
+const SPEICHER = "baukasten_wahl_v24";
 
 function lade() {
   try {
@@ -35,7 +35,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const stellungen = useMemo(() => posesFuer(wahl), [wahl.art, wahl.werkzeug, wahl.ort]);
   const kameras = useMemo(
     () => kamerasFuer(wahl),
-    [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln, wahl.ort]
+    [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln, wahl.ort, wahl.tiefe]
   );
   const quellen = useMemo(() => quellenFuer(wahl), [wahl.ort]);
   const positionen = useMemo(() => positionenFuer(wahl), [wahl.stellung, wahl.kamera, wahl.ort]);
@@ -47,13 +47,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const blicke = useMemo(() => blickFuer(wahl), [wahl.aufnahme, wahl.art, wahl.kamera]);
   const looke = useMemo(() => lookFuer(wahl), [wahl.fluessig]);
   const schaerfen = useMemo(() => schaerfeFuer(wahl), [wahl.art, wahl.kamera]);
-
-  const tiefen = useMemo(() => {
-    if (!wahl.art) return [];
-    const art = ART[wahl.art];
-    const liste = wahl.werkzeug ? art?.[wahl.werkzeug]?.tiefe : art?.tiefe;
-    return liste ?? [];
-  }, [wahl.art, wahl.werkzeug]);
+  const tiefen = useMemo(() => tiefeFuer(wahl), [wahl.art, wahl.werkzeug, wahl.stellung, wahl.kamera]);
 
   function setze(patch) {
     setWahl((alt) => bereinige({ ...alt, ...patch }));
@@ -173,8 +167,8 @@ export default function PromptBaukasten({ onTake, onClose }) {
             {tiefen.length > 0 && (
               <Feld k="tiefe">
                 <Auswahl wert={wahl.tiefe ?? ""} platzhalter="Wie tief"
-                  optionen={tiefen.map((t, i) => ({ wert: String(i), text: t[0] }))}
-                  bei={(v) => setze({ tiefe: v === "" ? null : Number(v) })} />
+                  optionen={tiefen.map((t) => ({ wert: String(t.index), text: t.label, gesperrt: t.gesperrt }))}
+                  bei={(v) => setze({ tiefe: v === "" ? null : Number(v) })} feld="tiefe" />
               </Feld>
             )}
 
@@ -349,8 +343,13 @@ function Auswahl({ wert, platzhalter, optionen, bei, feld }) {
     >
       <option value="">{platzhalter}</option>
       {optionen.map((o) => (
-        <option key={o.wert} value={o.wert} title={grund(feld, o.wert)}>
-          {o.text}
+        <option
+          key={o.wert}
+          value={o.wert}
+          disabled={Boolean(o.gesperrt)}
+          title={o.gesperrt ?? grund(feld, o.wert)}
+        >
+          {o.gesperrt ? `${o.text} (gesperrt)` : o.text}
         </option>
       ))}
     </select>
