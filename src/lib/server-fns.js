@@ -27,6 +27,9 @@ import { ANATOMY_ITEMS, LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFra
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 import { physicsCheck } from "@/lib/physicsRules";
 
+// Eigener Prompt: true = der Text geht unverändert zurück, ohne Regelwerk und ohne Modell.
+const RAW_PROMPT = true;
+
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
   z.object({ imageId: z.string().max(64) }),
@@ -162,6 +165,22 @@ export const checkPrompts = createServerFn({ method: "POST" })
     if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
     const info = await readEditModelInfo(data.model);
     const limit = info.promptCharacterLimit ?? 1500;
+    // RAW_PROMPT: nichts umbauen, nur Positiv und Negativ trennen.
+    if (RAW_PROMPT) {
+      const items = data.prompts.map((raw) => {
+        const split = splitParts(raw);
+        return {
+          prompt: split.positive.trim(),
+          problems: [],
+          needsTwoPersons: personsNeeded(split.positive).count === 2,
+          negative: split.negative,
+          toys: [],
+          title: "",
+          aspect: data.aspect,
+        };
+      });
+      return { items, limit, hard: hardLimit(limit) };
+    }
     const service = context.getBase44().asServiceRole;
     // Die Spielzeugbilder einmal laden: sonst kostet jeder Prompt einen eigenen Aufruf.
     const knownToys = (await service.entities.ImageAsset.filter({ kind: "toy" }, { limit: 200 }).catch(() => null))?.items ?? [];
