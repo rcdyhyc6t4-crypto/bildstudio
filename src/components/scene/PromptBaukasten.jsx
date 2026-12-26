@@ -1,221 +1,260 @@
 // src/components/scene/PromptBaukasten.jsx
-import { useEffect, useMemo, useState } from "react";
+// Der Baukasten: Auswahlfelder von oben nach unten, nummeriert.
+// Was zur Pose nicht passt, wird nicht ausgegraut, sondern gar nicht erst angeboten.
+// Spielart, Werkzeug, Tiefe und Personen reisen mit, damit die Prüfung sie kennt.
+import { useMemo, useState } from "react";
+import { RotateCcw, Table2, Wand2, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { ART, ART_ORDER, LEER, buildNegative, buildPrompt, plan, startTiefe } from "@/lib/promptBaukasten";
-import { pruefen } from "@/lib/promptPruefer";
+import {
+  ART, ART_ORDER, CAMS, FOCUS, GRENZE, LOOKS, NEG_MAX, QUELLEN, aktionenFuer, buildNegative, buildPrompt, kurz,
+  leereWahl, plan, startTiefe, uebersicht,
+} from "@/lib/promptBaukasten";
 
-const KEY = "prompt_baukasten_v1";
-const NEG_MAX = 600;
+const SPEICHER = "baukasten_wahl";
 
-function laden() {
+const laden = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (saved && typeof saved === "object" && ART[saved.art]) return { ...LEER, ...saved };
+    const roh = localStorage.getItem(SPEICHER);
+    return roh ? { ...leereWahl("vag"), ...JSON.parse(roh) } : leereWahl("vag");
   } catch {
-    /* leer starten */
+    return leereWahl("vag");
   }
-  return LEER;
+};
+
+function Feld({ nummer, titel, hilfe, children }) {
+  return (
+    <div>
+      <p className="mb-1 flex items-baseline gap-1.5 text-[13px]">
+        <span className="text-muted-foreground">{nummer}.</span>
+        <span className="font-medium">{titel}</span>
+      </p>
+      <p className="mb-1.5 text-[11px] leading-snug text-muted-foreground">{hilfe}</p>
+      {children}
+    </div>
+  );
 }
 
-const Feld = ({ nummer, label, hilfe, children }) => (
-  <div>
-    <p className="mb-1 text-[11px] text-muted-foreground">
-      <span className="mr-1 inline-block min-w-4 text-foreground/60">{nummer}</span>
-      {label}
-    </p>
-    {children}
-    {hilfe && <p className="mt-1 text-[11px] leading-snug text-muted-foreground/80">{hilfe}</p>}
-  </div>
-);
+function Wahl({ value, onChange, children, className = "" }) {
+  return (
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={`h-10 w-full rounded-lg border bg-background px-2 text-[13px] ${className}`}
+    >
+      {children}
+    </select>
+  );
+}
 
-const Auswahl = ({ value, onChange, children }) => (
-  <select
-    value={value}
-    onChange={(event) => onChange(event.target.value)}
-    className="h-10 w-full rounded-lg border bg-background px-2 text-[13px]"
-  >
-    {children}
-  </select>
-);
-
-export default function PromptBaukasten({ onTake }) {
-  const [state, setState] = useState(() => {
-    const start = laden();
-    return { ...start, depth: startTiefe(start.art) };
-  });
-  const [hinweis, setHinweis] = useState([]);
+export default function PromptBaukasten({ onTake, onClose }) {
+  const [state, setState] = useState(laden);
+  const [zeigeUebersicht, setZeigeUebersicht] = useState(false);
   const p = useMemo(() => plan(state), [state]);
-  const prompt = useMemo(() => buildPrompt(p), [p]);
-  const negative = useMemo(() => buildNegative(p), [p]);
+  const matrix = useMemo(() => uebersicht(state), [state]);
 
-  useEffect(() => {
+  const setzen = (teil) => setState((current) => {
+    const next = { ...current, ...teil };
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(SPEICHER, JSON.stringify(next));
     } catch {
       /* ohne Zustand weiter */
     }
-  }, [state]);
+    return next;
+  });
 
-  const setze = (patch) => setState((current) => ({ ...current, ...patch }));
-  const zuLang = prompt.length > 1000;
+  const artWechsel = (artId) => {
+    const neu = leereWahl(artId);
+    setzen({ ...neu, quelle: state.quelle, look: state.look, focus: state.focus });
+  };
 
-  // Der Baukasten bleibt offen, damit die Hinweise des Prüfers lesbar bleiben.
-  const uebernehmen = (nurNegativ) => {
-    const geprueft = pruefen(prompt, { spielart: p.artId, womit: p.werkzeug.id });
-    setHinweis(geprueft.probleme);
-    onTake(nurNegativ ? { negative: geprueft.negative } : { prompt: geprueft.prompt, negative: geprueft.negative });
+  const werkzeugWechsel = (werkzeugId) => {
+    const neu = leereWahl(state.art);
+    setzen({ ...neu, werkzeug: werkzeugId, tiefe: startTiefe(state.art, werkzeugId) });
+  };
+
+  // Wechselt die Pose, bleibt die Handlung nur, wenn sie weiter passt.
+  const poseWechsel = (poseId) => {
+    const pose = p.art.poses.find((entry) => entry.id === poseId);
+    const passend = aktionenFuer(p.art, p.werkzeug, pose, p.refsWahl);
+    const behalten = passend.some((aktion) => aktion.id === state.aktion);
+    setzen({ pose: poseId, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+  };
+
+  // Wechselt die Personenzahl, fällt jede Handlung weg, die seinen Körper braucht.
+  const refsWechsel = (wert) => {
+    const refs = Number(wert);
+    const passend = aktionenFuer(p.art, p.werkzeug, p.pose, refs);
+    const behalten = passend.some((aktion) => aktion.id === state.aktion);
+    setzen({ refs, aktion: behalten ? state.aktion : (passend[0]?.id ?? "") });
+  };
+
+  const bauen = (nurNegativ) => {
+    if (!nurNegativ && !p.cam) {
+      toast.error("Für diese Kombination gibt es keinen Winkel. Andere Haltung oder anderen Halter wählen.");
+      return;
+    }
+    const prompt = nurNegativ ? "" : buildPrompt(state);
+    const negative = buildNegative(state);
+    if (!nurNegativ && prompt.length > GRENZE) toast.warning(`Der Prompt ist ${prompt.length} Zeichen lang, die Grenze liegt bei ${GRENZE}.`);
+    if (negative.length > NEG_MAX) toast.warning("Das Negativ ist an der Grenze gekürzt.");
+    onTake({ prompt, negative, art: state.art, tiefe: state.tiefe });
   };
 
   return (
-    <div className="space-y-3 rounded-xl border bg-secondary/30 p-3">
-      <Feld nummer="1" label="Spielart" hilfe="Was passiert. Jede Spielart hat eigene Posen und eigene Werkzeuge.">
-        <Auswahl
-          value={p.artId}
-          onChange={(value) => setze({ art: value, womit: "", pose: 0, action: 0, depth: startTiefe(value) })}
-        >
+    <div className="space-y-3 rounded-xl border bg-secondary/20 p-3">
+      <div className="flex items-center justify-between">
+        <p className="text-[13px] font-medium">Baukasten</p>
+        <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={onClose}>
+          <X className="h-4 w-4" /> zu
+        </Button>
+      </div>
+
+      <Feld nummer="1" titel="Was passiert" hilfe="Die Spielart bestimmt Werkzeuge, Posen und Tiefen. Wechselst du sie, wird der Rest zurückgesetzt.">
+        <Wahl value={state.art} onChange={artWechsel}>
           {ART_ORDER.map((id) => <option key={id} value={id}>{ART[id].label}</option>)}
-        </Auswahl>
+        </Wahl>
       </Feld>
 
-      {p.quellen.length > 1 ? (
-        <div>
-          <p className="mb-1 text-[11px] text-muted-foreground">
-            <span className="mr-1 inline-block min-w-4 text-foreground/60">2</span>
-            Wer hält die Kamera
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {p.quellen.map((quelle) => (
-              <Button
-                key={quelle.id}
-                type="button"
-                size="sm"
-                variant={p.quelle === quelle.id ? "secondary" : "outline"}
-                onClick={() => setze({ quelle: quelle.id })}
-              >
-                {quelle.label}
-              </Button>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] leading-snug text-muted-foreground/80">
-            POV heißt seine Hand am Handy. Ein Dritter steht daneben. Belegte Hände nehmen POV heraus.
-          </p>
-        </div>
-      ) : (
-        <p className="text-[11px] text-muted-foreground">
-          <span className="mr-1 inline-block min-w-4 text-foreground/60">2</span>
-          Kamera: {p.quellen[0].label}
-        </p>
+      {p.art.werkzeuge.length > 1 && (
+        <Feld nummer="2" titel="Womit" hilfe="Jedes Werkzeug hat eigene Anatomie, eigene Tiefen und ein eigenes Negativ.">
+          <Wahl value={state.werkzeug} onChange={werkzeugWechsel}>
+            {p.art.werkzeuge.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+          </Wahl>
+        </Feld>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld nummer="3" label="Kamera" hilfe="Der Winkel entscheidet, wie lang das Objekt im Bild wirkt.">
-          <Auswahl value={p.cam.id} onChange={(value) => setze({ cam: value })}>
-            {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
-          </Auswahl>
-        </Feld>
-        {p.werkzeuge.length > 1 ? (
-          <Feld nummer="4" label="Womit" hilfe="Bestimmt Anatomie und Negativ. Ein Dildo verbietet keinen Penis im Bild, aber den Penis in ihr.">
-            <Auswahl value={p.werkzeug.id} onChange={(value) => setze({ womit: value })}>
-              {p.werkzeuge.map((eintrag) => <option key={eintrag.id} value={eintrag.id}>{eintrag.label}</option>)}
-            </Auswahl>
-          </Feld>
-        ) : (
-          <p className="self-end pb-2 text-[11px] text-muted-foreground">
-            <span className="mr-1 inline-block min-w-4 text-foreground/60">4</span>
-            Womit: {p.werkzeuge[0].label}
-          </p>
-        )}
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld nummer="5" label="Referenz" hilfe="Ohne Referenz bleibt das Gesicht beliebig. @Image1 ist die Frau, @Image2 der Mann.">
-          <Auswahl value={p.ref.id} onChange={(value) => setze({ ref: value })}>
-            {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
-          </Auswahl>
-        </Feld>
-        <Feld nummer="6" label="Pose" hilfe="Die Lage der Körper. Bestimmt, welche Kameras möglich sind.">
-          <Auswahl value={p.poseIdx} onChange={(value) => setze({ pose: Number(value) })}>
-            {p.art.poses.map((pose, index) => <option key={pose.label} value={index}>{pose.label}</option>)}
-          </Auswahl>
-        </Feld>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld nummer="7" label="Handlung" hilfe="Was sich bewegt. Hände, die etwas halten, nehmen POV und Draufsicht heraus.">
-          <Auswahl value={p.actIdx} onChange={(value) => setze({ action: Number(value) })}>
-            {p.art.actions.map((action, index) => <option key={action.label} value={index}>{action.label}</option>)}
-          </Auswahl>
-        </Feld>
-        <Feld nummer="8" label="Wie tief" hilfe="Nur die Stufen, die zu diesem Werkzeug passen. Die sichtbare Länge ist begrenzt.">
-          <Auswahl value={p.depth} onChange={(value) => setze({ depth: Number(value) })}>
-            {p.depths.map((depth, index) => <option key={depth.key} value={index}>{depth.label}</option>)}
-          </Auswahl>
-        </Feld>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Feld nummer="9" label="Schärfe" hilfe="Wo die Schärfe liegt. Bei Makro fällt das Gesicht weg.">
-          <Auswahl value={p.focus.id} onChange={(value) => setze({ focus: value })}>
-            {p.focusList.map((focus) => <option key={focus.id} value={focus.id}>{focus.label}</option>)}
-          </Auswahl>
-        </Feld>
-        <Feld nummer="10" label="Licht und Look" hilfe="Die Lichtsituation. Blitz heißt hart und schwarz abfallend.">
-          <Auswahl value={p.look.id} onChange={(value) => setze({ look: value })}>
-            {p.looks.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
-          </Auswahl>
-        </Feld>
-      </div>
-
-      <Feld nummer="11" label="Zusatz" hilfe="Optional, auf Englisch. Steht als eigener Absatz und fällt beim Kürzen zuerst.">
-        <Input
-          value={p.extra}
-          onChange={(event) => setze({ extra: event.target.value })}
-          placeholder="a pillow under her hips"
-          className="h-10"
-        />
+      <Feld nummer="3" titel="Haltung" hilfe="Nach Stellung sortiert. Die Haltung liefert den Kontaktpunkt, an dem die Tiefe verankert wird.">
+        <Wahl value={state.pose} onChange={poseWechsel}>
+          {p.gruppen.map((gruppe) => (
+            <optgroup key={gruppe.gruppe} label={gruppe.gruppe}>
+              {gruppe.poses.map((pose) => <option key={pose.id} value={pose.id}>{pose.text.split(",")[0]}</option>)}
+            </optgroup>
+          ))}
+        </Wahl>
       </Feld>
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <p className="text-[11px] text-muted-foreground">Vorschau</p>
-          <p className={`text-[11px] ${zuLang ? "text-amber-600" : "text-muted-foreground"}`}>{prompt.length} / 1000</p>
-        </div>
-        <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{prompt}</pre>
-        {zuLang && (
-          <p className="mt-1 text-[11px] text-amber-600">
-            Zu lang. Beim Übernehmen wird am Ende gekürzt: erst der Look, dann die Schärfe, dann der Zusatz.
+      {p.werkzeug.depths.length > 0 && (
+        <Feld nummer="4" titel="Wie tief" hilfe="Die Stufe beschreibt nur die Geometrie. Wie stark es gestaucht wirkt, entscheidet die Kamera.">
+          <Wahl value={state.tiefe} onChange={(wert) => setzen({ tiefe: wert })}>
+            {p.werkzeug.depths.map((stufe) => <option key={stufe[1]} value={stufe[1]}>{stufe[0]}</option>)}
+          </Wahl>
+        </Feld>
+      )}
+
+      <Feld nummer="5" titel="Wer hält das Handy" hilfe="Ein Dritter kann jede Stellung. Sie nur von vorn oder nah. POV fällt weg, sobald beide Hände belegt sind.">
+        <Wahl value={state.quelle} onChange={(wert) => setzen({ quelle: wert })}>
+          {QUELLEN.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="6" titel="Kamerawinkel" hilfe="Hier steht die Perspektive. Jeder Winkel liefert einen anderen Satz, der die Stellung zum Kontaktpunkt beschreibt.">
+        {p.cams.length ? (
+          <Wahl value={p.cam?.id ?? ""} onChange={(wert) => setzen({ cam: wert })}>
+            {p.cams.map((cam) => <option key={cam.id} value={cam.id}>{cam.label}</option>)}
+          </Wahl>
+        ) : (
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
+            Für diese Kombination gibt es keinen Winkel. Andere Haltung oder anderen Halter wählen.
           </p>
         )}
+      </Feld>
+
+      <Feld nummer="7" titel="Nebenhandlung" hilfe="Nur was zu Werkzeug, Stellung, Winkel und Personenzahl passt. Belegte Hände nehmen POV aus der Kameraliste.">
+        {p.aktionen.length ? (
+          <Wahl value={p.aktion?.id ?? ""} onChange={(wert) => setzen({ aktion: wert })}>
+            {p.aktionen.map((aktion) => <option key={aktion.id} value={aktion.id}>{aktion.label}</option>)}
+          </Wahl>
+        ) : (
+          <p className="rounded-lg border bg-background px-2.5 py-1.5 text-[12px] text-muted-foreground">
+            Für diese Kombination gibt es keine Nebenhandlung.
+          </p>
+        )}
+      </Feld>
+
+      <Feld nummer="8" titel="Wer ist im Bild" hilfe="Nur eine Person, oder sie und er. Bei „nur sie" fallen Handlungen weg, die seinen Körper brauchen.">
+        <Wahl value={state.refs} onChange={refsWechsel}>
+          {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="9" titel="Licht" hilfe="Handyoptik. Kein Studio, kein Blitzlicht-Set.">
+        <Wahl value={state.look} onChange={(wert) => setzen({ look: wert })}>
+          {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="10" titel="Schärfe" hilfe="Worauf die Kamera scharf stellt. Alles andere wird weicher.">
+        <Wahl value={state.focus} onChange={(wert) => setzen({ focus: wert })}>
+          {FOCUS.map((punkt) => <option key={punkt.id} value={punkt.id}>{punkt.label}</option>)}
+        </Wahl>
+      </Feld>
+
+      <Feld nummer="11" titel="Zusatz" hilfe="Freitext, wird wörtlich ans Ende gehängt.">
+        <Input value={state.extras} onChange={(event) => setzen({ extras: event.target.value })} placeholder="z. B. Schweiß auf der Haut" />
+      </Feld>
+
+      <div className="rounded-lg border bg-background/60 p-2 text-[11px] leading-snug text-muted-foreground">
+        {kurz(state)}
       </div>
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <p className="text-[11px] text-muted-foreground">Negativ</p>
-          <p className={`text-[11px] ${negative.length > NEG_MAX ? "text-amber-600" : "text-muted-foreground"}`}>
-            {negative.length} / {NEG_MAX}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="gap-2"
+        onClick={() => setZeigeUebersicht((offen) => !offen)}
+      >
+        <Table2 /> {zeigeUebersicht ? "Übersicht schließen" : "Welche Haltung erlaubt welchen Winkel?"}
+      </Button>
+
+      {zeigeUebersicht && (
+        <div className="overflow-x-auto rounded-lg border bg-background p-2">
+          <table className="w-full text-left text-[11px]">
+            <thead>
+              <tr className="text-muted-foreground">
+                <th className="py-1 pr-2 font-medium">Haltung</th>
+                {Object.entries(CAMS).map(([id, cam]) => (
+                  <th key={id} className="px-1 py-1 text-center font-medium">{cam.label.split(",")[0]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.map((gruppe) => gruppe.poses.map((pose, index) => (
+                <tr key={pose.id} className="border-t">
+                  <td className="py-1 pr-2">
+                    {index === 0 && <span className="text-muted-foreground">{gruppe.gruppe}: </span>}
+                    {pose.kurz}
+                  </td>
+                  {Object.keys(CAMS).map((achse) => {
+                    const frei = pose.frei.includes(achse);
+                    const hand = pose.mitHand.includes(achse);
+                    return (
+                      <td key={achse} className="px-1 py-1 text-center">
+                        {frei ? (hand ? <span className="text-primary">●</span> : <span className="text-amber-600">○</span>) : <span className="text-muted-foreground">–</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              )))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+            ● frei nutzbar · ○ nur ohne belegte Hände · – nicht möglich. Welche Quelle welchen Winkel kann, steht in Feld 5.
           </p>
         </div>
-        <Textarea value={negative} readOnly rows={3} className="font-mono text-[11px]" />
-      </div>
-
-      {hinweis.length > 0 && (
-        <ul className="list-disc space-y-0.5 rounded-lg border bg-background p-2 pl-5 text-[11px] text-muted-foreground">
-          {hinweis.map((eintrag, index) => <li key={`${index}-${eintrag}`}>{eintrag}</li>)}
-        </ul>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => uebernehmen(false)}>Beides übernehmen</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => uebernehmen(true)}>Nur Negativ</Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => { setHinweis([]); setState({ ...LEER, depth: startTiefe(LEER.art) }); }}
-        >
-          Zurücksetzen
+        <Button type="button" size="sm" className="gap-2" onClick={() => bauen(false)}>
+          <Wand2 /> Prompt bauen
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => bauen(true)}>
+          Nur Negativ
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="gap-2" onClick={() => setzen(leereWahl(state.art))}>
+          <RotateCcw /> Zurücksetzen
         </Button>
       </div>
     </div>
