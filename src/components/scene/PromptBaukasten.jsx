@@ -131,8 +131,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
       </div>
 
       <div>
-        <p className="mb-1 text-[11px] text-muted-foreground">Vorschau</p>
-        <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{prompt}</pre>
+        <p className="mb-1 text-[11px] text-muted-foreground">Prompt</p>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{prompt}</pre>
+      </div>
+
+      <div>
+        <p className="mb-1 text-[11px] text-muted-foreground">Negativ · {negative.length} Zeichen</p>
+        <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border bg-background p-3 font-mono text-[11px] leading-relaxed">{negative}</pre>
+        {negative.length > 600 && (
+          <p className="mt-1 text-[11px] text-destructive">Länger als das Feld im Formular. Beim Einfügen wird abgeschnitten.</p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -144,7 +152,18 @@ export default function PromptBaukasten({ onTake, onClose }) {
             if (onClose) onClose();
           }}
         >
-          In Prompt übernehmen
+          Beides übernehmen
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            onTake({ negative });
+            if (onClose) onClose();
+          }}
+        >
+          Nur Negativ
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setState(LEER)}>Zurücksetzen</Button>
       </div>
