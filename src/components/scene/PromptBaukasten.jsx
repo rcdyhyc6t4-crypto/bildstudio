@@ -8,9 +8,8 @@ import {
   positionenFuer, posesFuer, schaerfeFuer, startTiefe, uebersicht,
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
-import PersonenWahl from "./PersonenWahl";
 
-const SPEICHER = "baukasten_wahl_v18";
+const SPEICHER = "baukasten_wahl_v19";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -32,7 +31,7 @@ function lade() {
   }
 }
 
-export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
+export default function PromptBaukasten({ onClose }) {
   const [wahl, setWahl] = useState(lade);
   const [offen, setOffen] = useState(true);
   const [prompt, setPrompt] = useState("");
@@ -71,14 +70,7 @@ export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
 
   function waehleArt(id) {
     const neu = leereWahl();
-    const probe = {
-      ...neu,
-      refs: wahl.refs,
-      quelle: wahl.quelle,
-      frauBild: wahl.frauBild,
-      mannBild: wahl.mannBild,
-      art: id || null,
-    };
+    const probe = { ...neu, refs: wahl.refs, quelle: wahl.quelle, art: id || null };
     const ort = orteFuer(probe)[0] ?? null;
     const probe2 = { ...probe, ort };
     const pose = posesFuer(probe2)[0]?.id ?? null;
@@ -111,13 +103,7 @@ export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
       return;
     }
     const frisch = leereWahl();
-    setWahl({
-      ...frisch,
-      refs: neu,
-      quelle: wahl.quelle,
-      frauBild: wahl.frauBild,
-      mannBild: wahl.mannBild,
-    });
+    setWahl({ ...frisch, refs: neu, quelle: wahl.quelle });
   }
 
   function spiegele(wert, art) {
@@ -155,7 +141,6 @@ export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
   }
 
   const zeilen = useMemo(() => uebersicht(wahl), [wahl]);
-  const mitMann = wahl.refs === 1 || wahl.refs === 2 || wahl.refs === 3;
 
   return (
     <div className="flex flex-col gap-3">
@@ -288,29 +273,6 @@ export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
                 bei={waehleRefs} />
             </Feld>
 
-            <div className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-              <span className="text-xs font-medium text-neutral-800">
-                16b. Person und Bild
-              </span>
-              <span className="text-[11px] leading-snug text-neutral-500">
-                Bild je Person, unabhängig von der Sichtbarkeit. Wechselst du „Wer ist im Bild“, bleiben die Bilder zugeordnet.
-              </span>
-              <PersonenWahl
-                titel="Sie"
-                wert={wahl.frauBild ?? null}
-                bilder={bilderFrau}
-                bei={(id) => setze({ frauBild: id })}
-              />
-              {mitMann && (
-                <PersonenWahl
-                  titel="Er"
-                  wert={wahl.mannBild ?? null}
-                  bilder={bilderMann}
-                  bei={(id) => setze({ mannBild: id })}
-                />
-              )}
-            </div>
-
             <Feld nr={BLOECKE[16]} hilfe={BLOECKE[16].hilfe}>
               <Auswahl wert={wahl.look ?? ""} platzhalter="Handy, vorhandenes Licht"
                 optionen={LOOKS.map((l) => ({ wert: l, text: l }))}
@@ -352,6 +314,12 @@ export default function PromptBaukasten({ bilderFrau = [], bilderMann = [] }) {
           className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100">
           <RotateCcw size={16} /> Zurücksetzen
         </button>
+        {onClose && (
+          <button type="button" onClick={onClose}
+            className="ml-auto text-sm text-neutral-500 hover:text-neutral-800">
+            schließen
+          </button>
+        )}
       </div>
 
       <label className="flex flex-col gap-1">
