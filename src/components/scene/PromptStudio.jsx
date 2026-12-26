@@ -2,11 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkPlus, Loader2, Pencil, Send } from "lucide-react";
-import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import NegativeField from "@/components/prompt/NegativeField";
 import SaveSnippetDialog from "@/components/prompts/SaveSnippetDialog";
-import PromptAction from "@/components/scene/PromptAction";
 import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import PromptImages from "@/components/scene/PromptImages";
 import PromptResult from "@/components/scene/PromptResult";
@@ -16,32 +14,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { personsNeeded } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
-import { actionOf, positionOf } from "@/lib/promptActions";
-import { pruefen } from "@/lib/promptPruefer";
 import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-// Ablauf: bauen, schreiben, Personen, prüfen, Modell, senden.
-// Ohne Häkchen geht der Prompt roh raus, ohne Rückmeldung vom Server.
-// Personen werden nie vorausgewählt: Frau und Mann stehen getrennt, je eine wird getippt.
-const PRUEF_KEY = "prompt_pruefen";
-
-const pruefStart = () => {
-  try {
-    return localStorage.getItem(PRUEF_KEY) === "1";
-  } catch {
-    return false;
-  }
-};
-
+// Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
+// Der Prompt geht so raus, wie er im Feld steht. Personen werden nie vorausgewählt:
+// Frau und Mann stehen getrennt, je eine wird angetippt.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
-  // Was der Baukasten mitgibt, damit die Prüfung die Stelle kennt.
-  const [lage, setLage] = useState(null);
   const [personIds, setPersonIds] = useState([]);
-  const [position, setPosition] = useState("");
-  const [action, setAction] = useState("");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("1K");
   const [busy, setBusy] = useState(false);
@@ -49,24 +31,13 @@ export default function PromptStudio() {
   const [error, setError] = useState(null);
   const [cost, setCost] = useState(null);
   const [checking, setChecking] = useState(false);
-  const [notes, setNotes] = useState([]);
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
   // Der Baukasten steht oben und ist beim Öffnen schon aufgeklappt.
   const [builder, setBuilder] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [pruefenAn, setPruefen] = useState(pruefStart);
   const queryClient = useQueryClient();
-
-  const setPruefMode = (next) => {
-    setPruefen(next);
-    try {
-      localStorage.setItem(PRUEF_KEY, next ? "1" : "0");
-    } catch {
-      /* ohne Zustand weiter */
-    }
-  };
 
   const { data: setData } = useQuery({
     queryKey: ["identity-sets"],
@@ -96,13 +67,11 @@ export default function PromptStudio() {
     });
   };
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, art, tiefe }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
     if (builtPrompt) {
       setPrompt(builtPrompt);
-      setLage({ art, tiefe });
       setResult(null);
       setError(null);
-      setNotes([]);
       setSaved(false);
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
@@ -175,7 +144,6 @@ export default function PromptStudio() {
     if (!prompt.trim() || !personIds.length || missing.length) return;
     setBusy(true);
     setError(null);
-    setNotes([]);
     try {
       const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
       if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
@@ -188,32 +156,9 @@ export default function PromptStudio() {
         references.push((await assetForEditor(asset)).dataUrl);
       }
 
-      // Ohne Häkchen geht der Text roh raus, nur Aktion und Position hängen dran.
-      let finalPrompt = prompt.trim();
-      let finalNegative = negative;
-      if (pruefenAn) {
-        try {
-          const geprueft = pruefen(prompt, { art: lage?.art, tiefe: lage?.tiefe, negativ: negative });
-          finalPrompt = geprueft.prompt || finalPrompt;
-          finalNegative = geprueft.negative ?? finalNegative;
-          const gemeldet = [...(geprueft.ergaenzt ?? [])];
-          if (geprueft.hinweis) gemeldet.push(geprueft.hinweis);
-          setNotes(gemeldet);
-          setPrompt(finalPrompt);
-          if (geprueft.negative !== negative) setNegative(finalNegative);
-        } catch {
-          // Lieber roh senden als gar nicht.
-          finalPrompt = [prompt.trim(), actionOf(action)?.en, positionOf(position)?.en].filter(Boolean).join("\n\n");
-        }
-      } else {
-        const additions = [];
-        if (actionOf(action)?.en) additions.push(actionOf(action).en);
-        if (positionOf(position)?.en) additions.push(positionOf(position).en);
-        finalPrompt = [finalPrompt, ...additions].filter(Boolean).join("\n\n");
-      }
-
+      const finalPrompt = prompt.trim();
       const response = await editImage({
-        data: { model, prompt: finalPrompt, negative: finalNegative, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect: "auto", resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
@@ -233,7 +178,7 @@ export default function PromptStudio() {
         await base44.entities.PromptSnippet.create({
           title: (finalPrompt.split("\n")[0] || "Prompt").slice(0, 60),
           text: finalPrompt,
-          negative: finalNegative,
+          negative,
           target_model: model,
           tags: [],
           is_favorite: false,
@@ -334,38 +279,7 @@ export default function PromptStudio() {
 
             {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
 
-            {!pruefenAn && <PromptAction position={position} onPosition={setPosition} action={action} onAction={setAction} />}
-
-            {/* Prüfung: ergänzt, formuliert nicht um */}
-            <div className="rounded-xl border bg-secondary/30 p-3">
-              <label className="flex items-start gap-2 text-[13px]">
-                <input
-                  type="checkbox"
-                  checked={pruefenAn}
-                  onChange={(event) => setPruefMode(event.target.checked)}
-                  className="mt-0.5 h-4 w-4"
-                />
-                <span>
-                  Vor dem Senden prüfen und ergänzen
-                  <span className="block text-[12px] text-muted-foreground">
-                    {pruefenAn
-                      ? "Fehlender Tiefensatz und Anatomie-Block werden wortwörtlich ergänzt, die Reihenfolge wird sortiert, zuletzt gekürzt. Umformuliert wird nichts."
-                      : "Der Prompt geht roh raus. Nur Aktion und Position werden angehängt."}
-                  </span>
-                </span>
-              </label>
-            </div>
-
-            {notes.length > 0 && (
-              <div className="rounded-xl border bg-secondary/40 p-3 text-[12px]">
-                <p className="mb-1 font-medium">Vor dem Senden:</p>
-                <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
-                  {notes.map((note) => <li key={note}>{note}</li>)}
-                </ul>
-              </div>
-            )}
-
-            {/* 5. Speichern */}
+            {/* 3. Speichern */}
             <Button
               type="button"
               size="sm"
@@ -377,7 +291,7 @@ export default function PromptStudio() {
               <BookmarkPlus /> In Bibliothek speichern
             </Button>
 
-            {/* 6. Modell und Auflösung */}
+            {/* 4. Modell und Auflösung */}
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
