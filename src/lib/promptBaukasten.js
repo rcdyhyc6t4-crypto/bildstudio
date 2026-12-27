@@ -120,10 +120,17 @@ export function tiefenFuer(wahl) {
   return traeger?.tiefe ?? [];
 }
 
+function quelleIndex(wahl) {
+  const q = wahl?.quelle;
+  if (typeof q === "number") return q;
+  const treffer = QUELLEN.findIndex((e) => e.id === q || e.label === q);
+  return treffer >= 0 ? treffer : 0;
+}
+
 export function kamerasFuer(wahl) {
   const pose = poseVon(wahl);
   if (!pose) return [];
-  const erlaubt = SOURCE_CAMERAS[wahl?.quelle ?? 0] ?? SELF_CAMERAS;
+  const erlaubt = SOURCE_CAMERAS[quelleIndex(wahl)] ?? SELF_CAMERAS;
   const roh = (pose.axes ?? []).map((a) => KAMERA_MAP[a]).filter(Boolean);
   const alle = [...new Set(roh)];
   let list = alle.filter((a) => erlaubt.includes(a));
