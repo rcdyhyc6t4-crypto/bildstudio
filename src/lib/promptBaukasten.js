@@ -68,6 +68,18 @@ function poseVon(wahl) {
   return liste.find((p) => p.id === wahl.stellung) ?? null;
 }
 
+// Hält das Handy jemand anderes, kann dein Kopf im Bild sein. Hältst du es
+// selbst am Auge, nie.
+function seinImBild(wahl) {
+  return (wahl?.quelle ?? 0) !== 0;
+}
+
+// Nur weite Winkel zeigen den Raum. Alles andere ist ein Ausschnitt und darf
+// nicht behaupten, jemand sei ganz zu sehen.
+function raumWeit(wahl) {
+  return wahl?.quelle === 2 || Boolean(wahl?.kamera && WEIT_CAMS.includes(wahl.kamera));
+}
+
 function haendeBelegt(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") return true;
   const pose = poseVon(wahl);
@@ -147,7 +159,8 @@ export function orteFuer(wahl) {
 
 // Was das Bild zeigen kann. Bei Anal bei ihm ist ihr Gesicht Pflicht, beim Makro
 // bleibt nur der Kontakt, bei weiten Winkeln fällt der Kontakt-Ausschnitt weg.
-// Ein eigener Ausschnitt hebt die Ausschnittsfilter auf.
+// Ein eigener Ausschnitt hebt die Ausschnittsfilter auf. Hältst du das Handy
+// selbst, bleibt dein Kopf draußen und "sie und er" fällt weg.
 export function bildFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
@@ -156,6 +169,7 @@ export function bildFuer(wahl) {
   return BILD.filter((b) => {
     if (art.personen && !art.personen.includes(b.refs)) return false;
     if (art.ihrGesicht && !b.ihr) return false;
+    if (!seinImBild(wahl) && b.sein && b.ihr) return false;
     if (eigener) return true;
     if (kamera === "macro" && b.crop !== "kontakt") return false;
     if (kamera && WEIT_CAMS.includes(kamera) && b.crop === "kontakt") return false;
@@ -461,16 +475,21 @@ function refsText(wahl) {
   const b = bildSatz(wahl);
   if (!b) return "";
   const eng = anschnittId(wahl) !== "ganz";
+  const weit = !eng && raumWeit(wahl);
   switch (b.refs) {
     case 0:
     case 4:
       return "exactly one woman in frame, nobody else visible";
     case 1:
-      return eng
-        ? "one woman and one man"
-        : "one woman and one man, both fully visible in the room";
+      if (eng) return "one woman and one man";
+      return weit
+        ? "one woman and one man, both fully visible in the room"
+        : "one woman and one man, both inside the frame";
     case 2:
-      return eng ? "one woman and two men" : "one woman and two men, all three fully visible in the room";
+      if (eng) return "one woman and two men";
+      return weit
+        ? "one woman and two men, all three fully visible in the room"
+        : "one woman and two men, all three inside the frame";
     case 3:
       return wahl?.art === "anal_ihm"
         ? "one man in frame, the woman behind him"
@@ -521,11 +540,16 @@ export function buildPrompt(wahl) {
   if (framing) fest.push(`framing: ${framing}`);
 
   const b = bildSatz(wahl);
+  const hinten = wahl?.art === "anal_ihm" && wahl?.kamera !== "macro";
   if (b) {
+    const sein = Boolean(b.sein) && seinImBild(wahl);
     if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
-    if (b.ihr && b.sein) fest.push("both faces inside the frame");
-    else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
-    else if (b.sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
+    if (hinten) fest.push("her head, her hands and the contact are the subject in the middle of the frame, his backside runs away towards the top edge, his legs only frame the edges");
+    if (b.ihr && sein) {
+      fest.push(hinten ? "his face small in the background, out of focus" : "both faces inside the frame");
+    } else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
+    else if (sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
+    else if (!sein && b.refs === 3) fest.push("his body only, his head out of frame");
   }
 
   if (wahl?.aufnahme === "heimlich") {
@@ -589,6 +613,14 @@ export function buildNegative(wahl) {
 
   if (wahl?.quelle === 2) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
+
+  // Hältst du selbst, kann dein Kopf nicht mit im Bild sein.
+  if (!seinImBild(wahl) && b?.sein) teile.push("no his own head in frame");
+
+  // Bei Anal bei ihm darf nicht der Hintern das Bild übernehmen.
+  if (wahl?.art === "anal_ihm" && wahl?.kamera !== "macro") {
+    teile.push("no backside filling the whole frame", "no extreme foreshortening of the whole lower body");
+  }
 
   if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
