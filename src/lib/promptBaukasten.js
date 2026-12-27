@@ -1,7 +1,7 @@
 // src/lib/promptBaukasten.js
 import {
-  BLOECKE, CAMS, POV_ACHSEN, QUELLEN, SOURCE_CAMERAS, KAMERA_MAP,
-  SELF_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS,
+  BLOECKE, ART_ORDER, CAMS, POV_ACHSEN, QUELLEN, SOURCE_CAMERAS, KAMERA_MAP,
+  SELF_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS, VON_OBEN,
   BILD, ANSCHNITT, ANSCHNITT_NEG, HAENDE, HANDFESSELN, GESICHT,
   LOOKS, FLUESSIG, AUFNAHME,
   NEGREF, NEGPOV, NEGFERN, NEGPENIS, NEGACHSE, NEGDILDO, NEGSICHT,
@@ -12,6 +12,7 @@ import {
 
 export function leereWahl() {
   return {
+    personen: 1,
     art: null,
     spielart: null,
     pose: null,
@@ -70,6 +71,34 @@ export function haendeBelegt(wahl) {
 }
 
 // ---------- Auswahllisten ----------
+
+export function aktionenFuer(wahl) {
+  const anzahl = wahl?.personen ?? null;
+  return ART_ORDER
+    .filter((id) => BLOECKE[id])
+    .filter((id) => anzahl == null || (BLOECKE[id].personen ?? []).includes(anzahl))
+    .map((id) => ({ id, label: BLOECKE[id].label }));
+}
+
+export function spielartenFuer(wahl) {
+  const art = artVon(wahl);
+  if (!art?.werkzeuge) return [];
+  return art.werkzeuge
+    .filter((w) => art[w])
+    .map((w) => ({ id: w, label: art[w].label ?? w }));
+}
+
+export function startArt(wahl) {
+  return aktionenFuer(wahl)[0]?.id ?? null;
+}
+
+export function startSpielart(wahl) {
+  return spielartenFuer(wahl)[0]?.id ?? null;
+}
+
+export function startPose(wahl) {
+  return posesFuer(wahl)[0]?.id ?? null;
+}
 
 export function posesFuer(wahl) {
   const traeger = spielartVon(wahl) ?? artVon(wahl);
@@ -282,7 +311,7 @@ export function pruefen(wahl) {
     fehler.push("Winkel passt nicht zu Haltung oder Quelle");
   }
 
-  if (wahl?.kamera && VON_OBEN_CAMS.includes(wahl.kamera) && wahl?.tiefe === 0) {
+  if (wahl?.kamera && VON_OBEN.includes(wahl.kamera) && wahl?.tiefe === 0) {
     fehler.push("Eichel von oben nicht sichtbar");
   }
 
@@ -326,6 +355,7 @@ export function bereinige(text, max) {
 
 export function stufen(wahl) {
   return [
+    { feld: "personen", wert: wahl?.personen },
     { feld: "art", wert: wahl?.art },
     { feld: "spielart", wert: wahl?.spielart },
     { feld: "pose", wert: wahl?.pose },
@@ -368,8 +398,6 @@ export function plan(wahl) {
     uebersicht: uebersicht(wahl),
   };
 }
-
-const VON_OBEN_CAMS = ["pov_bauch", "cam_third_hoch", "fern"];
 
 export { GRENZE, NEG_MAX };
 
