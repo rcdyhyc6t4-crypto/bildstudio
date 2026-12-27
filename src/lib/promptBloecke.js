@@ -16,7 +16,7 @@ export const BLOECKE = [
   { key: "anschnitt", nr: 5, label: "Ausschnitt", hilfe: "Überschreibt den Ausschnitt, der im Bild steckt." },
   { key: "ort", nr: 6, label: "Wo", hilfe: "Eine Fläche, keine Stadt. Filtert die Haltungen." },
   { key: "stellung", nr: 7, label: "Haltung", hilfe: "Nur Lagen, die auf dieser Fläche Platz haben." },
-  { key: "haende", nr: 8, label: "Hände", hilfe: "Frei oder an ihr. Bei Fesselung bleibt nur frei." },
+  { key: "haende", nr: 8, label: "Hände", hilfe: "Frei, an ihr oder gefesselt. Bei Fesselung bleibt nur frei." },
   { key: "fesseln", nr: 9, label: "Fesselung", hilfe: "Getrennt von den Händen, damit die Vorgabe übersteuert werden kann." },
   { key: "quelle", nr: 10, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder mit stehender Kamera." },
   { key: "kamera", nr: 11, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen." },
@@ -466,22 +466,24 @@ export const ANSCHNITT_NEG = {
   kontakt: ["no full bodies", "no faces", "no wide room view"],
 };
 
+export const HANDFESSELN = [
+  "Hände über dem Kopf",
+  "Hände auf dem Rücken",
+  "ans Bett",
+  "an den Stuhl",
+];
+
+// Feld 8 trägt auch die Fesselwerte, damit sie ohne Feld 9 wählbar sind.
 export const HAENDE = [
   "frei",
   "eine Hand an ihrer Hüfte",
   "eine Hand an ihrem Kopf",
   "eine Hand an ihrer Brust",
   "eine Hand stützt ab",
+  ...HANDFESSELN,
 ];
 
-export const FESSELN = [
-  "keine",
-  "Hände über dem Kopf",
-  "Hände auf dem Rücken",
-  "ans Bett",
-  "an den Stuhl",
-  "Fußfesseln",
-];
+export const FESSELN = ["keine", ...HANDFESSELN, "Fußfesseln"];
 
 export const WINKEL = [
   { id: "passend", label: "nur passende Winkel" },
