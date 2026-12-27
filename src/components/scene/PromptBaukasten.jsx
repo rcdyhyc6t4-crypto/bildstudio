@@ -1,167 +1,268 @@
-import { useMemo, useState } from 'react';
-import { Copy, Check, X, RotateCcw, ClipboardCheck } from 'lucide-react';
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
+
 import {
-  BLOECKE, ART_SAFE, POSEN, WINKEL, BILD, GRIFF, KLEIDUNG, WERKZEUGE, ORTE, STIL, FLUESSIG,
-  leereWahl, bereinige, buildPrompt, buildNegative, compiliere, pruefen, aktionenFuer, posesFuer,
-  tiefeFuer, quellenFuer, winkelFuer, bildFuer, griffFuer, kleidungFuer, werkzeugeFuer, orteFuer,
-  stilFuer, fluessigFuer, gesichtFuer, uebersicht
-} from '../../lib/promptBaukasten';
+  ART, BLOECKE, CAMS, QUELLEN,
+  aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
+  buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
+  kleidungFuer, koerperFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
+  uebersicht, werkzeugeFuer, winkelFuer,
+} from "@/lib/promptBaukasten";
 
-const SCHLUESSEL = 'baukasten_wahl_v31';
+const SCHLUESSEL = "baukasten_wahl_v30";
 
-function laden() {
+function Feld({ k, children }) {
+  const block = BLOECKE.find((b) => b.key === k);
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+        {block?.nr}. {block?.label}
+      </label>
+      {children}
+      {block?.hilfe && <p className="text-xs text-neutral-400">{block.hilfe}</p>}
+    </div>
+  );
+}
+
+function Auswahl({ wert, platzhalter, optionen, bei, gesperrt }) {
+  return (
+    <div className="relative">
+      <select
+        value={wert ?? ""}
+        disabled={gesperrt}
+        onChange={(e) => bei(e.target.value)}
+        className="w-full appearance-none rounded-lg border border-neutral-300 bg-white px-3 py-2 pr-9 text-sm disabled:opacity-40"
+      >
+        <option value="">{platzhalter}</option>
+        {optionen.map((o) => (
+          <option key={o.wert} value={o.wert}>{o.text}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2 top-2.5 h-4 w-4 text-neutral-400" />
+    </div>
+  );
+}
+
+function leer() {
+  const roh = localStorage.getItem(SCHLUESSEL);
+  if (!roh) return leereWahl();
   try {
-    const roh = localStorage.getItem(SCHLUESSEL);
-    return roh ? bereinige(JSON.parse(roh)) : leereWahl();
-  } catch (e) {
+    return bereinige({ ...leereWahl(), ...JSON.parse(roh) });
+  } catch {
     return leereWahl();
   }
 }
 
-const LISTEN = {
-  handlung: { quelle: ART_SAFE, fuer: aktionenFuer },
-  stellung: { quelle: null, fuer: posesFuer },
-  tiefe: { quelle: null, fuer: tiefeFuer },
-  quelle: { quelle: null, fuer: quellenFuer },
-  winkel: { quelle: WINKEL, fuer: winkelFuer },
-  bild: { quelle: BILD, fuer: bildFuer },
-  griff: { quelle: GRIFF, fuer: griffFuer },
-  kleidung: { quelle: KLEIDUNG, fuer: kleidungFuer },
-  werkzeuge: { quelle: WERKZEUGE, fuer: werkzeugeFuer },
-  ort: { quelle: ORTE, fuer: orteFuer },
-  stil: { quelle: STIL, fuer: stilFuer },
-  fluessig: { quelle: FLUESSIG, fuer: fluessigFuer }
-};
-
-function label(feld, id) {
-  if (feld === 'stellung') return POSEN[id] ? POSEN[id].label : id;
-  const l = LISTEN[feld] && LISTEN[feld].quelle ? LISTEN[feld].quelle[id] : null;
-  return l && l.label ? l.label : id;
-}
-
 export default function PromptBaukasten({ onTake, onClose }) {
-  const [wahl, setWahl] = useState(laden);
-  const [befund, setBefund] = useState(null);
-  const [kopiert, setKopiert] = useState('');
+  const [wahl, setWahl] = useState(leer);
+  const [offen, setOffen] = useState(true);
+
+  useEffect(() => {
+    localStorage.setItem(SCHLUESSEL, JSON.stringify(wahl));
+  }, [wahl]);
+
+  const setze = (teil) => setWahl((alt) => bereinige({ ...alt, ...teil }));
+
+  const werkzeuge = werkzeugeFuer(wahl);
+  const posen = posesFuer(wahl);
+  const orte = orteFuer(wahl);
+  const haende = haendeFuer(wahl);
+  const fesseln = fesselnFuer(wahl);
+  const quellen = [0, 1, 2].filter((q) => q !== 2 || !["Dusche"].includes(wahl.ort));
+  const kameras = kamerasFuer(wahl);
+  const tiefen = tiefeFuer(wahl);
+  const bilder = bildFuer(wahl);
+  const schnitte = anschnittFuer(wahl);
+  const gesichter = gesichtFuer(wahl);
+  const aufnahmen = aufnahmeFuer(wahl);
+  const kleidung = kleidungFuer();
+  const koerper = koerperFuer();
+  const fluessig = fluessigFuer(wahl);
+  const lichter = lookFuer(wahl);
+  const winkel = winkelFuer();
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
-  const zeilen = useMemo(() => compiliere(wahl), [wahl]);
-
-  function setze(feld, wert) {
-    const neu = bereinige(Object.assign({}, wahl, { [feld]: wert }));
-    setWahl(neu);
-    setBefund(null);
-    try { localStorage.setItem(SCHLUESSEL, JSON.stringify(neu)); } catch (e) {}
-  }
-
-  function zuruecksetzen() {
-    const neu = leereWahl();
-    setWahl(neu);
-    setBefund(null);
-    try { localStorage.setItem(SCHLUESSEL, JSON.stringify(neu)); } catch (e) {}
-  }
-
-  function kopiere(was, text) {
-    if (navigator.clipboard) navigator.clipboard.writeText(text);
-    setKopiert(was);
-    setTimeout(() => setKopiert(''), 1500);
-  }
-
-  const felder = BLOECKE.filter((b) => b.key !== 'negativ' && b.key !== 'zusatz');
-  const u = uebersicht();
+  const fertig = Boolean(wahl.art && wahl.stellung && wahl.kamera);
 
   return (
-    <div className='fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-2'>
-      <div className='max-h-[95vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl'>
-        <div className='mb-3 flex items-center justify-between'>
-          <div>
-            <div className='text-lg font-semibold'>Promptbaukasten</div>
-            <div className='text-xs text-gray-500'>
-              {u.stellungen} Stellungen · {u.quellen} Kameras · {u.winkel} Winkel · {u.felder} Felder
-            </div>
-          </div>
-          <div className='flex gap-2'>
-            <button onClick={zuruecksetzen} className='rounded border p-2' title='Zuruecksetzen'><RotateCcw size={16} /></button>
-            {onClose ? <button onClick={onClose} className='rounded border p-2' title='Schliessen'><X size={16} /></button> : null}
-          </div>
-        </div>
+    <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
+      <button
+        type="button"
+        onClick={() => setOffen((o) => !o)}
+        className="flex items-center justify-between text-left"
+      >
+        <span className="text-sm font-semibold">Baukasten</span>
+        <ChevronDown className={`h-4 w-4 transition ${offen ? "rotate-180" : ""}`} />
+      </button>
 
-        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-          {felder.map((b) => {
-            const cfg = LISTEN[b.key];
-            const liste = cfg.fuer(wahl);
-            return (
-              <label key={b.key} className='block'>
-                <span className='mb-1 block text-xs font-medium text-gray-600'>
-                  {b.nr}. {b.label}
-                  {b.key === 'bild' && gesichtFuer(wahl) ? ' (Gesicht Pflicht)' : ''}
-                </span>
-                <select value={wahl[b.key]} onChange={(e) => setze(b.key, e.target.value)} className='w-full rounded border px-2 py-1 text-sm'>
-                  {liste.map((id) => (
-                    <option key={id} value={id}>{label(b.key, id)}</option>
-                  ))}
-                </select>
-              </label>
-            );
-          })}
-        </div>
+      {offen && (
+        <div className="flex flex-col gap-4">
+          <Feld k="art">
+            <Auswahl wert={wahl.art ?? ""} platzhalter="Was passiert"
+              optionen={aktionenFuer().map((id) => ({ wert: id, text: ART[id].label }))}
+              bei={(v) => setze({ art: v || null, werkzeug: null, ort: null, stellung: null, tiefe: null, kamera: null, bild: null, anschnitt: null, fesseln: null, gesicht: null })} />
+          </Feld>
 
-        <div className='mt-3'>
-          <span className='mb-1 block text-xs font-medium text-gray-600'>13. Zusatz</span>
-          <textarea value={wahl.zusatz} onChange={(e) => setze('zusatz', e.target.value)} rows={2} className='w-full rounded border px-2 py-1 text-sm' />
-        </div>
+          {werkzeuge && (
+            <Feld k="werkzeug">
+              <Auswahl wert={wahl.werkzeug ?? ""} platzhalter="Womit"
+                optionen={werkzeuge.map((w) => ({ wert: w, text: ART[wahl.art]?.[w]?.label ?? w }))}
+                bei={(v) => setze({ werkzeug: v || null, stellung: null, tiefe: null })} />
+            </Feld>
+          )}
 
-        <div className='mt-3'>
-          <div className='mb-1 flex items-center justify-between'>
-            <span className='text-xs font-medium text-gray-600'>POS</span>
-            <span className={prompt.length > 1000 ? 'text-xs text-red-600' : 'text-xs text-gray-400'}>{prompt.length}/1000</span>
-          </div>
-          <textarea readOnly value={prompt} rows={6} className='w-full rounded border bg-gray-50 px-2 py-1 text-sm' />
-          <button onClick={() => kopiere('prompt', prompt)} className='mt-1 flex items-center gap-1 rounded border px-2 py-1 text-sm'>
-            {kopiert === 'prompt' ? <Check size={14} /> : <Copy size={14} />} POS kopieren
-          </button>
-        </div>
+          {tiefen.length > 0 && (
+            <Feld k="tiefe">
+              <Auswahl wert={String(wahl.tiefe ?? "")} platzhalter="Wie tief"
+                optionen={tiefen.map((t) => ({ wert: String(t.index), text: t.gesperrt ? `${t.label} (nicht von oben)` : t.label }))}
+                bei={(v) => setze({ tiefe: v === "" ? null : Number(v) })} />
+            </Feld>
+          )}
 
-        <div className='mt-3'>
-          <span className='mb-1 block text-xs font-medium text-gray-600'>NEG</span>
-          <textarea value={negativ} readOnly rows={4} className='w-full rounded border bg-gray-50 px-2 py-1 text-sm' />
-          <button onClick={() => kopiere('neg', negativ)} className='mt-1 flex items-center gap-1 rounded border px-2 py-1 text-sm'>
-            {kopiert === 'neg' ? <Check size={14} /> : <Copy size={14} />} NEG kopieren
-          </button>
-        </div>
-
-        <div className='mt-3'>
-          <span className='mb-1 block text-xs font-medium text-gray-600'>14. eigener Negativtext</span>
-          <textarea value={wahl.negativ} onChange={(e) => setze('negativ', e.target.value)} rows={2} className='w-full rounded border px-2 py-1 text-sm' />
-        </div>
-
-        <div className='mt-4 flex flex-wrap gap-2'>
-          <button onClick={() => kopiere('zeilen', zeilen)} className='flex items-center gap-1 rounded bg-black px-3 py-1 text-sm text-white'>
-            {kopiert === 'zeilen' ? <Check size={14} /> : <Copy size={14} />} POS und NEG kopieren
-          </button>
-          <button onClick={() => setBefund(pruefen(wahl))} className='flex items-center gap-1 rounded border px-3 py-1 text-sm'>
-            <ClipboardCheck size={14} /> Pruefen
-          </button>
-          {onTake ? (
-            <button onClick={() => onTake({ prompt: prompt, negativ: negativ })} className='rounded border px-3 py-1 text-sm'>
-              Uebernehmen
-            </button>
-          ) : null}
-        </div>
-
-        {befund ? (
-          <div className='mt-3 rounded border p-2 text-xs'>
-            {befund.fehler.length === 0 ? (
-              <div className='text-green-700'>Keine Fehler. {befund.laenge} Zeichen, NEG {befund.negLaenge}.</div>
+          <Feld k="bild">
+            {bilder.length > 0 ? (
+              <Auswahl wert={wahl.bild ?? ""} platzhalter="Was zeigt das Bild"
+                optionen={bilder.map((b) => ({ wert: b.id, text: b.label }))}
+                bei={(v) => setze({ bild: v || null, gesicht: null, aufnahme: null, fluessigkeit: null })} />
             ) : (
-              <ul className='list-inside list-disc text-red-600'>
-                {befund.fehler.map((f, i) => <li key={i}>{f}</li>)}
-              </ul>
+              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                Erst Handlung und Haltung wählen.
+              </p>
             )}
+          </Feld>
+
+          <Feld k="anschnitt">
+            <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="wie das Bild es vorgibt"
+              optionen={schnitte.map((a) => ({ wert: a.id, text: a.label }))}
+              bei={(v) => setze({ anschnitt: v || null, fluessigkeit: null })} />
+          </Feld>
+
+          <Feld k="ort">
+            <Auswahl wert={wahl.ort ?? ""} platzhalter="Wo"
+              optionen={orte.map((o) => ({ wert: o, text: o }))}
+              bei={(v) => setze({ ort: v || null, stellung: null, fesseln: null })} />
+          </Feld>
+
+          <Feld k="stellung">
+            <Auswahl wert={wahl.stellung ?? ""} platzhalter="Haltung"
+              optionen={posen.map((p) => ({ wert: p.id, text: kurz(p.label, 70) }))}
+              bei={(v) => setze({ stellung: v || null, tiefe: null })} />
+          </Feld>
+
+          <Feld k="haende">
+            <Auswahl wert={wahl.haende ?? ""} platzhalter="frei"
+              optionen={haende.map((h) => ({ wert: h, text: h }))}
+              gesperrt={Boolean(wahl.fesseln && wahl.fesseln !== "keine")}
+              bei={(v) => setze({ haende: v || null, kamera: null })} />
+          </Feld>
+
+          <Feld k="fesseln">
+            <Auswahl wert={wahl.fesseln ?? ""} platzhalter="keine"
+              optionen={fesseln.map((f) => ({ wert: f, text: f }))}
+              bei={(v) => setze({ fesseln: v || null, haende: null, kamera: null })} />
+          </Feld>
+
+          <Feld k="quelle">
+            <Auswahl wert={String(wahl.quelle ?? 0)} platzhalter="du filmst"
+              optionen={quellen.map((q) => ({ wert: String(q), text: QUELLEN[q] }))}
+              bei={(v) => setze({ quelle: Number(v), kamera: null })} />
+          </Feld>
+
+          <Feld k="kamera">
+            {kameras.length > 0 ? (
+              <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
+                optionen={kameras.map((id) => ({ wert: id, text: CAMS[id]?.label ?? id }))}
+                bei={(v) => setze({ kamera: v || null, bild: null, anschnitt: null, gesicht: null })} />
+            ) : (
+              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle.
+              </p>
+            )}
+          </Feld>
+
+          <Feld k="winkel">
+            <Auswahl wert={wahl.winkel ?? "passend"} platzhalter="nur passende Winkel"
+              optionen={winkel.map((w) => ({ wert: w.id, text: w.label }))}
+              bei={(v) => setze({ winkel: v || "passend", kamera: null })} />
+          </Feld>
+
+          <Feld k="aufnahme">
+            <Auswahl wert={wahl.aufnahme ?? ""} platzhalter="normal"
+              optionen={aufnahmen.map((a) => ({ wert: a, text: a }))}
+              bei={(v) => setze({ aufnahme: v || null, gesicht: null })} />
+          </Feld>
+
+          <Feld k="gesicht">
+            {gesichter.length > 0 ? (
+              <Auswahl wert={wahl.gesicht ?? ""} platzhalter="kein fester Ausdruck"
+                optionen={gesichter.map((g) => ({ wert: g.id, text: g.label }))}
+                bei={(v) => setze({ gesicht: v || null })} />
+            ) : (
+              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
+                Ihr Gesicht ist nicht im Bild.
+              </p>
+            )}
+          </Feld>
+
+          <Feld k="kleidung">
+            <Auswahl wert={wahl.kleidung ?? ""} platzhalter="nackt"
+              optionen={kleidung.map((k) => ({ wert: k, text: k }))}
+              bei={(v) => setze({ kleidung: v || null })} />
+          </Feld>
+
+          <Feld k="fluessigkeit">
+            <Auswahl wert={wahl.fluessigkeit ?? ""} platzhalter="kein"
+              optionen={fluessig.map((f) => ({ wert: f, text: f }))}
+              bei={(v) => setze({ fluessigkeit: v || null, licht: null })} />
+          </Feld>
+
+          <Feld k="licht">
+            <Auswahl wert={wahl.licht ?? ""} platzhalter="Kunstlicht"
+              optionen={lichter.map((l) => ({ wert: l, text: l }))}
+              bei={(v) => setze({ licht: v || null })} />
+          </Feld>
+
+          <Feld k="koerper">
+            <Auswahl wert={wahl.koerper ?? ""} platzhalter="kein Eintrag"
+              optionen={koerper.map((k) => ({ wert: k, text: k }))}
+              bei={(v) => setze({ koerper: v || null })} />
+          </Feld>
+
+          <Feld k="zusatz">
+            <input
+              value={wahl.zusatz ?? ""}
+              onChange={(e) => setze({ zusatz: e.target.value })}
+              placeholder="Freitext"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            />
+          </Feld>
+
+          <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
+            {uebersicht(wahl) || "Noch nichts gewählt."}
           </div>
-        ) : null}
-      </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!fertig}
+              onClick={() => onTake?.({ prompt, negative: negativ, art: wahl.art, depth: wahl.tiefe })}
+              className="rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+            >
+              <Wand2 className="mr-1 inline h-4 w-4" />
+              Beides übernehmen
+            </button>
+            <button
+              type="button"
+              onClick={() => setWahl(leereWahl())}
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            >
+              <RotateCcw className="mr-1 inline h-4 w-4" />
+              Zurücksetzen
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
