@@ -2,7 +2,7 @@
 import {
   ART, ANSCHNITT, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
   FERN_CAMERAS, FESSELN, FLUESSIG, GESICHT, GRENZE, HAENDE, HANDFESSELN, KAMERA_MAP,
-  KLEIDUNG, LEER, LOOKS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
+  KLEIDUNG, KOERPER, LEER, LOOKS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
   NEGFLUID, NEGHEIMLICH, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN,
   QUELLEN, SELF_CAMERAS, SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS,
   WEIT_FERN, WINKEL, ART_ORDER,
@@ -90,8 +90,34 @@ function gesichtPflicht(wahl) {
   return Boolean(poseVon(wahl)?.gesicht) && wahl?.kamera !== "macro";
 }
 
+// Ist ein Mann im Bild? Dann gehören Körperbezug und Rasur in den Prompt.
+function mannImBild(wahl) {
+  const b = bildSatz(wahl);
+  if (!b) return false;
+  return b.sein || [1, 2, 3].includes(b.refs);
+}
+
+// Ist ihre Vulva im Bild? Dann gehört ihre Rasur dazu.
+function vulvaImBild(wahl) {
+  const b = bildSatz(wahl);
+  if (!b) return false;
+  return ["ganz", "kontakt"].includes(anschnittId(wahl)) && b.refs !== 3;
+}
+
+function koerperSatz(wahl) {
+  const mann = mannImBild(wahl);
+  const vulva = vulvaImBild(wahl);
+  if (!mann && !vulva) return "";
+  if (mann && vulva) {
+    return "bodies and skin from the references, both shaved smooth, shaft, scrotum, pubis and vulva hairless";
+  }
+  if (mann) return "body and skin from the reference, both shaved smooth, shaft, scrotum and pubis hairless";
+  return "body and skin from the reference, shaved smooth, vulva hairless";
+}
+
 function haendeBelegt(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") return true;
+  if (wahl?.haende && HANDFESSELN.includes(wahl.haende)) return true;
   return (poseVon(wahl)?.haende ?? 0) >= 2;
 }
 
@@ -225,6 +251,10 @@ export function fesselnFuer(wahl) {
 
 export function winkelFuer() {
   return WINKEL;
+}
+
+export function koerperFuer() {
+  return KOERPER;
 }
 
 export function gesichtFuer(wahl) {
@@ -438,6 +468,8 @@ export function bereinige(wahl) {
 
   if (w.licht && !lookFuer(w).includes(w.licht)) w.licht = null;
 
+  if (w.koerper && !KOERPER.includes(w.koerper)) w.koerper = null;
+
   if (w.winkel !== "alle") w.winkel = "passend";
 
   return w;
@@ -490,6 +522,7 @@ export function plan(wahl) {
   if (wahl?.kleidung) zeilen.push({ label: "Kleidung", wert: wahl.kleidung });
   if (wahl?.fluessigkeit) zeilen.push({ label: "Flüssigkeit", wert: wahl.fluessigkeit });
   if (wahl?.licht) zeilen.push({ label: "Licht", wert: wahl.licht });
+  if (wahl?.koerper) zeilen.push({ label: "Körperbau und Haut", wert: wahl.koerper });
   if (wahl?.zusatz) zeilen.push({ label: "Zusatz", wert: wahl.zusatz });
   return zeilen;
 }
@@ -563,6 +596,11 @@ export function buildPrompt(wahl) {
   const refs = refsText(wahl);
   if (refs) fest.push(refs);
 
+  // Körper aus der Vorlage, nicht aus dem Modellgedächtnis.
+  const koerper = koerperSatz(wahl);
+  if (koerper) fest.push(koerper);
+  if (wahl?.koerper) fest.push(`body: ${en(wahl.koerper)}`);
+
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   if (art) fest.push(`action: ${en(art.label)}`);
@@ -576,10 +614,10 @@ export function buildPrompt(wahl) {
   const tiefe = tiefeSatz(wahl);
   if (tiefe) fest.push(`depth: ${mitZiel(tiefe[3], wahl)}`);
 
+  const fesselWert = wahl?.haende && HANDFESSELN.includes(wahl.haende) ? wahl.haende : null;
   if (wahl?.fesseln && wahl.fesseln !== "keine") fest.push(`restraint: ${en(wahl.fesseln)}`);
-  if (wahl?.haende && wahl.haende !== "frei" && !(wahl?.fesseln && wahl.fesseln !== "keine")) {
-    fest.push(`his hand: ${en(wahl.haende)}`);
-  }
+  else if (fesselWert) fest.push(`restraint: ${en(fesselWert)}`);
+  else if (wahl?.haende && wahl.haende !== "frei") fest.push(`his hand: ${en(wahl.haende)}`);
 
   if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") {
     fest.push(`${en(wahl.fluessigkeit)}, short strands only`);
@@ -644,6 +682,15 @@ export function buildNegative(wahl) {
   const crop = anschnittId(wahl);
   const teile = [...NEGREF];
 
+  // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
+  if (wahl?.negativ) teile.push(wahl.negativ.trim());
+
+  // Körper aus der Vorlage halten, Schamhaar verbieten.
+  if (mannImBild(wahl)) {
+    teile.push("no pubic hair", "no hair on shaft or scrotum", "no generic body");
+  }
+  if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
+
   if (art?.neg) teile.push(...art.neg);
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
   if (pose?.neg) teile.push(...pose.neg);
@@ -682,8 +729,6 @@ export function buildNegative(wahl) {
   if (wahl?.aufnahme === "heimlich") {
     teile.push(...NEGHEIMLICH.filter((n) => !(g?.id?.startsWith("kamera") && n.includes("eye contact"))));
   }
-
-  if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
   let text = [...new Set(teile.filter(Boolean))].join(", ");
   if (text.length > NEG_MAX) text = schneideListe(text, NEG_MAX);
