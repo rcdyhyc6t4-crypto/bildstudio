@@ -26,7 +26,8 @@ export const BLOECKE = [
   { key: "kleidung", nr: 15, label: "Kleidung", hilfe: "Was sie noch anhat." },
   { key: "fluessigkeit", nr: 16, label: "Flüssigkeit", hilfe: "Squirt nur mit Vulva im Bild, Sperma nur mit Penis im Spiel." },
   { key: "licht", nr: 17, label: "Licht", hilfe: "Handyoptik, kein Blitz bei Flüssigkeit." },
-  { key: "zusatz", nr: 18, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
+  { key: "koerper", nr: 18, label: "Körperbau und Haut", hilfe: "Gilt für beide. Was hier steht, schlägt die Vorlage nicht, sondern hält sie fest." },
+  { key: "zusatz", nr: 19, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const EN = {
@@ -42,7 +43,7 @@ export const EN = {
   "Toy bei ihr": "toy on her",
   "Tittenfick": "titfuck",
   "Schenkelverkehr": "thighjob",
-  "Sie steht vorn übergebeugt": "standing bent forward",
+  "Sie steht vorn überbeugt": "standing bent forward",
   "Zwei Männer": "two men",
   "Anal bei ihm": "anal on him",
 
@@ -150,6 +151,15 @@ export const EN = {
   "Kerze": "candlelight",
   "Dämmerung": "dusk",
   "Blitz": "phone flash",
+
+  "schlank": "slim",
+  "normal gebaut": "average build",
+  "weich": "soft build",
+  "sportlich": "athletic",
+  "kräftig": "sturdy build",
+  "helle Haut": "fair skin",
+  "olive Haut": "olive skin",
+  "gebräunte Haut": "tanned skin",
 };
 
 export const ORTE = [
@@ -485,6 +495,17 @@ export const HAENDE = [
 
 export const FESSELN = ["keine", ...HANDFESSELN, "Fußfesseln"];
 
+export const KOERPER = [
+  "schlank",
+  "normal gebaut",
+  "weich",
+  "sportlich",
+  "kräftig",
+  "helle Haut",
+  "olive Haut",
+  "gebräunte Haut",
+];
+
 export const WINKEL = [
   { id: "passend", label: "nur passende Winkel" },
   { id: "alle", label: "alle Winkel der Quelle" },
@@ -534,7 +555,7 @@ export const ZWEI_MANN = [
 export const LEER = {
   art: null, werkzeug: null, tiefe: null, bild: null, anschnitt: null, ort: null, stellung: null,
   haende: null, fesseln: null, quelle: 0, kamera: null, winkel: "passend", aufnahme: null,
-  gesicht: null, kleidung: null, fluessigkeit: null, licht: null, zusatz: "",
+  gesicht: null, kleidung: null, fluessigkeit: null, licht: null, koerper: null, zusatz: "",
 };
 
 // ---------- Tiefen ----------
