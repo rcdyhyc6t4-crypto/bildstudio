@@ -2,8 +2,8 @@
 import {
   ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, FERN_CAMERAS, GRENZE, LEER,
   LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH, NEGERWISCHT,
-  NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN,
-  REFS, SELF_CAMERAS, SOURCE_CAMERAS, VON_OBEN, WEIT_CAMS, WEIT_FERN, KLEIDUNG,
+  NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS,
+  SELF_CAMERAS, SOURCE_CAMERAS, VON_OBEN, WEIT_CAMS, WEIT_FERN, KLEIDUNG,
   FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA,
   MENGE, NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE,
 } from "./promptBloecke";
@@ -31,8 +31,6 @@ const SPUERBAR = [
   "solo", "fingern", "dildo", "lecken", "oral", "anal", "reiten",
   "stehen_bett", "zwei_maenner", "anal_ihn",
 ];
-// Handlungen, in denen der Penis eindringt.
-const EINDRINGT = ["anal", "reiten", "stehen_bett", "zwei_maenner"];
 
 function en(wert) {
   if (!wert) return "";
@@ -97,10 +95,6 @@ function mitZiel(satz, wahl) {
   return String(satz ?? "").replace(/\{Z\}/g, zielVon(wahl));
 }
 
-function stufeIndex(wahl) {
-  return wahl?.tiefe ?? startTiefe(wahl);
-}
-
 // ---------- Stufen ----------
 
 export function aktionenFuer(wahl) {
@@ -147,6 +141,7 @@ export function quellenFuer(wahl) {
   return ohne ? [0, 1, 2] : [0, 1, 2, 3];
 }
 
+// Aus der Ferne hängt nicht an der Haltung: die Kamera steht, sie kann jede Lage sehen.
 function fernKameras(wahl) {
   const pose = poseVon(wahl);
   if (!pose) return [];
@@ -270,7 +265,8 @@ export function startOrt(wahl) {
 function tiefeSatz(wahl) {
   const liste = tiefenListe(wahl);
   if (!liste.length) return null;
-  return liste[stufeIndex(wahl)] ?? null;
+  const idx = wahl?.tiefe ?? startTiefe(wahl);
+  return liste[idx] ?? null;
 }
 
 function anschnittSatz(wahl) {
@@ -347,6 +343,7 @@ export function bereinige(wahl) {
 
   const anschnitte = anschnittFuer(w).map((a) => a.id);
   if (w.anschnitt && !anschnitte.includes(w.anschnitt)) w.anschnitt = null;
+  // Aus der Ferne ist die ganze Szene der Normalfall.
   if (w.quelle === 3 && !w.anschnitt) w.anschnitt = "ganz";
 
   const neben = nebenFuer(w);
@@ -536,11 +533,6 @@ export function buildNegative(wahl) {
   if (tiefe?.[4]) teile.push(tiefe[4]);
   if (anschnitt?.neg) teile.push(...anschnitt.neg);
   if (blick?.neg) teile.push(...blick.neg);
-
-  // Sobald er eindringt: kein aufliegender Schaft, kein Hover.
-  if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
-    teile.push(...NEGPENIS);
-  }
 
   if (wahl?.quelle === 3) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
