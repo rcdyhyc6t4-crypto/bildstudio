@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 
 import {
-  ART, BLOECKE, CAMS, GESICHT, HAENDE, QUELLEN,
-  aktionenFuer, aufnahmeFuer, ausgabeFuer, bereinige, bildFuer, buildNegative,
-  buildPrompt, fluessigFuer, gesichtFuer, grund, haendeFuer, kamerasFuer,
+  ART, BLOECKE, CAMS, QUELLEN,
+  aktionenFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
+  buildPrompt, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
   kleidungFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
