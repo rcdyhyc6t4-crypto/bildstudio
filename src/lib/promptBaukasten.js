@@ -1,11 +1,10 @@
 // promptBaukasten.js
 import {
-  ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, FERN_CAMERAS, GRENZE,
-  KAMERA_MAP, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH,
-  NEGERWISCHT, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, TIE, STUHL,
-  QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, VON_OBEN, WEIT_CAMS, WEIT_FERN,
-  KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE,
-  FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE,
+  ART, ART_ORDER, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
+  FERN_CAMERAS, FLUESSIG, GESICHT, GRENZE, HAENDE, HANDFESSELN, KAMERA_MAP,
+  KLEIDUNG, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH,
+  NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, QUELLEN, SELF_CAMERAS,
+  SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS, WEIT_FERN,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -21,18 +20,15 @@ const ART_SAFE = new Proxy(ART, {
 
 export { ART_SAFE as ART };
 
-const HANDFESSELN = [
-  "Hände über dem Kopf", "Hände festgebunden", "Hände auf dem Rücken", "an den Stuhl",
-];
-
-const OHNE_VULVA = ["oral", "hand", "brueste", "schenkel"];
-const VOR_BETT = ["Bett", "Couch", "Hotelzimmer", "Sessel"];
 const SPUERBAR = [
-  "solo", "fingern", "dildo", "lecken", "oral", "vag", "anal", "reiten",
-  "stehen_bett", "zwei_maenner", "anal_ihn",
+  "vag", "reiten", "doggy", "anal", "solo", "hand", "oral", "lecken",
+  "fingern", "dildo", "brueste", "schenkel", "stehen_bett", "zwei_maenner", "anal_ihm",
 ];
-// Handlungen, in denen der Penis eindringt.
-const EINDRINGT = ["vag", "anal", "reiten", "stehen_bett", "zwei_maenner"];
+const EINDRINGT = ["vag", "reiten", "doggy", "anal", "stehen_bett", "zwei_maenner"];
+const MIT_PENIS = [
+  "vag", "reiten", "doggy", "anal", "hand", "oral", "brueste", "schenkel",
+  "stehen_bett", "zwei_maenner",
+];
 
 function en(wert) {
   if (!wert) return "";
@@ -57,9 +53,7 @@ function artVon(wahl) {
 
 function allePosen(art) {
   if (!art) return [];
-  if (art.werkzeuge) {
-    return art.werkzeuge.flatMap((w) => art[w]?.stellungen ?? []);
-  }
+  if (art.werkzeuge) return art.werkzeuge.flatMap((w) => art[w]?.stellungen ?? []);
   return art.stellungen ?? [];
 }
 
@@ -74,7 +68,7 @@ function poseVon(wahl) {
 function haendeBelegt(wahl) {
   const pose = poseVon(wahl);
   if ((pose?.haende ?? 0) >= 2) return true;
-  return Boolean(wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln));
+  return Boolean(wahl?.haende && HANDFESSELN.includes(wahl.haende));
 }
 
 function tiefenListe(wahl) {
@@ -101,16 +95,18 @@ function stufeIndex(wahl) {
   return wahl?.tiefe ?? startTiefe(wahl);
 }
 
+function bildSatz(wahl) {
+  return BILD.find((b) => b.id === wahl?.bild) ?? null;
+}
+
+function gesichtSatz(wahl) {
+  return GESICHT.find((g) => g.id === wahl?.gesicht) ?? null;
+}
+
 // ---------- Stufen ----------
 
-export function aktionenFuer(wahl) {
-  const r = wahl?.refs;
-  const alle = ART_ORDER.filter((id) => ART[id]);
-  if (r === null || r === undefined) return alle;
-  if (r === 2) return ["zwei_maenner"];
-  if (r === 3) return ["anal_ihn"];
-  if (r === 0 || r === 4) return ["solo", "fingern", "dildo", "lecken"];
-  return alle.filter((id) => id !== "zwei_maenner");
+export function aktionenFuer() {
+  return ART_ORDER.filter((id) => ART[id]);
 }
 
 export function werkzeugeFuer(wahl) {
@@ -141,8 +137,42 @@ export function orteFuer(wahl) {
   return ORTE.filter((o) => moeglich.has(o));
 }
 
-// Drei Quellen: du filmst, jemand filmt, aus der Ferne.
-// Im Auto steht niemand, dort liegt das Handy. In Dusche und Aufzug liegt es nicht.
+// Was das Bild zeigen kann. Bei Anal bei ihm ist ihr Gesicht Pflicht, beim Makro
+// bleibt nur der Kontakt, bei weiten Winkeln fällt der Kontakt-Ausschnitt weg.
+export function bildFuer(wahl) {
+  const art = artVon(wahl);
+  if (!art) return [];
+  const kamera = wahl?.kamera;
+  return BILD.filter((b) => {
+    if (art.personen && !art.personen.includes(b.refs)) return false;
+    if (art.ihrGesicht && !b.ihr) return false;
+    if (kamera === "macro" && b.crop !== "kontakt") return false;
+    if (kamera && WEIT_CAMS.includes(kamera) && b.crop === "kontakt") return false;
+    return true;
+  });
+}
+
+export function gesichtFuer(wahl) {
+  const b = bildSatz(wahl);
+  if (!b || !b.ihr) return [];
+  if (wahl?.kamera === "macro") return [];
+  if (wahl?.aufnahme === "heimlich") {
+    return GESICHT.filter((g) => g.id !== "kamera" && g.id !== "kamera_stoehnt");
+  }
+  return GESICHT;
+}
+
+export function haendeFuer(wahl) {
+  const pose = poseVon(wahl);
+  const fest = (pose?.haende ?? 0) >= 2;
+  let list = HAENDE.filter((h) => !fest || HANDFESSELN.includes(h) || h === "frei");
+  if (fest) list = list.filter((h) => h !== "frei" || HANDFESSELN.length === 0);
+  if (!wahl?.ort || !TIE.includes(wahl.ort)) list = list.filter((h) => h !== "ans Bett");
+  if (!wahl?.ort || !STUHL.includes(wahl.ort)) list = list.filter((h) => h !== "an den Stuhl");
+  if (!wahl?.ort || wahl.ort !== "Wasser" ) list = list.filter((h) => h !== "ans Bett" || TIE.includes(wahl?.ort));
+  return list;
+}
+
 export function quellenFuer(wahl) {
   if (wahl?.ort && OHNE_FERN.includes(wahl.ort)) return [0, 1];
   if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 2];
@@ -188,73 +218,31 @@ export function tiefeFuer(wahl) {
   }));
 }
 
-export function positionenFuer(wahl) {
-  const pose = poseVon(wahl);
-  if (!pose || !POV_ACHSEN.includes(wahl?.kamera)) return [];
-  if (wahl?.ort && !VOR_BETT.includes(wahl.ort)) {
-    return POSITIONEN.filter((p) => p !== "vor dem Bett");
-  }
-  return POSITIONEN;
-}
-
-export function anschnittFuer(wahl) {
-  if (wahl?.kamera === "macro") return ANSCHNITT.filter((a) => a.id === "kontakt");
-  return ANSCHNITT.filter((a) => {
-    if (a.id === "kontakt") return NAH_CAMS.includes(wahl?.kamera);
-    if (a.id === "unterkoerper") return !WEIT_CAMS.includes(wahl?.kamera);
-    return true;
-  });
-}
-
-export function nebenFuer(wahl) {
-  if (haendeBelegt(wahl)) return NEBEN.filter((n) => n !== "Hand frei");
-  return NEBEN;
-}
-
-export function fesselnFuer(wahl) {
-  const ohneHalt = !wahl?.ort || !TIE.includes(wahl.ort);
-  const basis = ohneHalt ? FESSELN_OHNE_HALT : FESSELN;
-  if (wahl?.ort && !STUHL.includes(wahl.ort)) {
-    return basis.filter((f) => f !== "an den Stuhl");
-  }
-  return basis;
-}
-
 export function kleidungFuer() {
   return KLEIDUNG;
 }
 
 export function fluessigFuer(wahl) {
-  if (wahl?.refs === 3) return FLUESSIG_OHNE_SIE;
-  if (wahl?.art && OHNE_VULVA.includes(wahl.art)) return FLUESSIG_OHNE_VULVA;
+  const b = bildSatz(wahl);
+  const vulva = b && (b.crop === "ganz" || b.crop === "kontakt") && b.refs !== 3;
+  const penis = MIT_PENIS.includes(wahl?.art);
+  if (!vulva && !penis) return ["kein"];
+  if (!vulva) return FLUESSIG.filter((f) => !f.startsWith("Squirt") && f !== "beides, wenig");
+  if (!penis) return FLUESSIG.filter((f) => !f.startsWith("Sperma") && f !== "beides, wenig");
   return FLUESSIG;
 }
 
 export function aufnahmeFuer(wahl) {
-  const a = anschnittSatz(wahl);
-  if (a?.id === "kontakt") return AUFNAHME.filter((v) => v !== "erwischt");
+  const b = bildSatz(wahl);
+  if (!b?.ihr) return ["normal", "heimlich"];
   return AUFNAHME;
 }
 
-export function blickFuer(wahl) {
-  const a = anschnittSatz(wahl);
-  if (a?.id === "kontakt") return BLICK.filter((b) => b.id === "zu" || b.id === "weg");
-  if (wahl?.aufnahme === "erwischt") return BLICK;
-  if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
-    return BLICK.filter((b) => b.id !== "kamera");
-  }
-  return BLICK;
-}
-
 export function lookFuer(wahl) {
-  if (wahl?.fluessig && wahl.fluessig !== "kein") return LOOKS.filter((l) => l !== "Blitz");
-  return LOOKS;
-}
-
-export function schaerfeFuer(wahl) {
-  const a = anschnittSatz(wahl);
-  if (a?.id === "kontakt") return SCHAERFE.filter((s) => s !== "Gesicht");
-  return SCHAERFE;
+  let list = LOOKS;
+  if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") list = list.filter((l) => l !== "Blitz");
+  if (wahl?.ort === "Dusche") list = list.filter((l) => l !== "Blitz");
+  return list;
 }
 
 export function startTiefe(wahl) {
@@ -267,34 +255,28 @@ export function startOrt(wahl) {
   return orteFuer(wahl)[0] ?? null;
 }
 
+export function startBild(wahl) {
+  return bildFuer(wahl)[0]?.id ?? null;
+}
+
 function tiefeSatz(wahl) {
   const liste = tiefenListe(wahl);
   if (!liste.length) return null;
   return liste[stufeIndex(wahl)] ?? null;
 }
 
-function anschnittSatz(wahl) {
-  if (wahl?.kamera === "macro") return ANSCHNITT.find((a) => a.id === "kontakt") ?? null;
-  return ANSCHNITT.find((a) => a.id === wahl?.anschnitt) ?? null;
-}
-
-// Der Ausschnitttext richtet sich nach dem Winkel, nicht nach einer festen Zeile.
 function anschnittText(wahl) {
-  const a = anschnittSatz(wahl);
-  if (!a) return "";
+  const b = bildSatz(wahl);
+  if (!b) return "";
   const g = CAMS[wahl?.kamera]?.gruppe ?? "gleich";
-  return a.text?.[g] ?? "";
-}
-
-function blickSatz(wahl) {
-  return BLICK.find((b) => b.id === wahl?.blick) ?? null;
+  return ANSCHNITT_TEXT[b.crop]?.[g] ?? "";
 }
 
 function camText(wahl) {
   const cam = CAMS[wahl?.kamera];
   if (!cam) return "";
   if (wahl?.quelle === 2) return cam.fern ?? cam.winkel ?? "";
-  const solo = [0, 3, 4].includes(wahl?.refs);
+  const solo = [0, 3, 4].includes(bildSatz(wahl)?.refs ?? -1);
   return solo ? cam.solo : cam.winkel;
 }
 
@@ -314,6 +296,7 @@ export function bereinige(wahl) {
 
   const wz = werkzeugeFuer(w);
   if (w.werkzeug && (!wz || !wz.includes(w.werkzeug))) w.werkzeug = null;
+  if (wz && !w.werkzeug) w.werkzeug = wz[0] ?? null;
 
   if (w.art) {
     const orte = orteFuer(w);
@@ -330,8 +313,8 @@ export function bereinige(wahl) {
     w.tiefe = startTiefe(w);
   }
 
-  const fesseln = fesselnFuer(w);
-  if (w.fesseln && !fesseln.includes(w.fesseln)) w.fesseln = null;
+  const haende = haendeFuer(w);
+  if (w.haende && !haende.includes(w.haende)) w.haende = haende[0] ?? null;
 
   const q = quellenFuer(w);
   if (!q.includes(w.quelle)) w.quelle = 0;
@@ -350,56 +333,42 @@ export function bereinige(wahl) {
   }
   if (w.kamera && !cams.includes(w.kamera)) w.kamera = cams[0] ?? null;
 
-  if (!POV_ACHSEN.includes(w.kamera)) w.position = null;
-  else if (w.position && !positionenFuer(w).includes(w.position)) w.position = null;
+  const bilder = bildFuer(w).map((b) => b.id);
+  if (w.bild && !bilder.includes(w.bild)) w.bild = null;
+  if (!w.bild) w.bild = bilder[0] ?? null;
+  if (w.quelle === 2 && w.bild) {
+    const b = bildSatz(w);
+    if (b && b.crop !== "ganz" && w.kamera !== "macro") w.bild = bilder.find((id) => BILD.find((x) => x.id === id)?.crop === "ganz") ?? w.bild;
+  }
 
-  const anschnitte = anschnittFuer(w).map((a) => a.id);
-  if (w.anschnitt && !anschnitte.includes(w.anschnitt)) w.anschnitt = null;
-  if (w.quelle === 2 && !w.anschnitt) w.anschnitt = "ganz";
+  const aufnahmen = aufnahmeFuer(w);
+  if (w.aufnahme && !aufnahmen.includes(w.aufnahme)) w.aufnahme = null;
 
-  const neben = nebenFuer(w);
-  if (w.neben && !neben.includes(w.neben)) w.neben = null;
+  const gesichter = gesichtFuer(w).map((g) => g.id);
+  if (w.gesicht && !gesichter.includes(w.gesicht)) w.gesicht = null;
 
   const fluessig = fluessigFuer(w);
-  if (w.fluessig && !fluessig.includes(w.fluessig)) {
-    w.fluessig = null;
-    w.menge = null;
-  }
-  if (!w.fluessig || w.fluessig === "kein") w.menge = null;
-  if (w.menge && !MENGE.includes(w.menge)) w.menge = null;
+  if (w.fluessigkeit && !fluessig.includes(w.fluessigkeit)) w.fluessigkeit = null;
 
-  if (w.aufnahme && !aufnahmeFuer(w).includes(w.aufnahme)) w.aufnahme = null;
-  if (w.ausdruck && w.aufnahme !== "erwischt") w.ausdruck = null;
-
-  const blicke = blickFuer(w).map((b) => b.id);
-  if (w.blick && !blicke.includes(w.blick)) w.blick = null;
-
-  if (w.look && !lookFuer(w).includes(w.look)) w.look = null;
-  if (w.focus && !schaerfeFuer(w).includes(w.focus)) w.focus = null;
+  if (w.licht && !lookFuer(w).includes(w.licht)) w.licht = null;
 
   return w;
 }
 
 export function grund(feld, wert) {
-  if (feld === "refs") return "";
-  if (feld === "art") return "Passt nicht zu der Personenzahl.";
+  if (feld === "art") return "";
   if (feld === "werkzeug") return "Gehört nicht zu dieser Handlung.";
-  if (feld === "ort") return "An diesem Ort geht die Handlung nicht.";
-  if (feld === "stellung") return "An diesem Ort nicht möglich.";
   if (feld === "tiefe") return "Von oben liegt sein Körper davor.";
+  if (feld === "bild") return "Aus dieser Handlung und diesem Winkel nicht zeigbar.";
+  if (feld === "ort") return "An diesem Ort geht die Handlung nicht.";
+  if (feld === "stellung") return "Auf dieser Fläche nicht möglich.";
+  if (feld === "haende") return "An diesem Ort gibt es keinen Halt zum Fesseln.";
   if (feld === "quelle") return "Hier gibt es keine Ablage für die Kamera.";
   if (feld === "kamera") return "Für Haltung und Quelle gibt es den Winkel nicht.";
-  if (feld === "position") return "Nur bei einer POV-Kamera.";
-  if (feld === "anschnitt" && wert === "kontakt") return "Dafür muss die Kamera nah sein.";
-  if (feld === "anschnitt" && wert === "unterkoerper") return "Bei einem weiten Winkel zu wenig Bild.";
-  if (feld === "neben" && wert === "Hand frei") return "Beide Hände sind belegt.";
-  if (feld === "fesseln") return "An diesem Ort gibt es keinen Anhaltspunkt.";
-  if (feld === "fluessig") return "Geht bei dieser Handlung nicht.";
   if (feld === "aufnahme" && wert === "erwischt") return "Dafür muss ihr Gesicht im Bild sein.";
-  if (feld === "blick" && wert === "kamera") return "Sie schaut nicht in die Linse, wenn sie heimlich fotografiert wird.";
-  if (feld === "blick") return "Ihr Gesicht ist nicht im Bild.";
-  if (feld === "look" && wert === "Blitz") return "Nasses Licht spiegelt beim Blitz.";
-  if (feld === "focus" && wert === "Gesicht") return "Ihr Gesicht ist nicht im Bild.";
+  if (feld === "gesicht") return "Ihr Gesicht ist nicht im Bild.";
+  if (feld === "fluessigkeit") return "Dafür fehlt die Stelle im Bild oder der Penis im Spiel.";
+  if (feld === "licht" && wert === "Blitz") return "Nasses Licht spiegelt, in der Dusche blitzt niemand.";
   return "Passt gerade nicht.";
 }
 
@@ -410,28 +379,22 @@ export function plan(wahl) {
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   const tiefe = tiefeSatz(wahl);
-  const anschnitt = anschnittSatz(wahl);
-  const blick = blickSatz(wahl);
-  if (wahl?.refs !== null && wahl?.refs !== undefined) zeilen.push({ label: "Wer ist im Bild", wert: REFS[wahl.refs] });
+  const b = bildSatz(wahl);
+  const g = gesichtSatz(wahl);
   if (art) zeilen.push({ label: "Was passiert", wert: art.label });
   if (wahl?.werkzeug && art?.werkzeuge) zeilen.push({ label: "Womit", wert: art[wahl.werkzeug]?.label ?? wahl.werkzeug });
   if (tiefe) zeilen.push({ label: "Wie tief", wert: tiefe[0] });
-  if (wahl?.ort) zeilen.push({ label: "Wo genau", wert: wahl.ort });
+  if (b) zeilen.push({ label: "Was zeigt das Bild", wert: b.label });
+  if (wahl?.ort) zeilen.push({ label: "Wo", wert: wahl.ort });
   if (pose) zeilen.push({ label: "Haltung", wert: pose.label });
+  if (wahl?.haende) zeilen.push({ label: "Hände", wert: wahl.haende });
   if (wahl?.quelle !== null && wahl?.quelle !== undefined) zeilen.push({ label: "Wie wird aufgenommen", wert: QUELLEN[wahl.quelle] });
   if (wahl?.kamera && CAMS[wahl.kamera]) zeilen.push({ label: "Kamerawinkel", wert: CAMS[wahl.kamera].label });
-  if (wahl?.position) zeilen.push({ label: "Deine Position", wert: wahl.position });
-  if (anschnitt) zeilen.push({ label: "Anschnitt", wert: anschnitt.label });
-  if (wahl?.neben) zeilen.push({ label: "Freie Hand", wert: wahl.neben });
-  if (wahl?.fesseln) zeilen.push({ label: "Fesseln", wert: wahl.fesseln });
-  if (wahl?.kleidung) zeilen.push({ label: "Kleidung", wert: wahl.kleidung });
-  if (wahl?.fluessig) zeilen.push({ label: "Flüssigkeit", wert: wahl.fluessig });
-  if (wahl?.menge) zeilen.push({ label: "Menge", wert: wahl.menge });
   if (wahl?.aufnahme) zeilen.push({ label: "Aufnahme", wert: wahl.aufnahme });
-  if (blick) zeilen.push({ label: "Ihr Blick", wert: blick.label });
-  if (wahl?.ausdruck) zeilen.push({ label: "Ausdruck", wert: wahl.ausdruck });
-  if (wahl?.look) zeilen.push({ label: "Licht", wert: wahl.look });
-  if (wahl?.focus) zeilen.push({ label: "Schärfe", wert: wahl.focus });
+  if (g) zeilen.push({ label: "Ihr Gesicht", wert: g.label });
+  if (wahl?.kleidung) zeilen.push({ label: "Kleidung", wert: wahl.kleidung });
+  if (wahl?.fluessigkeit) zeilen.push({ label: "Flüssigkeit", wert: wahl.fluessigkeit });
+  if (wahl?.licht) zeilen.push({ label: "Licht", wert: wahl.licht });
   if (wahl?.zusatz) zeilen.push({ label: "Zusatz", wert: wahl.zusatz });
   return zeilen;
 }
@@ -441,19 +404,25 @@ export function uebersicht(wahl) {
 }
 
 function refsText(wahl) {
-  const pov = POV_ACHSEN.includes(wahl?.kamera);
-  const fern = wahl?.quelle === 2;
-  const ganz = wahl?.anschnitt === "ganz" || (!wahl?.anschnitt && fern);
-  const beide = pov || !ganz ? "one woman and one man" : "one woman and one man, both fully visible in the room";
-  switch (wahl?.refs) {
-    case 0: return "exactly one woman in frame, nobody else visible";
-    case 1: return beide;
-    case 2: return pov || !ganz ? "one woman and two men" : "one woman and two men, all three fully visible in the room";
-    case 3: return wahl?.art === "anal_ihn"
-      ? "one man in frame, the woman only as her hands and mouth at his anus"
-      : "exactly one man in frame, nobody else visible";
-    case 4: return "exactly one woman in frame, nobody else visible";
-    default: return "";
+  const b = bildSatz(wahl);
+  if (!b) return "";
+  const eng = b.crop !== "ganz";
+  switch (b.refs) {
+    case 0:
+    case 4:
+      return "exactly one woman in frame, nobody else visible";
+    case 1:
+      return eng
+        ? "one woman and one man"
+        : "one woman and one man, both fully visible in the room";
+    case 2:
+      return eng ? "one woman and two men" : "one woman and two men, all three fully visible in the room";
+    case 3:
+      return wahl?.art === "anal_ihm"
+        ? "one man in frame, the woman behind him"
+        : "exactly one man in frame, nobody else visible";
+    default:
+      return "";
   }
 }
 
@@ -482,36 +451,42 @@ export function buildPrompt(wahl) {
   const tiefe = tiefeSatz(wahl);
   if (tiefe) fest.push(`depth: ${mitZiel(tiefe[3], wahl)}`);
 
-  if (wahl?.kleidung) fest.push(`clothing: ${en(wahl.kleidung)}`);
-  if (wahl?.fesseln && wahl.fesseln !== "keine") fest.push(`restraint: ${en(wahl.fesseln)}`);
+  if (wahl?.haende && wahl.haende !== "frei") {
+    if (HANDFESSELN.includes(wahl.haende)) fest.push(`restraint: ${en(wahl.haende)}`);
+    else fest.push(`his hand: ${en(wahl.haende)}`);
+  }
 
-  if (wahl?.fluessig && wahl.fluessig !== "kein") {
-    const menge = en(wahl?.menge ?? "wenig");
-    fest.push(`${en(wahl.fluessig)} in small amount (${menge}), short strands only`);
+  if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") {
+    fest.push(`${en(wahl.fluessigkeit)}, short strands only`);
   }
 
   const cam = camText(wahl);
   if (cam) fest.push(`camera: ${cam}`);
-  if (wahl?.position) fest.push(`his position: ${en(wahl.position)}`);
-  if (wahl?.neben) fest.push(`his free hand: ${en(wahl.neben)}`);
 
   const framing = anschnittText(wahl);
   if (framing) fest.push(`framing: ${framing}`);
 
-  if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
-    if (wahl.aufnahme === "erwischt") {
-      fest.push("secretly photographed, caught in the moment, she just noticed the phone");
-      if (wahl?.ausdruck) fest.push(`her expression: ${en(wahl.ausdruck)}`);
-    } else {
-      fest.push("secretly photographed, off-centre framing, slightly tilted, mild noise");
-    }
+  const b = bildSatz(wahl);
+  if (b) {
+    if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
+    if (b.ihr && b.sein) fest.push("both faces inside the frame");
+    else if (b.ihr && !b.sein && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
+    else if (b.sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
   }
 
-  const blick = blickSatz(wahl);
-  if (blick) fest.push(`her eyes: ${blick.text}`);
+  if (wahl?.aufnahme === "heimlich") {
+    fest.push("secretly photographed, off-centre framing, slightly tilted, mild noise");
+  }
+  if (wahl?.aufnahme === "erwischt") {
+    fest.push("secretly photographed, caught in the moment, she just noticed the phone");
+  }
 
-  if (wahl?.look) weich.push(`light: ${en(wahl.look)}`);
-  if (wahl?.focus) weich.push(`sharp focus on: ${en(wahl.focus)}, the rest slightly softer`);
+  const g = gesichtSatz(wahl);
+  if (g) fest.push(`her face: ${g.text}`);
+
+  if (wahl?.kleidung) fest.push(`clothing: ${en(wahl.kleidung)}`);
+
+  if (wahl?.licht) weich.push(`light: ${en(wahl.licht)}`);
   if (wahl?.zusatz) weich.push(wahl.zusatz.trim());
   if (wahl?.prompt) weich.push(wahl.prompt.trim());
 
@@ -533,18 +508,18 @@ export function buildNegative(wahl) {
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   const tiefe = tiefeSatz(wahl);
-  const anschnitt = anschnittSatz(wahl);
-  const blick = blickSatz(wahl);
+  const b = bildSatz(wahl);
+  const g = gesichtSatz(wahl);
   const teile = [...NEGREF];
 
   if (art?.neg) teile.push(...art.neg);
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
   if (pose?.neg) teile.push(...pose.neg);
   if (tiefe?.[4]) teile.push(tiefe[4]);
-  if (anschnitt?.neg) teile.push(...anschnitt.neg);
-  if (blick?.neg) teile.push(...blick.neg);
+  if (b?.neg) teile.push(...b.neg);
+  if (b?.crop && ANSCHNITT_NEG[b.crop]) teile.push(...ANSCHNITT_NEG[b.crop]);
+  if (g?.neg) teile.push(...g.neg);
 
-  // Sobald er eindringt: kein aufliegender Schaft, kein Hover.
   if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
     teile.push(...NEGPENIS);
   }
@@ -552,17 +527,12 @@ export function buildNegative(wahl) {
   if (wahl?.quelle === 2) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
 
-  // Winkeleigene Verbote, etwa das Gesicht am unteren Bildrand.
   if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
-  if (wahl?.fluessig && wahl.fluessig !== "kein") teile.push(...NEGFLUID);
+  if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") teile.push(...NEGFLUID);
 
-  if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
-    if (wahl.aufnahme === "erwischt") {
-      teile.push(...NEGERWISCHT);
-    } else {
-      teile.push(...NEGHEIMLICH.filter((n) => !(blick?.id === "kamera" && n.includes("eye contact"))));
-    }
+  if (wahl?.aufnahme === "heimlich") {
+    teile.push(...NEGHEIMLICH.filter((n) => !(g?.id?.startsWith("kamera") && n.includes("eye contact"))));
   }
 
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
