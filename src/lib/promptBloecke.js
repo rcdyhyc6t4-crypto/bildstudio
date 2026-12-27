@@ -173,7 +173,12 @@ export const FERN_CAMERAS = ["fern", "fern_seitlich", "cam_third_hoch", "cam_thi
 
 export const POV_ACHSEN = ["pov", "pov_bauch", "pov_tief", "pov_hinten", "pov_eigen", "pov_nah"];
 
-export const QUELLEN = ["du filmst", "jemand filmt", "aus der Ferne"];
+export const QUELLEN = [
+  { id: 0, label: "du filmst" },
+  { id: 1, label: "jemand filmt" },
+  { id: 2, label: "aus der Ferne" },
+];
+
 export const SOURCE_CAMERAS = [SELF_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS];
 
 // Alte Winkelnamen aus den Haltungen, auf die neun reduziert.
