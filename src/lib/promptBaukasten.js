@@ -2,7 +2,7 @@
 import {
   BLOECKE, ART_ORDER, CAMS, POV_ACHSEN, QUELLEN, SOURCE_CAMERAS, KAMERA_MAP,
   SELF_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS, VON_OBEN,
-  BILD, ANSCHNITT, ANSCHNITT_NEG, HAENDE, HANDFESSELN, GESICHT,
+  BILD, ANSCHNITT, ANSCHNITT_NEG, HAENDE, HANDFESSELN, GESICHT, KLEIDUNG,
   LOOKS, FLUESSIG, AUFNAHME,
   NEGREF, NEGPOV, NEGFERN, NEGPENIS, NEGACHSE, NEGDILDO, NEGSICHT,
   NEGFLUID, NEGHEIMLICH, GRENZE, NEG_MAX,
@@ -20,6 +20,7 @@ export function leereWahl() {
     ort: null,
     bild: null,
     gesicht: null,
+    kleidung: null,
     haende: null,
     kamera: null,
     anschnitt: null,
@@ -80,7 +81,7 @@ export function aktionenFuer(wahl) {
     .map((id) => ({ id, label: BLOECKE[id].label }));
 }
 
-export function spielartenFuer(wahl) {
+export function werkzeugeFuer(wahl) {
   const art = artVon(wahl);
   if (!art?.werkzeuge) return [];
   return art.werkzeuge
@@ -88,12 +89,16 @@ export function spielartenFuer(wahl) {
     .map((w) => ({ id: w, label: art[w].label ?? w }));
 }
 
+export function spielartenFuer(wahl) {
+  return werkzeugeFuer(wahl);
+}
+
 export function startArt(wahl) {
   return aktionenFuer(wahl)[0]?.id ?? null;
 }
 
-export function startSpielart(wahl) {
-  return spielartenFuer(wahl)[0]?.id ?? null;
+export function startWerkzeug(wahl) {
+  return werkzeugeFuer(wahl)[0]?.id ?? null;
 }
 
 export function startPose(wahl) {
@@ -144,6 +149,10 @@ export function gesichtFuer(wahl) {
   const bild = BILD.find((b) => b.id === wahl?.bild);
   if (!bild?.ihr) return [];
   return GESICHT;
+}
+
+export function kleidungFuer() {
+  return KLEIDUNG;
 }
 
 export function haendeFuer(wahl) {
@@ -224,6 +233,9 @@ export function buildPrompt(wahl) {
   const fest = [grund(wahl)];
   fest.push(mitZiel(pose.text, wahl));
 
+  const kleid = KLEIDUNG.find((k) => k.id === wahl?.kleidung);
+  if (kleid) fest.push(kleid.text);
+
   const sicht = (spielartVon(wahl) ?? artVon(wahl))?.sicht;
   if (sicht) fest.push(mitZiel(sicht, wahl));
 
@@ -275,6 +287,9 @@ export function buildNegative(wahl) {
 
   const cam = CAMS[wahl?.kamera];
   for (const n of cam?.neg ?? []) teile.push(n);
+
+  const kleid = KLEIDUNG.find((k) => k.id === wahl?.kleidung);
+  if (kleid) for (const n of kleid.neg) teile.push(n);
 
   const bild = BILD.find((b) => b.id === wahl?.bild);
   for (const n of bild?.neg ?? []) teile.push(n);
@@ -365,6 +380,7 @@ export function stufen(wahl) {
     { feld: "anschnitt", wert: wahl?.anschnitt },
     { feld: "bild", wert: wahl?.bild },
     { feld: "gesicht", wert: wahl?.gesicht },
+    { feld: "kleidung", wert: wahl?.kleidung },
     { feld: "haende", wert: wahl?.haende },
     { feld: "look", wert: wahl?.look },
     { feld: "fluessig", wert: wahl?.fluessig },
