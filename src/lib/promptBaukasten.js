@@ -3,15 +3,10 @@ import {
   BLOECKE, CAMS, POV_ACHSEN, QUELLEN, SOURCE_CAMERAS, KAMERA_MAP,
   SELF_CAMERAS, THIRD_CAMERAS, FERN_CAMERAS,
   BILD, ANSCHNITT, ANSCHNITT_NEG, HAENDE, HANDFESSELN, GESICHT,
+  LOOKS, FLUESSIG, AUFNAHME,
   NEGREF, NEGPOV, NEGFERN, NEGPENIS, NEGACHSE, NEGDILDO, NEGSICHT,
   NEGFLUID, NEGHEIMLICH, GRENZE, NEG_MAX,
 } from "./promptBloecke";
-
-const LOOKS = ["Tageslicht", "Abendlicht", "Kunstlicht", "Kerze", "Dämmerung", "Blitz"];
-
-const FLUESSIG = ["trocken", "etwas", "nass", "viel"];
-
-const AUFNAHME = ["ruhig", "leicht verwackelt", "verwackelt", "schief"];
 
 // ---------- Wahl ----------
 
@@ -83,9 +78,7 @@ export function posesFuer(wahl) {
 
 export function orteFuer(wahl) {
   const pose = poseVon(wahl);
-  if (!pose) return [];
-  if (wahl?.ort && pose.orte?.includes(wahl.ort)) return pose.orte;
-  return pose.orte ?? [];
+  return pose?.orte ?? [];
 }
 
 export function tiefenFuer(wahl) {
@@ -128,7 +121,7 @@ export function haendeFuer(wahl) {
   const pose = poseVon(wahl);
   const belegt = pose?.haende ?? 0;
   const liste = ["frei"];
-  if (belegt >= 1) return liste;
+  if (belegt >= 2) return liste;
   for (const h of HAENDE) {
     if (h === "frei") continue;
     if (HANDFESSELN.includes(h) && belegt >= 1) continue;
@@ -289,7 +282,7 @@ export function pruefen(wahl) {
     fehler.push("Winkel passt nicht zu Haltung oder Quelle");
   }
 
-  if (wahl?.kamera && VON_OBEN.includes(wahl.kamera) && wahl?.tiefe === 0) {
+  if (wahl?.kamera && VON_OBEN_CAMS.includes(wahl.kamera) && wahl?.tiefe === 0) {
     fehler.push("Eichel von oben nicht sichtbar");
   }
 
@@ -299,10 +292,6 @@ export function pruefen(wahl) {
 
   if (wahl?.gesicht && !gesichtFuer(wahl).length) {
     fehler.push("Miene ohne sichtbares Gesicht");
-  }
-
-  if (wahl?.anschnitt === "gesicht" && pose?.axes && !wahl?.kamera) {
-    fehler.push("Gesichtsausschnitt braucht einen Winkel");
   }
 
   if (wahl?.haende && !haendeFuer(wahl).includes(wahl.haende)) {
@@ -380,4 +369,8 @@ export function plan(wahl) {
   };
 }
 
+const VON_OBEN_CAMS = ["pov_bauch", "cam_third_hoch", "fern"];
+
 export { GRENZE, NEG_MAX };
+
+export * from "./promptBloecke";
