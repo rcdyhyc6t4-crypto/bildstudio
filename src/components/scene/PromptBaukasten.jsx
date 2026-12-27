@@ -9,7 +9,7 @@ import {
   schaerfeFuer, startTiefe, tiefeFuer, uebersicht, werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v25";
+const SPEICHER = "baukasten_wahl_v26";
 
 function lade() {
   try {
