@@ -69,6 +69,12 @@ export const NEGHEIMLICH = [
   "no posed smile",
 ];
 
+// ---------- Look, Fluid, Aufnahme ----------
+
+export const LOOKS = ["Tageslicht", "Abendlicht", "Kunstlicht", "Kerze", "Dämmerung", "Blitz"];
+export const FLUESSIG = ["trocken", "etwas", "nass", "viel"];
+export const AUFNAHME = ["ruhig", "leicht verwackelt", "verwackelt", "schief"];
+
 // ---------- Kameras ----------
 // Neun Winkel. gruppe steuert den Ausschnitt.
 
@@ -336,6 +342,10 @@ const FAHRER = ["Auto, Fahrersitz"];
 const BEIFAHRER = ["Auto, Beifahrersitz"];
 const SITZ_AUTO = [...FAHRER, ...BEIFAHRER];
 
+export const ORTE = [
+  ...new Set([...LIEG, ...SITZ, ...KANTE, ...WAND, ...STEHT, ...STUHL, ...FAHRER, ...BEIFAHRER]),
+];
+
 // ---------- Tiefe ----------
 // Achse: das führende Ende zeigt zur Öffnung, gerade Linie, Außenanteil sichtbar.
 
@@ -427,7 +437,6 @@ export const D_ZUNGE_HIM = [
 
 const D_NAH_CAMS = ["pov_nah", "pov_arm"];
 const P_BETT = ["pov_bauch", "pov", "pov_tief", "pov_nah", "macro"];
-const P_HINTEN = ["pov", "pov_bauch", "pov_hinten", "pov_nah", "macro"];
 const P_SITZ = ["pov", "pov_tief", "pov_nah", "macro"];
 const P_EIGEN = ["pov_eigen", "pov_tief"];
 const DRITT = ["cam_third", "cam_third_tief", "cam_third_hoch", "macro", "fern", "fern_seitlich"];
@@ -599,9 +608,9 @@ export const BLOECKE = {
       tiefe: D_PENIS,
       neg: ["no second opening used", "no dry rim"],
       stellungen: [
-        { id: "dga_kniend", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, back arched, he kneels behind her with his pelvis against her cheeks, one hand spreading her", haende: 1, axes: ["pov", "pov_ueber", "pov_hinten", "hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT], depthDefault: 1, neg: ["no straight arms"] },
-        { id: "dga_stehen", label: "Sie steht vorgebeugt, du stehst hinter ihr", orte: [...KANTE, ...WAND], text: "she stands bent forward with her forearms on the surface, legs apart, he stands behind her with his pelvis against her, one hand on her hip", haende: 1, axes: ["pov_hinten", "pov", "pov_senkrecht", "hinten", "hinten_tief", "seitlich", "seitlich_tief", ...DRITT], depthDefault: 1, neg: ["no straight legs"] },
-        { id: "dga_bauch", label: "Sie liegt flach auf dem Bauch, du kniest hinter ihr", orte: LIEG, text: "she lies flat on her stomach, hips slightly lifted, cheek on the surface, he kneels behind her thighs with his pelvis against her", haende: 1, axes: ["pov_hinten", "pov_ueber", "hinten", "hinten_tief", "seitlich_tief", "oben", ...DRITT], depthDefault: 1, neg: ["no raised chest"] },
+        { id: "dga_kniend", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, ihrGesicht: true, text: "she is on all fours, chest low, back arched, her cheek on the surface and her face turned back towards the lens, he kneels behind her with his pelvis against her cheeks, one hand spreading her", haende: 1, axes: ["pov", "pov_ueber", "pov_hinten", "hinten", "hinten_tief", "seitlich", "seitlich_tief", "oben", ...DRITT], depthDefault: 1, neg: ["no straight arms", "no face hidden"] },
+        { id: "dga_stehen", label: "Sie steht vorgebeugt, du stehst hinter ihr", orte: [...KANTE, ...WAND], ihrGesicht: true, text: "she stands bent forward with her forearms on the surface, legs apart, her head turned back over her shoulder, he stands behind her with his pelvis against her, one hand on her hip", haende: 1, axes: ["pov_hinten", "pov", "pov_senkrecht", "hinten", "hinten_tief", "seitlich", "seitlich_tief", ...DRITT], depthDefault: 1, neg: ["no straight legs", "no face hidden"] },
+        { id: "dga_bauch", label: "Sie liegt flach auf dem Bauch, du kniest hinter ihr", orte: LIEG, ihrGesicht: true, text: "she lies flat on her stomach, hips slightly lifted, cheek turned to the side towards the lens, he kneels behind her thighs with his pelvis against her", haende: 1, axes: ["pov_hinten", "pov_ueber", "hinten", "hinten_tief", "seitlich_tief", "oben", ...DRITT], depthDefault: 1, neg: ["no raised chest", "no face hidden"] },
         { id: "dga_macro", label: "Makro, Penis am Anus", orte: LIEG, text: "tight close-up on her anus and his glans, lubricant at the rim", haende: 0, axes: ["macro"], depthDefault: 0, neg: ["no full body"] },
       ],
     },
@@ -617,10 +626,10 @@ export const BLOECKE = {
     tiefe: D_PENIS,
     neg: ["no second opening used", "no visible shaft when fully in", "no dry rim"],
     stellungen: [
-      { id: "an_vier", label: "Sie auf allen vieren, du hinter ihr", orte: LIEG, text: "she is on all fours, chest low, back arched, he kneels behind her with his glans at her anus, one hand spreading her", haende: 1, axes: ["pov", "hinten", "hinten_tief", "seitlich", "oben"], depthDefault: 1, neg: ["no straight arms"] },
-      { id: "an_ruecken", label: "Sie auf dem Rücken, Beine hoch", orte: LIEG, text: "she lies on her back, both knees pulled up to her chest, he kneels over her and pushes in from above", haende: 1, axes: ["pov", "seitlich", "oben", "seitlich_tief"], depthDefault: 1, neg: ["no legs lying flat"] },
-      { id: "an_bauch", label: "Sie auf dem Bauch, du liegst auf ihr", orte: LIEG, text: "she lies on her stomach, hips slightly lifted, he lies over her back, chest on her shoulders, inside her", haende: 0, axes: ["seitlich", "seitlich_tief", "oben", "hinten_tief"], depthDefault: 1, neg: ["no gap between bodies"] },
-      { id: "an_loeffel", label: "Seitlich liegend, du hinter ihr", orte: LIEG, text: "both lie on their sides, she in front with the upper knee pulled forward, he behind with his hips against her", haende: 0, axes: ["pov_ueber", "seitlich", "seitlich_tief", "oben"], depthDefault: 1, neg: ["no lying on the back"] },
+      { id: "an_vier", label: "Sie auf allen vieren, du hinter ihr", orte: LIEG, ihrGesicht: true, text: "she is on all fours, chest low, back arched, her cheek on the surface and her face turned back towards the lens, he kneels behind her with his glans at her anus, one hand spreading her", haende: 1, axes: ["pov", "hinten", "hinten_tief", "seitlich", "oben"], depthDefault: 1, neg: ["no straight arms", "no face hidden"] },
+      { id: "an_ruecken", label: "Sie auf dem Rücken, Beine hoch", orte: LIEG, ihrGesicht: true, text: "she lies on her back, both knees pulled up to her chest, face to the lens, he kneels over her and pushes in from above", haende: 1, axes: ["pov", "seitlich", "oben", "seitlich_tief"], depthDefault: 1, neg: ["no legs lying flat"] },
+      { id: "an_bauch", label: "Sie auf dem Bauch, du liegst auf ihr", orte: LIEG, ihrGesicht: true, text: "she lies on her stomach, hips slightly lifted, cheek turned towards the lens, he lies over her back, chest on her shoulders, inside her", haende: 0, axes: ["seitlich", "seitlich_tief", "oben", "hinten_tief"], depthDefault: 1, neg: ["no gap between bodies", "no face hidden"] },
+      { id: "an_loeffel", label: "Seitlich liegend, du hinter ihr", orte: LIEG, ihrGesicht: true, text: "both lie on their sides, she in front with the upper knee pulled forward and her face turned back over her shoulder, he behind with his hips against her", haende: 0, axes: ["pov_ueber", "seitlich", "seitlich_tief", "oben"], depthDefault: 1, neg: ["no lying on the back", "no face hidden"] },
       { id: "an_macro", label: "Makro, Penis im Anus", orte: LIEG, text: "tight close-up on her anus stretched around his glans, the rest of the shaft outside, lubricant at the rim", haende: 0, axes: ["macro", "seitlich_tief"], depthDefault: 0, neg: ["no full body"] },
     ],
   },
@@ -791,6 +800,15 @@ export const BLOECKE = {
 };
 
 export const ART = BLOECKE;
+
+export const POSE = Object.fromEntries(
+  Object.values(BLOECKE)
+    .flatMap((a) => [
+      ...(a.stellungen ?? []),
+      ...Object.values(a).flatMap((s) => (s?.stellungen ? s.stellungen : [])),
+    ])
+    .map((p) => [p.id, p])
+);
 
 export const ART_ORDER = [
   "solo", "fingern", "dildo", "lecken", "oral", "vag", "reiten", "doggy",
