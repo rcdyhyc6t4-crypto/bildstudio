@@ -2,9 +2,10 @@
 import {
   ART, ART_ORDER, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
   FERN_CAMERAS, FLUESSIG, GESICHT, GRENZE, HAENDE, HANDFESSELN, KAMERA_MAP,
-  KLEIDUNG, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH,
-  NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, QUELLEN, SELF_CAMERAS,
-  SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS, WEIT_FERN,
+  KLEIDUNG, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
+  NEGFLUID, NEGHEIMLICH, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN,
+  QUELLEN, SELF_CAMERAS, SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS,
+  WEIT_FERN,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -29,6 +30,8 @@ const MIT_PENIS = [
   "vag", "reiten", "doggy", "anal", "hand", "oral", "brueste", "schenkel",
   "stehen_bett", "zwei_maenner",
 ];
+const MIT_TOY = ["dildo", "solo"];
+const FESSELN = ["Hände über dem Kopf", "Hände auf dem Rücken", "ans Bett", "an den Stuhl"];
 
 function en(wert) {
   if (!wert) return "";
@@ -162,14 +165,16 @@ export function gesichtFuer(wahl) {
   return GESICHT;
 }
 
+// Hände: bei zwei belegten Händen bleibt nur Fesselung, sonst frei oder an ihr.
 export function haendeFuer(wahl) {
   const pose = poseVon(wahl);
-  const fest = (pose?.haende ?? 0) >= 2;
-  let list = HAENDE.filter((h) => !fest || HANDFESSELN.includes(h) || h === "frei");
-  if (fest) list = list.filter((h) => h !== "frei" || HANDFESSELN.length === 0);
+  const belegt = (pose?.haende ?? 0) >= 1;
+  const ganzBelegt = (pose?.haende ?? 0) >= 2;
+  let list = HAENDE;
+  if (ganzBelegt) list = list.filter((h) => FESSELN.includes(h) || h === "Fußfesseln");
+  else if (belegt) list = list.filter((h) => h !== "frei");
   if (!wahl?.ort || !TIE.includes(wahl.ort)) list = list.filter((h) => h !== "ans Bett");
   if (!wahl?.ort || !STUHL.includes(wahl.ort)) list = list.filter((h) => h !== "an den Stuhl");
-  if (!wahl?.ort || wahl.ort !== "Wasser" ) list = list.filter((h) => h !== "ans Bett" || TIE.includes(wahl?.ort));
   return list;
 }
 
@@ -224,7 +229,7 @@ export function kleidungFuer() {
 
 export function fluessigFuer(wahl) {
   const b = bildSatz(wahl);
-  const vulva = b && (b.crop === "ganz" || b.crop === "kontakt") && b.refs !== 3;
+  const vulva = Boolean(b) && (b.crop === "ganz" || b.crop === "kontakt") && b.refs !== 3;
   const penis = MIT_PENIS.includes(wahl?.art);
   if (!vulva && !penis) return ["kein"];
   if (!vulva) return FLUESSIG.filter((f) => !f.startsWith("Squirt") && f !== "beides, wenig");
@@ -333,12 +338,12 @@ export function bereinige(wahl) {
   }
   if (w.kamera && !cams.includes(w.kamera)) w.kamera = cams[0] ?? null;
 
-  const bilder = bildFuer(w).map((b) => b.id);
-  if (w.bild && !bilder.includes(w.bild)) w.bild = null;
-  if (!w.bild) w.bild = bilder[0] ?? null;
-  if (w.quelle === 2 && w.bild) {
-    const b = bildSatz(w);
-    if (b && b.crop !== "ganz" && w.kamera !== "macro") w.bild = bilder.find((id) => BILD.find((x) => x.id === id)?.crop === "ganz") ?? w.bild;
+  const bilder = bildFuer(w);
+  if (w.bild && !bilder.some((b) => b.id === w.bild)) w.bild = null;
+  if (!w.bild) w.bild = bilder[0]?.id ?? null;
+  if (w.quelle === 2 && w.bild && w.kamera !== "macro") {
+    const weit = bilder.find((b) => b.crop === "ganz");
+    if (weit) w.bild = weit.id;
   }
 
   const aufnahmen = aufnahmeFuer(w);
@@ -451,8 +456,8 @@ export function buildPrompt(wahl) {
   const tiefe = tiefeSatz(wahl);
   if (tiefe) fest.push(`depth: ${mitZiel(tiefe[3], wahl)}`);
 
-  if (wahl?.haende && wahl.haende !== "frei") {
-    if (HANDFESSELN.includes(wahl.haende)) fest.push(`restraint: ${en(wahl.haende)}`);
+  if (wahl?.haende && wahl?.haende !== "frei") {
+    if (FESSELN.includes(wahl.haende) || wahl.haende === "Fußfesseln") fest.push(`restraint: ${en(wahl.haende)}`);
     else fest.push(`his hand: ${en(wahl.haende)}`);
   }
 
@@ -470,7 +475,7 @@ export function buildPrompt(wahl) {
   if (b) {
     if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
     if (b.ihr && b.sein) fest.push("both faces inside the frame");
-    else if (b.ihr && !b.sein && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
+    else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
     else if (b.sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
   }
 
@@ -519,6 +524,14 @@ export function buildNegative(wahl) {
   if (b?.neg) teile.push(...b.neg);
   if (b?.crop && ANSCHNITT_NEG[b.crop]) teile.push(...ANSCHNITT_NEG[b.crop]);
   if (g?.neg) teile.push(...g.neg);
+
+  if (tiefe) teile.push(...NEGACHSE);
+  if (
+    MIT_TOY.includes(wahl?.art)
+    || (wahl?.art === "anal_ihm" && ["toy", "strap"].includes(wahl?.werkzeug))
+  ) {
+    teile.push(...NEGDILDO);
+  }
 
   if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
     teile.push(...NEGPENIS);
