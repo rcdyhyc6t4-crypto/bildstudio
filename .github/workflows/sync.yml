@@ -1,0 +1,21 @@
+name: Sync to base44-bildapp
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to target repo
+        env:
+          TOKEN: ${{ secrets.TARGET_REPO_TOKEN }}
+        run: |
+          git push --force "https://x-access-token:${TOKEN}@https://github.com" HEAD:refs/heads/main
