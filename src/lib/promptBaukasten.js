@@ -1,11 +1,12 @@
 // promptBaukasten.js
 import {
   ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, FERN_CAMERAS, GRENZE, LEER,
-  LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH, NEGERWISCHT,
-  NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN,
-  REFS, SELF_CAMERAS, SOURCE_CAMERAS, VON_OBEN, WEIT_CAMS, WEIT_FERN, KLEIDUNG,
-  FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA,
-  MENGE, NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE,
+  LOOKS, NAH_CAMS, NEG_MAX, NEGDILDO, NEGFERN, NEGFINGER, NEGFLUID, NEGHEIMLICH,
+  NEGERWISCHT, NEGMUND, NEGPENIS, NEGPOV, NEGREF, NEGSTRAP, NEGZUNGE, OHNE_FERN,
+  ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS,
+  VON_OBEN, WEIT_CAMS, WEIT_FERN, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
+  FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
+  POSITIONEN, SCHAERFE,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -28,11 +29,11 @@ const HANDFESSELN = [
 const OHNE_VULVA = ["oral", "hand", "brueste", "schenkel"];
 const VOR_BETT = ["Bett", "Couch", "Hotelzimmer", "Sessel"];
 const SPUERBAR = [
-  "solo", "fingern", "dildo", "lecken", "oral", "anal", "reiten",
+  "solo", "fingern", "dildo", "lecken", "oral", "vag", "anal", "reiten",
   "stehen_bett", "zwei_maenner", "anal_ihn",
 ];
 // Handlungen, in denen der Penis eindringt.
-const EINDRINGT = ["anal", "reiten", "stehen_bett", "zwei_maenner"];
+const EINDRINGT = ["vag", "anal", "reiten", "stehen_bett", "zwei_maenner"];
 
 function en(wert) {
   if (!wert) return "";
@@ -93,8 +94,12 @@ function zielVon(wahl) {
   return pose?.ziel ?? art.ziel ?? "her opening";
 }
 
-function mitZiel(satz, wahl) {
+export function mitZiel(satz, wahl) {
   return String(satz ?? "").replace(/\{Z\}/g, zielVon(wahl));
+}
+
+export function stufen(wahl) {
+  return tiefenListe(wahl);
 }
 
 function stufeIndex(wahl) {
@@ -522,6 +527,22 @@ export function buildPrompt(wahl) {
   return text.endsWith(".") ? text : text.replace(/[,.]?\s*$/, "") + ".";
 }
 
+// Je Werkzeug ein eigenes Negative. Ohne Werkzeug entscheidet die Handlung.
+function negWerkzeug(wahl) {
+  if (wahl?.werkzeug) {
+    if (wahl.werkzeug === "finger") return NEGFINGER;
+    if (wahl.werkzeug === "dildo") return NEGDILDO;
+    if (wahl.werkzeug === "strap") return NEGSTRAP;
+    if (wahl.werkzeug === "zunge") return NEGZUNGE;
+  }
+  if (EINDRINGT.includes(wahl?.art)) return NEGPENIS;
+  if (wahl?.art === "solo" || wahl?.art === "fingern") return NEGFINGER;
+  if (wahl?.art === "dildo") return NEGDILDO;
+  if (wahl?.art === "oral") return NEGMUND;
+  if (wahl?.art === "lecken") return NEGZUNGE;
+  return null;
+}
+
 export function buildNegative(wahl) {
   const art = artVon(wahl);
   const pose = poseVon(wahl);
@@ -537,9 +558,10 @@ export function buildNegative(wahl) {
   if (anschnitt?.neg) teile.push(...anschnitt.neg);
   if (blick?.neg) teile.push(...blick.neg);
 
-  // Sobald er eindringt: kein aufliegender Schaft, kein Hover.
-  if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
-    teile.push(...NEGPENIS);
+  // Sobald etwas eindringt: nichts liegt außen, nirgends ein Spalt.
+  if (tiefe && stufeIndex(wahl) > 0) {
+    const werk = negWerkzeug(wahl);
+    if (werk) teile.push(...werk);
   }
 
   if (wahl?.quelle === 3) teile.push(...NEGFERN);
