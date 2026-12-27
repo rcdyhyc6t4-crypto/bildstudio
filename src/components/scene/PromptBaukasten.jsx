@@ -5,11 +5,11 @@ import {
   ART, BLOECKE, CAMS, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
   buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
-  kleidungFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
+  kleidungFuer, koerperFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SCHLUESSEL = "baukasten_wahl_v29";
+const SCHLUESSEL = "baukasten_wahl_v30";
 
 function Feld({ k, children }) {
   const block = BLOECKE.find((b) => b.key === k);
@@ -53,7 +53,7 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ onTake }) {
+export default function PromptBaukasten({ onTake, onClose }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
 
@@ -76,6 +76,7 @@ export default function PromptBaukasten({ onTake }) {
   const gesichter = gesichtFuer(wahl);
   const aufnahmen = aufnahmeFuer(wahl);
   const kleidung = kleidungFuer();
+  const koerper = koerperFuer();
   const fluessig = fluessigFuer(wahl);
   const lichter = lookFuer(wahl);
   const winkel = winkelFuer();
@@ -220,6 +221,12 @@ export default function PromptBaukasten({ onTake }) {
             <Auswahl wert={wahl.licht ?? ""} platzhalter="Kunstlicht"
               optionen={lichter.map((l) => ({ wert: l, text: l }))}
               bei={(v) => setze({ licht: v || null })} />
+          </Feld>
+
+          <Feld k="koerper">
+            <Auswahl wert={wahl.koerper ?? ""} platzhalter="kein Eintrag"
+              optionen={koerper.map((k) => ({ wert: k, text: k }))}
+              bei={(v) => setze({ koerper: v || null })} />
           </Feld>
 
           <Feld k="zusatz">
