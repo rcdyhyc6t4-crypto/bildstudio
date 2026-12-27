@@ -329,6 +329,20 @@ export const GESICHT = [
   { id: "erschoepft", label: "erschöpft", text: "spent, slack face", neg: ["no tension in the face"] },
 ];
 
+// ---------- Kleidung ----------
+
+export const KLEIDUNG = [
+  { id: "nackt", label: "nackt", text: "both fully naked", neg: [] },
+  { id: "nur_sie_nackt", label: "nur sie nackt", text: "she is naked, he is still dressed", neg: ["no naked man"] },
+  { id: "oben_frei", label: "oben frei", text: "her top pushed up, breasts bare", neg: ["no covered breasts"] },
+  { id: "slip", label: "Slip an, zur Seite", text: "her panties still on, pulled to the side", neg: ["no bare vulva"] },
+  { id: "bh", label: "BH an, Cups runter", text: "her bra on, cups pulled down", neg: ["no bare breasts"] },
+  { id: "shirt", label: "Shirt an, hochgeschoben", text: "her shirt on, pulled up over her chest", neg: ["no naked torso of hers"] },
+  { id: "kleid", label: "Kleid hochgeschoben", text: "her dress pushed up around her waist", neg: ["no undressed look"] },
+  { id: "struempfe", label: "nur Strümpfe", text: "she wears stockings, otherwise naked", neg: ["no bare legs"] },
+  { id: "nachthemd", label: "Nachthemd hochgeschoben", text: "her nightdress pushed up around her hips", neg: [] },
+];
+
 // ---------- Orte ----------
 
 const BETT = ["Bett", "Couch", "Boden"];
