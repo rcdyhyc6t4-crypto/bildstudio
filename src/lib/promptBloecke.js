@@ -1,6 +1,5 @@
 // promptBloecke.js
-// Zentrale Datenblöcke. Alle Listen sind Objekte mit id und label.
-// Jede Liste fängt fehlende Schlüssel ab (Index, find, findIndex, at).
+// Datenblöcke für den Baukasten. IDs sind Strings, Tiefen sind Zahlen.
 
 const o = (id, label) => ({ id, label });
 const NEU = (id) => o(id, "—");
@@ -20,35 +19,103 @@ export const alsListe = (roh, leer) =>
     },
   });
 
+export const GRENZE = 1000;
+export const NEG_MAX = 600;
+
+/* ---------- Feldreihenfolge ---------- */
+export const BLOECKE = [
+  { key: "art", nr: 1, label: "Was passiert", hilfe: "Erst die Handlung, dann alles andere." },
+  { key: "werkzeug", nr: 2, label: "Womit", hilfe: "Nur was zur Handlung passt." },
+  { key: "tiefe", nr: 3, label: "Wie tief", hilfe: "Von oben sind die tiefen Stufen nicht zu sehen." },
+  { key: "bild", nr: 4, label: "Was zeigt das Bild", hilfe: "Wer ist im Bild, wer nicht." },
+  { key: "ort", nr: 5, label: "Wo", hilfe: "" },
+  { key: "stellung", nr: 6, label: "Haltung", hilfe: "Bestimmt den Winkel vor." },
+  { key: "haende", nr: 7, label: "Hände", hilfe: "Was die Hände tun." },
+  { key: "quelle", nr: 8, label: "Wer filmt", hilfe: "Bestimmt die möglichen Winkel." },
+  { key: "kamera", nr: 9, label: "Kamerawinkel", hilfe: "" },
+  { key: "aufnahme", nr: 10, label: "Aufnahme", hilfe: "" },
+  { key: "gesicht", nr: 11, label: "Gesicht", hilfe: "" },
+  { key: "kleidung", nr: 12, label: "Kleidung", hilfe: "" },
+  { key: "fluessigkeit", nr: 13, label: "Flüssigkeit", hilfe: "" },
+  { key: "licht", nr: 14, label: "Licht", hilfe: "" },
+  { key: "zusatz", nr: 15, label: "Freitext", hilfe: "Wird unverändert angehängt." },
+];
+
+/* ---------- Werkzeuge ---------- */
+export const WERKZEUGE = {
+  keins: { label: "ohne" },
+  finger: { label: "Finger" },
+  dildo: { label: "Dildo" },
+  vibrator: { label: "Vibrator" },
+  plug: { label: "Plug" },
+  strap: { label: "Strapon" },
+  oel: { label: "Öl" },
+};
+
+/* ---------- Aktionen ---------- */
+const art = (id, label, werkzeuge) => ({ id, label, werkzeuge });
+
+const ART_ROH = [
+  art("vag", "Vaginal", ["keins", "finger", "dildo", "oel"]),
+  art("rei", "Reiten", ["keins", "oel"]),
+  art("dg", "Doggy", ["keins", "finger", "dildo", "oel"]),
+  art("dga", "Doggy anal", ["keins", "oel"]),
+  art("anal", "Anal", ["keins", "oel"]),
+  art("an", "Anal bei ihr", ["keins", "oel"]),
+  art("anal_ihm", "Anal bei dir", ["keins", "oel"]),
+  art("rim", "Rimming", ["keins"]),
+  art("af", "Anal mit dem Finger", ["finger"]),
+  art("ad", "Anal mit dem Toy", ["dildo", "vibrator", "plug"]),
+  art("as", "Anal mit dem Strapon", ["strap"]),
+  art("solo", "Solo", ["finger", "dildo", "vibrator"]),
+  art("hand", "Mit der Hand", ["keins", "oel"]),
+  art("oral", "Oral", ["keins"]),
+  art("lecken", "Lecken", ["keins"]),
+  art("fingern", "Fingern", ["finger"]),
+  art("dildo", "Mit dem Toy", ["dildo", "vibrator", "plug"]),
+  art("brueste", "Brüste", ["keins", "oel"]),
+  art("schenkel", "Schenkel", ["keins", "oel"]),
+  art("stehen_bett", "Stehend am Bett", ["keins", "oel"]),
+  art("zwei_maenner", "Zwei Männer", ["keins", "oel"]),
+];
+
+export const LEER_ART = { id: "leer_art", label: "—", werkzeuge: [] };
+
+export const ART = alsListe(ART_ROH, LEER_ART);
+export const ART_ORDER = ART_ROH.map((a) => a.id);
+export const ART_LISTE = ART_ROH;
+
+/* ---------- Tiefen (Zahlen) ---------- */
+const stufe = (index, label) => ({ index, label });
+
+const LEITER = {
+  penis: [stufe(0, "nur die Spitze"), stufe(1, "Eichelkranz"), stufe(2, "halb"), stufe(3, "tief"), stufe(4, "ganz")],
+  finger: [stufe(0, "Fingerspitze"), stufe(1, "erster Finger bis zum ersten Glied"), stufe(2, "zwei Finger halb"), stufe(3, "zwei Finger tief"), stufe(4, "zwei Finger ganz")],
+  dildo: [stufe(0, "runde Spitze an"), stufe(1, "runde Spitze drin"), stufe(2, "halb"), stufe(3, "tief"), stufe(4, "ganz, Saugfuß außen")],
+  strap: [stufe(0, "Spitze an"), stufe(1, "Spitze drin"), stufe(2, "halb"), stufe(3, "tief"), stufe(4, "ganz, Becken anliegend")],
+  oral: [stufe(0, "nur die Eichel"), stufe(1, "halb im Mund"), stufe(2, "ganz im Mund")],
+  hand: [stufe(0, "Hand locker um den Schaft"), stufe(1, "feste Faust"), stufe(2, "Faust mit Daumen über der Eichel")],
+  zunge: [stufe(0, "Zungenspitze"), stufe(1, "Zunge flach"), stufe(2, "Zunge tief")],
+  brust: [stufe(0, "Brustwarze"), stufe(1, "Brust"), stufe(2, "beide Brüste")],
+  schenkel: [stufe(0, "Innenschenkel"), stufe(1, "Schenkel"), stufe(2, "hochgenommener Schenkel")],
+  finger_him: [stufe(0, "Fingerspitze am After"), stufe(1, "erster Finger im After"), stufe(2, "zwei Finger halb"), stufe(3, "zwei Finger tief")],
+  dildo_him: [stufe(0, "runde Spitze am After"), stufe(1, "runde Spitze im After"), stufe(2, "halb im After"), stufe(3, "tief im After")],
+};
+
+export const LEITERN = LEITER;
+
 /* ---------- Bildwerte ---------- */
 const BILD_ROH = [
   o("sie_ganz", "sie ganz"),
-  o("sie_er", "sie und er"),
-  o("sie_er_kopf", "sie und er, Köpfe"),
-  o("sie_er_ohne", "sie und er, ohne dein Gesicht"),
-  o("nur_er", "nur er"),
-  o("nur_er_ohne", "nur er, ohne Gesicht"),
+  o("sie_er", "sie und du"),
+  o("sie_er_kopf", "sie und du, Köpfe"),
+  o("sie_er_ohne", "sie und du, ohne dein Gesicht"),
+  o("nur_er", "nur du"),
+  o("nur_er_ohne", "nur du, ohne Gesicht"),
   o("kontakt", "Kontakt"),
 ];
 export const LEER_BILD = NEU("leer_bild");
 export const BILD = alsListe(BILD_ROH, LEER_BILD);
-
-/* ---------- Anschnitt ---------- */
-const ANSCHNITT_ROH = [
-  o("ganz", "ganze Figur"),
-  o("halb", "halbe Figur"),
-  o("nah", "nah"),
-  o("detail", "Detail"),
-];
-export const LEER_ANSCHNITT = NEU("leer_anschnitt");
-export const ANSCHNITT = alsListe(ANSCHNITT_ROH, LEER_ANSCHNITT);
-
-export const ANSCHNITT_NEG = {
-  ganz: ["angeschnitten", "nur Oberkörper im Bild"],
-  halb: ["ganze Figur klein im Bild", "Füße abgeschnitten"],
-  nah: ["zu weit weg", "ganze Figur im Bild"],
-  detail: ["zu weit weg", "Umgebung dominant"],
-};
 
 /* ---------- Gesicht ---------- */
 const GESICHT_ROH = [
@@ -60,170 +127,41 @@ const GESICHT_ROH = [
 export const LEER_GESICHT = NEU("leer_gesicht");
 export const GESICHT = alsListe(GESICHT_ROH, LEER_GESICHT);
 
+/* ---------- Anschnitt ---------- */
+export const ANSCHNITT = ["ganz", "halb", "nah", "detail"];
+export const ANSCHNITT_NEG = {
+  ganz: ["angeschnitten", "nur Oberkörper im Bild"],
+  halb: ["ganze Figur klein im Bild", "Füße abgeschnitten"],
+  nah: ["zu weit weg"],
+  detail: ["zu weit weg", "Umgebung dominant"],
+};
+
 /* ---------- Kleidung ---------- */
-const KLEIDUNG_ROH = [
-  o("nackt", "nackt"),
-  o("bh", "BH"),
-  o("slip", "Slip"),
-  o("bh_slip", "BH und Slip"),
-  o("hemd", "Hemd"),
-  o("kleid", "Kleid"),
-  o("hochgeschoben", "hochgeschoben"),
-  o("halb_aus", "halb ausgezogen"),
-  o("strapsen", "Strapsen"),
-  o("schuhe", "nur Schuhe"),
-];
-export const LEER_KLEIDUNG = NEU("leer_kleidung");
-export const KLEIDUNG = alsListe(KLEIDUNG_ROH, LEER_KLEIDUNG);
+export const KLEIDUNG = ["nackt", "BH", "Slip", "BH und Slip", "Hemd", "Kleid", "hochgeschoben", "halb ausgezogen", "Strapsen", "nur Schuhe"];
 
 /* ---------- Hände ---------- */
-const HAENDE_ROH = [
-  o("frei", "frei"),
-  o("eine_hand", "eine Hand beschäftigt"),
-  o("beide_haende", "beide Hände beschäftigt"),
-  o("haelt_ihre_haende", "hält ihre Hände"),
-  o("haelt_huefte", "hält ihre Hüfte"),
-  o("stuetzt", "stützt sich ab"),
-  o("haelt_schenkel", "hält ihre Schenkel"),
-  o("um_ihren_hals", "Hand um ihren Hals"),
-  o("handgelenk_gehalten", "hält ihr Handgelenk"),
-];
-export const LEER_HAENDE = NEU("leer_haende");
-export const HAENDE = alsListe(HAENDE_ROH, LEER_HAENDE);
+export const HAENDE = ["frei", "eine Hand beschäftigt", "beide Hände beschäftigt", "hält ihre Hände", "hält ihre Hüfte", "stützt sich ab", "hält ihre Schenkel", "Hand um ihren Hals", "hält ihr Handgelenk"];
 
 /* ---------- Fesseln ---------- */
-const FESSELN_ROH = [
-  o("keine", "keine"),
-  o("handgelenke_vorn", "Handgelenke vorn"),
-  o("handgelenke_hinten", "Handgelenke hinten"),
-  o("handgelenk_an_knoechel", "Handgelenk an Knöchel"),
-  o("spreizstab", "Spreizstab"),
-  o("bettpfosten", "an den Bettpfosten"),
-];
-export const LEER_FESSELN = NEU("leer_fesseln");
-export const FESSELN = alsListe(FESSELN_ROH, LEER_FESSELN);
+export const FESSELN = ["keine", "Handgelenke vorn", "Handgelenke hinten", "Handgelenk an Knöchel", "Spreizstab", "an den Bettpfosten"];
 
-/* ---------- Werkzeuge ---------- */
-const WERKZEUGE_ROH = [
-  o("keins", "keins"),
-  o("finger", "Finger"),
-  o("dildo", "Dildo"),
-  o("vibrator", "Vibrator"),
-  o("plug", "Plug"),
-  o("strap", "Strap-on"),
-  o("oel", "Öl"),
-];
-export const LEER_WERKZEUG = NEU("leer_werkzeug");
-export const WERKZEUGE = alsListe(WERKZEUGE_ROH, LEER_WERKZEUG);
+/* ---------- Orte ---------- */
+export const ORTE = ["Bett", "Bettkante", "Sessel", "Treppe", "Waschbecken", "Rückbank", "Auto", "Wand", "Boden", "Tisch", "Dusche"];
 
-/* ---------- Tiefen ---------- */
-export const LEER_TIEFE = NEU("leer_tiefe");
+/* ---------- Aufnahme ---------- */
+export const AUFNAHME = ["normal", "näher", "weiter", "quer", "hochkant", "Selfie", "Stativ"];
 
-export const D_PENIS = alsListe([
-  o("spitze", "nur die Spitze am {Z}"),
-  o("kranz", "Eichelkranz am {Z}"),
-  o("mitte", "halb im {Z}"),
-  o("tief", "tief im {Z}"),
-  o("ganz", "bis zum Anschlag im {Z}"),
-], LEER_TIEFE);
+/* ---------- Flüssigkeit ---------- */
+export const FLUESSIG = ["kein", "feucht", "Glanz", "Tropfen", "läuft"];
 
-export const D_FINGER = alsListe([
-  o("spitze", "Fingerspitze am {Z}"),
-  o("kranz", "erster Finger bis zum ersten Glied im {Z}"),
-  o("mitte", "zwei Finger halb im {Z}"),
-  o("tief", "zwei Finger tief im {Z}"),
-  o("ganz", "zwei Finger ganz im {Z}, Handfläche anliegend"),
-], LEER_TIEFE);
+/* ---------- Licht ---------- */
+export const LOOKS = ["Kunstlicht", "Tageslicht", "Abendlicht", "weiches Licht", "hartes Licht", "Lampenschein"];
 
-export const D_DILDO = alsListe([
-  o("spitze", "runde Spitze am {Z}, Saugfuß zeigt weg"),
-  o("kranz", "runde Spitze im {Z}, Saugfuß außen"),
-  o("mitte", "Toy halb im {Z}, Saugfuß außen"),
-  o("tief", "Toy tief im {Z}, Saugfuß außen"),
-  o("ganz", "Toy ganz im {Z}, Saugfuß an den Schamlippen"),
-], LEER_TIEFE);
-
-export const D_ZUNGE = alsListe([
-  o("spitze", "Zungenspitze am {Z}"),
-  o("flach", "Zunge flach über den {Z}"),
-  o("tief", "Zunge tief im {Z}"),
-], LEER_TIEFE);
-
-export const D_ORAL = alsListe([
-  o("spitze", "nur die Eichel im Mund"),
-  o("mitte", "halb im Mund"),
-  o("ganz", "ganz im Mund, Lippen am Schaft"),
-], LEER_TIEFE);
-
-export const D_HAND = alsListe([
-  o("schaft", "Hand locker um den Schaft"),
-  o("faust", "feste Faust um den Schaft"),
-  o("daumen", "Faust mit Daumen über der Eichel"),
-], LEER_TIEFE);
-
-export const D_BRUST = alsListe([
-  o("warze", "an der Brustwarze"),
-  o("brust", "an der Brust"),
-  o("beide", "an beiden Brüsten"),
-], LEER_TIEFE);
-
-export const D_SCHENKEL = alsListe([
-  o("innen", "am Innenschenkel"),
-  o("schenkel", "am Schenkel"),
-  o("hoch", "am hochgenommenen Schenkel"),
-], LEER_TIEFE);
-
-export const D_FINGER_HIM = alsListe([
-  o("spitze", "Fingerspitze am After"),
-  o("kranz", "erster Finger bis zum ersten Glied im After"),
-  o("mitte", "zwei Finger halb im After"),
-  o("tief", "zwei Finger tief im After"),
-], LEER_TIEFE);
-
-export const D_DILDO_HIM = alsListe([
-  o("spitze", "runde Spitze am After, Saugfuß zeigt weg"),
-  o("kranz", "runde Spitze im After, Saugfuß außen"),
-  o("mitte", "Toy halb im After, Saugfuß außen"),
-  o("tief", "Toy tief im After, Saugfuß außen"),
-], LEER_TIEFE);
-
-export const D_STRAP = alsListe([
-  o("spitze", "Strapon-Spitze am After"),
-  o("kranz", "Strapon-Spitze im After"),
-  o("mitte", "Strapon halb im After"),
-  o("tief", "Strapon tief im After"),
-  o("ganz", "Strapon ganz im After, Becken anliegend"),
-], LEER_TIEFE);
-
-export const D_ZUNGE_HIM = alsListe([
-  o("spitze", "Zungenspitze am After"),
-  o("flach", "Zunge flach über den After"),
-  o("tief", "Zunge am After, Nase an der Ritze"),
-], LEER_TIEFE);
-
-export const TIEFE = alsListe([
-  o("penis", "Penis"),
-  o("finger", "Finger"),
-  o("dildo", "Dildo"),
-  o("zunge", "Zunge"),
-  o("oral", "Mund"),
-  o("hand", "Hand"),
-  o("brust", "Brust"),
-  o("schenkel", "Schenkel"),
-  o("finger_him", "Finger bei ihm"),
-  o("dildo_him", "Dildo bei ihm"),
-  o("strap", "Strapon"),
-  o("zunge_him", "Zunge bei ihm"),
-], LEER_TIEFE);
-
-/* ---------- Wirkung ---------- */
-export const SPUERBAR = ["spürbar", "deutlich zu sehen", "sichtbar gespannt"];
-export const EINDRINGT = ["dringt ein", "schiebt sich hinein", "gleitet hinein"];
-export const MIT_PENIS = ["mit dem Penis", "mit deinem Penis"];
-export const MIT_TOY = ["mit dem Toy", "mit dem Dildo"];
+/* ---------- Quellen (Index) ---------- */
+export const QUELLEN = ["du filmst", "sie filmt", "dritte Person"];
 
 /* ---------- Kamera ---------- */
-export const LEER_CAM = o("cam_leer", "—");
+export const LEER_CAM = { id: "cam_leer", label: "—" };
 
 const CAMS_ROH = [
   o("pov", "POV über deinen Bauch"),
@@ -251,44 +189,21 @@ export const WEIT_CAMS = ["cam_third", "cam_third_tief", "cam_third_hoch", "fern
 export const WEIT_FERN = ["fern", "fern_seitlich"];
 export const VON_OBEN = ["pov", "pov_bauch"];
 
-export const KAMERA_MAP = {
-  pov: "pov",
-  pov_bauch: "pov_bauch",
-  pov_tief: "pov_tief",
-  pov_hinten: "pov_hinten",
-  pov_eigen: "pov_eigen",
-  pov_nah: "pov_nah",
-  macro: "macro",
-  cam_third: "cam_third",
-  cam_third_tief: "cam_third_tief",
-  cam_third_hoch: "cam_third_hoch",
-  fern: "fern",
-  fern_seitlich: "fern_seitlich",
-  sie_vorn: "cam_third",
-  sie_seitlich: "cam_third",
-  sie_hinten: "cam_third",
-  sie_vorn_tief: "cam_third_tief",
-  sie_seitlich_tief: "cam_third_tief",
-  sie_hinten_tief: "cam_third_tief",
-  sie_unten: "cam_third_tief",
-  sie_hoch: "cam_third_hoch",
-  fern_hoch: "cam_third_hoch",
+export const SOURCE_CAMERAS = {
+  0: SELF_CAMERAS,
+  1: [...THIRD_CAMERAS, "pov"],
+  2: [...THIRD_CAMERAS, ...WEIT_FERN],
 };
 
-const QUELLEN_ROH = [
-  o("du", "du filmst"),
-  o("sie", "sie filmt"),
-  o("beide", "beide"),
-  o("dritte", "dritte Person"),
-];
-export const LEER_QUELLE = NEU("leer_quelle");
-export const QUELLEN = alsListe(QUELLEN_ROH, LEER_QUELLE);
-
-export const SOURCE_CAMERAS = {
-  du: SELF_CAMERAS,
-  sie: [...THIRD_CAMERAS, "pov"],
-  beide: [...SELF_CAMERAS, ...THIRD_CAMERAS],
-  dritte: [...THIRD_CAMERAS, ...WEIT_FERN],
+export const KAMERA_MAP = {
+  pov: "pov", pov_bauch: "pov_bauch", pov_tief: "pov_tief", pov_hinten: "pov_hinten",
+  pov_eigen: "pov_eigen", pov_nah: "pov_nah", macro: "macro", cam_third: "cam_third",
+  cam_third_tief: "cam_third_tief", cam_third_hoch: "cam_third_hoch", fern: "fern",
+  fern_seitlich: "fern_seitlich",
+  sie_vorn: "cam_third", sie_seitlich: "cam_third", sie_hinten: "cam_third",
+  sie_vorn_tief: "cam_third_tief", sie_seitlich_tief: "cam_third_tief",
+  sie_hinten_tief: "cam_third_tief", sie_unten: "cam_third_tief",
+  sie_hoch: "cam_third_hoch", fern_hoch: "cam_third_hoch",
 };
 
 /* ---------- Negative ---------- */
@@ -302,105 +217,14 @@ export const NEGSICHT = ["Kontakt verdeckt", "Penis hinter dem Körper", "verdec
 export const NEGFLUID = ["trocken", "künstlicher Glanz", "übertrieben nass"];
 export const NEGHEIMLICH = ["gestellt", "Studio", "Blitzlicht"];
 
-/* ---------- Orte ---------- */
-const ORTE_ROH = [
-  o("bett", "Bett"),
-  o("kante", "Bettkante"),
-  o("sessel", "Sessel"),
-  o("treppe", "Treppe"),
-  o("wasch", "Waschbecken"),
-  o("rueckbank", "Rückbank"),
-  o("auto", "Auto"),
-  o("wand", "Wand"),
-  o("boden", "Boden"),
-  o("tisch", "Tisch"),
-];
-export const LEER_ORT = NEU("leer_ort");
-export const ORTE = alsListe(ORTE_ROH, LEER_ORT);
-
-/* ---------- Looks ---------- */
-const LOOKS_ROH = [
-  o("amateur", "Amateur-Handy"),
-  o("handy", "Handy-Kamera"),
-  o("polaroid", "Polaroid"),
-  o("film", "Analoger Film"),
-  o("weich", "weiches Licht"),
-  o("hart", "hartes Licht"),
-];
-export const LEER_LOOK = NEU("leer_look");
-export const LOOKS = alsListe(LOOKS_ROH, LEER_LOOK);
-
-/* ---------- Flüssigkeit ---------- */
-const FLUESSIG_ROH = [
-  o("keine", "keine"),
-  o("feucht", "feucht"),
-  o("glanz", "Glanz"),
-  o("tropfen", "Tropfen"),
-  o("laeuft", "läuft"),
-];
-export const LEER_FLUESSIG = NEU("leer_fluessig");
-export const FLUESSIG = alsListe(FLUESSIG_ROH, LEER_FLUESSIG);
-
-/* ---------- Aufnahme ---------- */
-const AUFNAHME_ROH = [
-  o("handy_quer", "Handy quer"),
-  o("handy_hoch", "Handy hoch"),
-  o("stativ", "Stativ"),
-  o("selfie", "Selfie"),
-];
-export const LEER_AUFNAHME = NEU("leer_aufnahme");
-export const AUFNAHME = alsListe(AUFNAHME_ROH, LEER_AUFNAHME);
-
-/* ---------- Spielarten ---------- */
-export const LEER_ART = o("leer_art", "—");
-
-const ART_ROH = [
-  o("vag", "Vaginal"),
-  o("rei", "Reiten"),
-  o("dg", "Doggy"),
-  o("dga", "Doggy anal"),
-  o("anal", "Anal"),
-  o("an", "Anal bei ihr"),
-  o("anal_ihm", "Anal bei ihm"),
-  o("rim", "Rimming"),
-  o("af", "Anal mit Finger"),
-  o("ad", "Anal mit Toy"),
-  o("as", "Anal mit Strapon"),
-  o("solo", "Solo"),
-  o("hand", "Mit der Hand"),
-  o("oral", "Oral"),
-  o("lecken", "Lecken"),
-  o("fingern", "Fingern"),
-  o("dildo", "Mit dem Toy"),
-  o("brueste", "Brüste"),
-  o("schenkel", "Schenkel"),
-  o("stehen_bett", "Stehend am Bett"),
-  o("zwei_maenner", "Zwei Männer"),
-];
-export const ART = alsListe(ART_ROH, LEER_ART);
-export const ART_SAFE = ART;
-export const ART_ORDER = [
-  "vag", "rei", "dg", "dga", "anal", "an", "anal_ihm", "rim", "af", "ad", "as",
-  "solo", "hand", "oral", "lecken", "fingern", "dildo", "brueste", "schenkel",
-  "stehen_bett", "zwei_maenner",
-];
-
 /* ---------- Posen ---------- */
 export const LEER_POSE = {
-  id: "leer_pose",
-  label: "—",
-  art: "vag",
-  achse: "pov",
-  bild: "sie_ganz",
-  personen: 1,
-  ihrGesicht: false,
-  sicht: "",
-  neg: [],
-  tiefe: "mitte",
+  id: "leer_pose", label: "—", art: "vag", kamera: "pov", bild: "sie_ganz",
+  personen: 2, ihrGesicht: false, sicht: "", neg: [], leiter: "penis",
 };
 
-const pose = (id, label, art, achse, bild, extra = {}) => ({
-  id, label, art, achse, bild, personen: 2, ihrGesicht: false, sicht: "", neg: [], tiefe: "mitte", ...extra,
+const pose = (id, label, art_, kamera, bild, extra = {}) => ({
+  id, label, art: art_, kamera, bild, personen: 2, ihrGesicht: false, sicht: "", neg: [], leiter: "penis", ...extra,
 });
 
 const POSEN_ROH = [
@@ -410,7 +234,7 @@ const POSEN_ROH = [
   pose("vag_kante", "an der Bettkante", "vag", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Kontakt seitlich sichtbar" }),
   pose("vag_sessel", "im Sessel", "vag", "cam_third", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
   pose("vag_treppe", "auf der Treppe", "vag", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
-  pose("vag_wasch", "am Waschbecken", "vag", "cam_third", "sie_er", { ihrGesicht: true, sicht: "Kontakt im Spiegelbezug sichtbar" }),
+  pose("vag_wasch", "am Waschbecken", "vag", "cam_third", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
   pose("vag_rueckbank", "auf der Rückbank", "vag", "pov", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
   pose("vag_macro", "Makro vaginal", "vag", "macro", "kontakt", { neg: NEGSICHT }),
   pose("dg_kniend", "Doggy kniend", "dg", "pov_hinten", "sie_er", { sicht: "Penis von hinten im Kontakt sichtbar", neg: NEGSICHT }),
@@ -428,71 +252,61 @@ const POSEN_ROH = [
   pose("an_ruecken", "Anal auf dem Rücken", "an", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Penis im After sichtbar", neg: NEGSICHT }),
   pose("an_bauch", "Anal auf dem Bauch", "an", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Penis im After sichtbar", neg: NEGSICHT }),
   pose("an_loeffel", "Anal im Löffelchen", "an", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Penis im After sichtbar", neg: NEGSICHT }),
-  pose("aih_vier", "Anal bei ihm, er auf allen Vieren", "anal_ihm", "pov_eigen", "nur_er_ohne", { sicht: "Penis im After sichtbar", neg: NEGSICHT }),
-  pose("aih_ruecken", "Anal bei ihm, er auf dem Rücken", "anal_ihm", "pov_eigen", "nur_er", { sicht: "Penis im After sichtbar", neg: NEGSICHT }),
-  pose("aih_seitlich", "Anal bei ihm, seitlich", "anal_ihm", "cam_third_tief", "nur_er_ohne", { sicht: "Kontakt sichtbar" }),
-  pose("rim_vier", "Rimming auf allen Vieren", "rim", "pov_eigen", "nur_er_ohne", { sicht: "Zunge am After sichtbar", neg: NEGSICHT }),
-  pose("rim_kante", "Rimming an der Kante", "rim", "cam_third_tief", "nur_er", { sicht: "Zunge am After sichtbar" }),
-  pose("rim_bauch", "Rimming auf dem Bauch", "rim", "pov_eigen", "nur_er_ohne", { sicht: "Zunge am After sichtbar", neg: NEGSICHT }),
-  pose("rim_macro", "Makro Rimming", "rim", "macro", "kontakt", { neg: NEGSICHT }),
-  pose("af_vier", "Finger anal, auf allen Vieren", "af", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Finger im After sichtbar", neg: NEGSICHT }),
-  pose("af_ruecken", "Finger anal, auf dem Rücken", "af", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Finger im After sichtbar", neg: NEGSICHT }),
-  pose("af_kante", "Finger anal, an der Kante", "af", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Finger im After sichtbar" }),
-  pose("af_macro", "Makro Finger anal", "af", "macro", "kontakt", { neg: NEGSICHT }),
-  pose("ad_vier", "Toy anal, auf allen Vieren", "ad", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Toy im After sichtbar, Saugfuß außen", neg: [...NEGSICHT, ...NEGDILDO] }),
-  pose("ad_ruecken", "Toy anal, auf dem Rücken", "ad", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Toy im After sichtbar", neg: [...NEGSICHT, ...NEGDILDO] }),
-  pose("ad_kante", "Toy anal, an der Kante", "ad", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Toy im After sichtbar", neg: NEGDILDO }),
-  pose("ad_macro", "Makro Toy anal", "ad", "macro", "kontakt", { neg: NEGDILDO }),
-  pose("as_vier", "Strapon, auf allen Vieren", "as", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Strapon im After sichtbar" }),
-  pose("as_ruecken", "Strapon, auf dem Rücken", "as", "cam_third_tief", "sie_er_kopf", { ihrGesicht: true, sicht: "Strapon im After sichtbar" }),
-  pose("as_kante", "Strapon, an der Kante", "as", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Strapon im After sichtbar" }),
-  pose("as_macro", "Makro Strapon", "as", "macro", "kontakt", { neg: NEGDILDO }),
+  pose("aih_vier", "Anal bei dir, du auf allen Vieren", "anal_ihm", "pov_eigen", "nur_er_ohne", { sicht: "Penis im After sichtbar", neg: NEGSICHT }),
+  pose("aih_ruecken", "Anal bei dir, du auf dem Rücken", "anal_ihm", "pov_eigen", "nur_er", { sicht: "Penis im After sichtbar", neg: NEGSICHT }),
+  pose("aih_seitlich", "Anal bei dir, seitlich", "anal_ihm", "cam_third_tief", "nur_er_ohne", { sicht: "Kontakt sichtbar" }),
+  pose("rim_vier", "Rimming auf allen Vieren", "rim", "pov_eigen", "nur_er_ohne", { sicht: "Zunge am After sichtbar", neg: NEGSICHT, leiter: "zunge" }),
+  pose("rim_kante", "Rimming an der Kante", "rim", "cam_third_tief", "nur_er", { sicht: "Zunge am After sichtbar", leiter: "zunge" }),
+  pose("rim_bauch", "Rimming auf dem Bauch", "rim", "pov_eigen", "nur_er_ohne", { sicht: "Zunge am After sichtbar", neg: NEGSICHT, leiter: "zunge" }),
+  pose("rim_macro", "Makro Rimming", "rim", "macro", "kontakt", { neg: NEGSICHT, leiter: "zunge" }),
+  pose("af_vier", "Finger anal, auf allen Vieren", "af", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Finger im After sichtbar", neg: NEGSICHT, leiter: "finger" }),
+  pose("af_ruecken", "Finger anal, auf dem Rücken", "af", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Finger im After sichtbar", neg: NEGSICHT, leiter: "finger" }),
+  pose("af_kante", "Finger anal, an der Kante", "af", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Finger im After sichtbar", leiter: "finger" }),
+  pose("af_macro", "Makro Finger anal", "af", "macro", "kontakt", { neg: NEGSICHT, leiter: "finger" }),
+  pose("ad_vier", "Toy anal, auf allen Vieren", "ad", "pov_eigen", "sie_er", { ihrGesicht: true, sicht: "Toy im After sichtbar, Saugfuß außen", neg: [...NEGSICHT, ...NEGDILDO], leiter: "dildo" }),
+  pose("ad_ruecken", "Toy anal, auf dem Rücken", "ad", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Toy im After sichtbar", neg: [...NEGSICHT, ...NEGDILDO], leiter: "dildo" }),
+  pose("ad_kante", "Toy anal, an der Kante", "ad", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Toy im After sichtbar", neg: NEGDILDO, leiter: "dildo" }),
+  pose("ad_macro", "Makro Toy anal", "ad", "macro", "kontakt", { neg: NEGDILDO, leiter: "dildo" }),
+  pose("as_vier", "Strapon, auf allen Vieren", "as", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Strapon im After sichtbar", leiter: "strap" }),
+  pose("as_ruecken", "Strapon, auf dem Rücken", "as", "cam_third_tief", "sie_er_kopf", { ihrGesicht: true, sicht: "Strapon im After sichtbar", leiter: "strap" }),
+  pose("as_kante", "Strapon, an der Kante", "as", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Strapon im After sichtbar", leiter: "strap" }),
+  pose("as_macro", "Makro Strapon", "as", "macro", "kontakt", { neg: NEGDILDO, leiter: "strap" }),
   pose("rei_liegend_vorn", "Reiten, er liegt, du vorn", "rei", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Penis in ihr sichtbar", neg: NEGSICHT }),
   pose("rei_liegend_hinten", "Reiten, er liegt, Rücken zu dir", "rei", "pov", "sie_er", { sicht: "Penis in ihr von hinten sichtbar", neg: NEGSICHT }),
   pose("rei_sitzend_vorn", "Reiten, er sitzt, du vorn", "rei", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Penis in ihr sichtbar", neg: NEGSICHT }),
   pose("rei_sitzend_hinten", "Reiten, er sitzt, Rücken zu dir", "rei", "pov", "sie_er", { sicht: "Penis in ihr sichtbar", neg: NEGSICHT }),
   pose("rei_kante_vorn", "Reiten an der Kante", "rei", "cam_third", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
   pose("rei_macro", "Makro Reiten", "rei", "macro", "kontakt", { neg: NEGSICHT }),
-  pose("hand_du_stehst", "Handjob, du stehst", "hand", "pov_nah", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar" }),
-  pose("hand_du_liegst", "Handjob, du liegst", "hand", "pov_nah", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar" }),
-  pose("hand_beide", "Handjob, beide Hände", "hand", "pov_nah", "nur_er_ohne", { sicht: "beide Hände am Schaft sichtbar" }),
-  pose("hand_auto_fahrer", "Handjob im Auto, du fährst", "hand", "pov", "sie_er", { ihrGesicht: true, sicht: "Hand am Schaft sichtbar" }),
-  pose("hand_auto_beifahrer", "Handjob im Auto, du sitzt", "hand", "pov", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar" }),
-  pose("hand_macro", "Makro Handjob", "hand", "macro", "kontakt", { neg: ["Eichel verbogen", "Schaft geschwollen"] }),
-  pose("oral_kniend", "Oral, sie kniet", "oral", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Mund am Penis sichtbar" }),
-  pose("oral_sitzend", "Oral, du sitzt", "oral", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Mund am Penis sichtbar" }),
-  pose("oral_hoch", "Oral, dritte Person", "oral", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Mund am Penis sichtbar" }),
-  pose("lecken_kante", "Lecken an der Kante", "lecken", "pov_eigen", "sie_er", { sicht: "Zunge an ihr sichtbar" }),
-  pose("lecken_ruecken", "Lecken auf dem Rücken", "lecken", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Zunge an ihr sichtbar" }),
-  pose("lecken_macro", "Makro Lecken", "lecken", "macro", "kontakt", { neg: NEGSICHT }),
-  pose("fingern_ruecken", "Fingern auf dem Rücken", "fingern", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Finger in ihr sichtbar" }),
-  pose("fingern_vier", "Fingern auf allen Vieren", "fingern", "pov_eigen", "sie_er", { sicht: "Finger in ihr sichtbar" }),
-  pose("fingern_macro", "Makro Fingern", "fingern", "macro", "kontakt", { neg: NEGSICHT }),
-  pose("dildo_ruecken", "Toy, auf dem Rücken", "dildo", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Toy in ihr sichtbar, Saugfuß außen", neg: NEGDILDO }),
-  pose("dildo_vier", "Toy, auf allen Vieren", "dildo", "pov_eigen", "sie_er", { sicht: "Toy in ihr sichtbar", neg: NEGDILDO }),
-  pose("dildo_macro", "Makro Toy", "dildo", "macro", "kontakt", { neg: NEGDILDO }),
-  pose("brueste_liegend", "Brüste, sie liegt", "brueste", "pov", "sie_ganz", { ihrGesicht: true }),
-  pose("brueste_kniend", "Brüste, sie kniet", "brueste", "pov", "sie_ganz", { ihrGesicht: true }),
-  pose("schenkel_sitzend", "Schenkel, sie sitzt", "schenkel", "pov", "sie_ganz", { ihrGesicht: true }),
-  pose("schenkel_liegend", "Schenkel, sie liegt", "schenkel", "pov", "sie_ganz", { ihrGesicht: true }),
+  pose("hand_du_stehst", "Handjob, du stehst", "hand", "pov_nah", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar", leiter: "hand" }),
+  pose("hand_du_liegst", "Handjob, du liegst", "hand", "pov_nah", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar", leiter: "hand" }),
+  pose("hand_beide", "Handjob, beide Hände", "hand", "pov_nah", "nur_er_ohne", { sicht: "beide Hände am Schaft sichtbar", leiter: "hand" }),
+  pose("hand_auto_fahrer", "Handjob im Auto, du fährst", "hand", "pov", "sie_er", { ihrGesicht: true, sicht: "Hand am Schaft sichtbar", leiter: "hand" }),
+  pose("hand_auto_beifahrer", "Handjob im Auto, du sitzt", "hand", "pov", "nur_er_ohne", { sicht: "Hand am Schaft sichtbar", leiter: "hand" }),
+  pose("hand_macro", "Makro Handjob", "hand", "macro", "kontakt", { neg: ["Eichel verbogen", "Schaft geschwollen"], leiter: "hand" }),
+  pose("oral_kniend", "Oral, sie kniet", "oral", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Mund am Penis sichtbar", leiter: "oral" }),
+  pose("oral_sitzend", "Oral, du sitzt", "oral", "pov", "sie_er_kopf", { ihrGesicht: true, sicht: "Mund am Penis sichtbar", leiter: "oral" }),
+  pose("oral_hoch", "Oral, dritte Person", "oral", "cam_third_tief", "sie_er", { ihrGesicht: true, sicht: "Mund am Penis sichtbar", leiter: "oral" }),
+  pose("lecken_kante", "Lecken an der Kante", "lecken", "pov_eigen", "sie_er", { sicht: "Zunge an ihr sichtbar", leiter: "zunge" }),
+  pose("lecken_ruecken", "Lecken auf dem Rücken", "lecken", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Zunge an ihr sichtbar", leiter: "zunge" }),
+  pose("lecken_macro", "Makro Lecken", "lecken", "macro", "kontakt", { neg: NEGSICHT, leiter: "zunge" }),
+  pose("fingern_ruecken", "Fingern auf dem Rücken", "fingern", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Finger in ihr sichtbar", leiter: "finger" }),
+  pose("fingern_vier", "Fingern auf allen Vieren", "fingern", "pov_eigen", "sie_er", { sicht: "Finger in ihr sichtbar", leiter: "finger" }),
+  pose("fingern_macro", "Makro Fingern", "fingern", "macro", "kontakt", { neg: NEGSICHT, leiter: "finger" }),
+  pose("dildo_ruecken", "Toy, auf dem Rücken", "dildo", "pov_eigen", "sie_er_kopf", { ihrGesicht: true, sicht: "Toy in ihr sichtbar, Saugfuß außen", neg: NEGDILDO, leiter: "dildo" }),
+  pose("dildo_vier", "Toy, auf allen Vieren", "dildo", "pov_eigen", "sie_er", { sicht: "Toy in ihr sichtbar", neg: NEGDILDO, leiter: "dildo" }),
+  pose("dildo_macro", "Makro Toy", "dildo", "macro", "kontakt", { neg: NEGDILDO, leiter: "dildo" }),
+  pose("brueste_liegend", "Brüste, sie liegt", "brueste", "pov", "sie_ganz", { ihrGesicht: true, leiter: "brust" }),
+  pose("brueste_kniend", "Brüste, sie kniet", "brueste", "pov", "sie_ganz", { ihrGesicht: true, leiter: "brust" }),
+  pose("schenkel_sitzend", "Schenkel, sie sitzt", "schenkel", "pov", "sie_ganz", { ihrGesicht: true, leiter: "schenkel" }),
+  pose("schenkel_liegend", "Schenkel, sie liegt", "schenkel", "pov", "sie_ganz", { ihrGesicht: true, leiter: "schenkel" }),
   pose("stehen_bett_vorn", "Stehen am Bett, vorn", "stehen_bett", "cam_third", "sie_er", { ihrGesicht: true, sicht: "Kontakt sichtbar" }),
   pose("stehen_bett_hinten", "Stehen am Bett, von hinten", "stehen_bett", "cam_third_tief", "sie_er", { sicht: "Kontakt sichtbar" }),
-  pose("zwei_maenner_vorn", "Zwei Männer, vorn", "zwei_maenner", "cam_third", "sie_er", { ihrGesicht: true, personen: 3, sicht: "beide Kontakte sichtbar", neg: [...NEGREF] }),
-  pose("zwei_maenner_hinten", "Zwei Männer, hinten", "zwei_maenner", "cam_third_tief", "sie_er", { personen: 3, sicht: "Kontakt sichtbar", neg: [...NEGREF] }),
-  pose("solo_sitzend", "Solo, sie sitzt", "solo", "cam_third", "sie_ganz", { personen: 1, ihrGesicht: true }),
-  pose("solo_liegend", "Solo, sie liegt", "solo", "cam_third_tief", "sie_ganz", { personen: 1, ihrGesicht: true }),
+  pose("zwei_maenner_vorn", "Zwei Männer, vorn", "zwei_maenner", "cam_third", "sie_er", { ihrGesicht: true, personen: 3, sicht: "beide Kontakte sichtbar", neg: NEGREF }),
+  pose("zwei_maenner_hinten", "Zwei Männer, hinten", "zwei_maenner", "cam_third_tief", "sie_er", { personen: 3, sicht: "Kontakt sichtbar", neg: NEGREF }),
+  pose("solo_sitzend", "Solo, sie sitzt", "solo", "cam_third", "sie_ganz", { personen: 1, ihrGesicht: true, leiter: "finger" }),
+  pose("solo_liegend", "Solo, sie liegt", "solo", "cam_third_tief", "sie_ganz", { personen: 1, ihrGesicht: true, leiter: "finger" }),
 ];
 
 export const POSES = alsListe(POSEN_ROH, LEER_POSE);
-export { POSEN_ROH };
 export const POSE = POSES;
-
-/* ---------- Feldreihenfolge ---------- */
-export const BLOECKE = [
-  "art", "pose", "spielart", "achse", "tiefe", "ort", "bild",
-  "gesicht", "kleidung", "haende", "fesseln", "werkzeug",
-  "quelle", "look", "fluessig", "aufnahme",
-];
-
-export const GRENZE = 1000;
-export const NEG_MAX = 600;
+export const POSEN_LISTE = POSEN_ROH;
