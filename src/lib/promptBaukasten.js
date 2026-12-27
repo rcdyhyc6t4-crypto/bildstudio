@@ -1,12 +1,11 @@
 // promptBaukasten.js
 import {
-  ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, FERN_CAMERAS, GRENZE, LEER,
-  LOOKS, NAH_CAMS, NEG_MAX, NEGDILDO, NEGFERN, NEGFINGER, NEGFLUID, NEGHEIMLICH,
-  NEGERWISCHT, NEGMUND, NEGPENIS, NEGPOV, NEGREF, NEGSTRAP, NEGZUNGE, OHNE_FERN,
-  ORTE, POV_ACHSEN, TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS,
-  VON_OBEN, WEIT_CAMS, WEIT_FERN, KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG,
-  FLUESSIG_OHNE_SIE, FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK,
-  POSITIONEN, SCHAERFE,
+  ART, ART_ORDER, ANSCHNITT, BLICK, CAMS, EN, ENG, FERN_CAMERAS, GRENZE,
+  KAMERA_MAP, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGFERN, NEGFLUID, NEGHEIMLICH,
+  NEGERWISCHT, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, TIE, STUHL,
+  QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, VON_OBEN, WEIT_CAMS, WEIT_FERN,
+  KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE,
+  FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -94,12 +93,8 @@ function zielVon(wahl) {
   return pose?.ziel ?? art.ziel ?? "her opening";
 }
 
-export function mitZiel(satz, wahl) {
+function mitZiel(satz, wahl) {
   return String(satz ?? "").replace(/\{Z\}/g, zielVon(wahl));
-}
-
-export function stufen(wahl) {
-  return tiefenListe(wahl);
 }
 
 function stufeIndex(wahl) {
@@ -146,10 +141,12 @@ export function orteFuer(wahl) {
   return ORTE.filter((o) => moeglich.has(o));
 }
 
+// Drei Quellen: du filmst, jemand filmt, aus der Ferne.
+// Im Auto steht niemand, dort liegt das Handy. In Dusche und Aufzug liegt es nicht.
 export function quellenFuer(wahl) {
-  const ohne = wahl?.ort && OHNE_FERN.includes(wahl.ort);
-  if (wahl?.ort && ENG.includes(wahl.ort)) return ohne ? [0, 1] : [0, 1, 3];
-  return ohne ? [0, 1, 2] : [0, 1, 2, 3];
+  if (wahl?.ort && OHNE_FERN.includes(wahl.ort)) return [0, 1];
+  if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 2];
+  return [0, 1, 2];
 }
 
 function fernKameras(wahl) {
@@ -164,7 +161,7 @@ export function kamerasFuer(wahl) {
   if (!pose) return [];
   const q = quellenFuer(wahl).includes(wahl?.quelle ?? 0) ? wahl?.quelle ?? 0 : 0;
 
-  if (q === 3) {
+  if (q === 2) {
     let fern = fernKameras(wahl);
     if (wahl?.tiefe === 0 && SPUERBAR.includes(wahl?.art)) {
       fern = fern.filter((a) => !VON_OBEN.includes(a));
@@ -173,7 +170,8 @@ export function kamerasFuer(wahl) {
   }
 
   const erlaubt = SOURCE_CAMERAS[q] ?? SELF_CAMERAS;
-  let list = (pose.axes ?? []).filter((a) => erlaubt.includes(a));
+  const roh = (pose.axes ?? []).map((a) => KAMERA_MAP[a]).filter(Boolean);
+  let list = [...new Set(roh)].filter((a) => erlaubt.includes(a));
   if (haendeBelegt(wahl)) list = list.filter((a) => !POV_ACHSEN.includes(a));
   if (wahl?.tiefe === 0 && SPUERBAR.includes(wahl?.art)) {
     list = list.filter((a) => !VON_OBEN.includes(a));
@@ -201,13 +199,10 @@ export function positionenFuer(wahl) {
 
 export function anschnittFuer(wahl) {
   if (wahl?.kamera === "macro") return ANSCHNITT.filter((a) => a.id === "kontakt");
-  const fern = String(wahl?.kamera ?? "").startsWith("fern_");
   return ANSCHNITT.filter((a) => {
-    if (a.id === "gesicht") return wahl?.art === "oral" || wahl?.art === "lecken";
     if (a.id === "kontakt") return NAH_CAMS.includes(wahl?.kamera);
     if (a.id === "unterkoerper") return !WEIT_CAMS.includes(wahl?.kamera);
-    if (a.id === "ganz") return true;
-    return !fern;
+    return true;
   });
 }
 
@@ -283,6 +278,14 @@ function anschnittSatz(wahl) {
   return ANSCHNITT.find((a) => a.id === wahl?.anschnitt) ?? null;
 }
 
+// Der Ausschnitttext richtet sich nach dem Winkel, nicht nach einer festen Zeile.
+function anschnittText(wahl) {
+  const a = anschnittSatz(wahl);
+  if (!a) return "";
+  const g = CAMS[wahl?.kamera]?.gruppe ?? "gleich";
+  return a.text?.[g] ?? "";
+}
+
 function blickSatz(wahl) {
   return BLICK.find((b) => b.id === wahl?.blick) ?? null;
 }
@@ -290,7 +293,7 @@ function blickSatz(wahl) {
 function camText(wahl) {
   const cam = CAMS[wahl?.kamera];
   if (!cam) return "";
-  if (wahl?.quelle === 3) return cam.fern ?? "";
+  if (wahl?.quelle === 2) return cam.fern ?? cam.winkel ?? "";
   const solo = [0, 3, 4].includes(wahl?.refs);
   return solo ? cam.solo : cam.winkel;
 }
@@ -352,7 +355,7 @@ export function bereinige(wahl) {
 
   const anschnitte = anschnittFuer(w).map((a) => a.id);
   if (w.anschnitt && !anschnitte.includes(w.anschnitt)) w.anschnitt = null;
-  if (w.quelle === 3 && !w.anschnitt) w.anschnitt = "ganz";
+  if (w.quelle === 2 && !w.anschnitt) w.anschnitt = "ganz";
 
   const neben = nebenFuer(w);
   if (w.neben && !neben.includes(w.neben)) w.neben = null;
@@ -387,7 +390,6 @@ export function grund(feld, wert) {
   if (feld === "quelle") return "Hier gibt es keine Ablage für die Kamera.";
   if (feld === "kamera") return "Für Haltung und Quelle gibt es den Winkel nicht.";
   if (feld === "position") return "Nur bei einer POV-Kamera.";
-  if (feld === "anschnitt" && wert === "gesicht") return "Ihr Gesicht ist nur beim Blasen und Lecken am Kontakt.";
   if (feld === "anschnitt" && wert === "kontakt") return "Dafür muss die Kamera nah sein.";
   if (feld === "anschnitt" && wert === "unterkoerper") return "Bei einem weiten Winkel zu wenig Bild.";
   if (feld === "neben" && wert === "Hand frei") return "Beide Hände sind belegt.";
@@ -440,7 +442,7 @@ export function uebersicht(wahl) {
 
 function refsText(wahl) {
   const pov = POV_ACHSEN.includes(wahl?.kamera);
-  const fern = wahl?.quelle === 3;
+  const fern = wahl?.quelle === 2;
   const ganz = wahl?.anschnitt === "ganz" || (!wahl?.anschnitt && fern);
   const beide = pov || !ganz ? "one woman and one man" : "one woman and one man, both fully visible in the room";
   switch (wahl?.refs) {
@@ -459,7 +461,7 @@ export function buildPrompt(wahl) {
   const fest = [];
   const weich = [];
 
-  const fern = wahl?.quelle === 3;
+  const fern = wahl?.quelle === 2;
   fest.push(fern
     ? "amateur photo, shot on a phone from a distance, nobody holding it"
     : "amateur photo, shot handheld on a phone, natural skin texture");
@@ -493,8 +495,8 @@ export function buildPrompt(wahl) {
   if (wahl?.position) fest.push(`his position: ${en(wahl.position)}`);
   if (wahl?.neben) fest.push(`his free hand: ${en(wahl.neben)}`);
 
-  const anschnitt = anschnittSatz(wahl);
-  if (anschnitt?.text) fest.push(`framing: ${anschnitt.text}`);
+  const framing = anschnittText(wahl);
+  if (framing) fest.push(`framing: ${framing}`);
 
   if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
     if (wahl.aufnahme === "erwischt") {
@@ -527,22 +529,6 @@ export function buildPrompt(wahl) {
   return text.endsWith(".") ? text : text.replace(/[,.]?\s*$/, "") + ".";
 }
 
-// Je Werkzeug ein eigenes Negative. Ohne Werkzeug entscheidet die Handlung.
-function negWerkzeug(wahl) {
-  if (wahl?.werkzeug) {
-    if (wahl.werkzeug === "finger") return NEGFINGER;
-    if (wahl.werkzeug === "dildo") return NEGDILDO;
-    if (wahl.werkzeug === "strap") return NEGSTRAP;
-    if (wahl.werkzeug === "zunge") return NEGZUNGE;
-  }
-  if (EINDRINGT.includes(wahl?.art)) return NEGPENIS;
-  if (wahl?.art === "solo" || wahl?.art === "fingern") return NEGFINGER;
-  if (wahl?.art === "dildo") return NEGDILDO;
-  if (wahl?.art === "oral") return NEGMUND;
-  if (wahl?.art === "lecken") return NEGZUNGE;
-  return null;
-}
-
 export function buildNegative(wahl) {
   const art = artVon(wahl);
   const pose = poseVon(wahl);
@@ -558,14 +544,16 @@ export function buildNegative(wahl) {
   if (anschnitt?.neg) teile.push(...anschnitt.neg);
   if (blick?.neg) teile.push(...blick.neg);
 
-  // Sobald etwas eindringt: nichts liegt außen, nirgends ein Spalt.
-  if (tiefe && stufeIndex(wahl) > 0) {
-    const werk = negWerkzeug(wahl);
-    if (werk) teile.push(...werk);
+  // Sobald er eindringt: kein aufliegender Schaft, kein Hover.
+  if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
+    teile.push(...NEGPENIS);
   }
 
-  if (wahl?.quelle === 3) teile.push(...NEGFERN);
+  if (wahl?.quelle === 2) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
+
+  // Winkeleigene Verbote, etwa das Gesicht am unteren Bildrand.
+  if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
   if (wahl?.fluessig && wahl.fluessig !== "kein") teile.push(...NEGFLUID);
 
