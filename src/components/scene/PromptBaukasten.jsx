@@ -1,5 +1,5 @@
 // src/components/scene/PromptBaukasten.jsx
-import { useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ClipboardCopy, RotateCcw, Wand2 } from "lucide-react";
 
 import {
@@ -82,62 +82,51 @@ const DUNKEL = "#525252";
 const TINTE = "#171717";
 const BLASS = "#e0e0e0";
 
-// Schaubild Kamera: Rahmen ist das Foto, heller Balken die Person, dunkler
-// Balken du, kleines Rechteck das Handy, gestrichelter Pfeil die Blickrichtung.
-function KameraBild({ id, motiv }) {
-  const rahmen = (
-    <rect x="4" y="4" width="92" height="132" rx="3" fill="#f5f5f5" stroke="#d4d4d4" />
-  );
+// Fängt Zeichenfehler ab, damit ein Schaubild nie die ganze Seite mitnimmt.
+class Schutz extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { fehler: false };
+  }
 
+  static getDerivedStateFromError() {
+    return { fehler: true };
+  }
+
+  render() {
+    if (this.state.fehler) return <div className="h-24 w-full" />;
+    return this.props.children;
+  }
+}
+
+function Leinwand({ children }) {
+  return (
+    <svg viewBox="0 0 100 140" className="h-24 w-full">
+      <rect x="4" y="4" width="92" height="132" rx="3" fill="#f5f5f5" stroke="#d4d4d4" />
+      {children}
+    </svg>
+  );
+}
+
+// Rahmen ist das Foto, heller Balken die Person, dunkler Balken du, kleines
+// Rechteck das Handy, gestrichelter Pfeil die Blickrichtung.
+function KameraBild({ id, motiv }) {
   if (id === "pov") {
     return (
-      <svg viewBox="0 0 100 140" className="h-24 w-full">
-        {rahmen}
+      <Leinwand>
         <ellipse cx="50" cy="58" rx="16" ry="19" fill={GRAU} />
         <rect x="26" y="78" width="48" height="42" rx="14" fill={GRAU} />
         <rect x="4" y="122" width="92" height="14" fill={DUNKEL} />
         <rect x="44" y="112" width="12" height="20" rx="2" fill={TINTE} />
         <line x1="50" y1="110" x2="50" y2="46" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
         <path d="M50 40 l4 8 h-8 z" fill={TINTE} />
-      </svg>
+      </Leinwand>
     );
   }
 
   if (id === "pov_bauch") {
-    let zusatz = null;
-    if (motiv === "schaft") {
-      zusatz = (
-        <>
-          <line x1="4" y1="74" x2="44" y2="66" stroke={DUNKEL} strokeWidth="4" />
-          <circle cx="43" cy="66" r="5" fill="none" stroke={DUNKEL} strokeWidth="2" />
-        </>
-      );
-    } else if (motiv === "zunge") {
-      zusatz = (
-        <>
-          <circle cx="50" cy="78" r="7" fill={DUNKEL} />
-          <line x1="50" y1="72" x2="50" y2="66" stroke={GRAU} strokeWidth="3" />
-        </>
-      );
-    } else if (motiv === "finger") {
-      zusatz = (
-        <>
-          <line x1="42" y1="88" x2="49" y2="68" stroke={DUNKEL} strokeWidth="3" />
-          <line x1="47" y1="88" x2="51" y2="68" stroke={DUNKEL} strokeWidth="3" />
-        </>
-      );
-    } else if (motiv === "toy") {
-      zusatz = (
-        <>
-          <line x1="50" y1="96" x2="50" y2="72" stroke={DUNKEL} strokeWidth="5" />
-          <circle cx="50" cy="70" r="4" fill={DUNKEL} />
-        </>
-      );
-    }
-
     return (
-      <svg viewBox="0 0 100 140" className="h-24 w-full">
-        {rahmen}
+      <Leinwand>
         <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
         <line x1="50" y1="14" x2="50" y2="44" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
         <path d="M50 50 l4 -8 h-8 z" fill={TINTE} />
@@ -145,28 +134,49 @@ function KameraBild({ id, motiv }) {
         <rect x="33" y="44" width="34" height="46" rx="12" fill={GRAU} />
         <rect x="30" y="118" width="40" height="18" rx="9" fill={DUNKEL} />
         <circle cx="50" cy="66" r="5" fill={DUNKEL} />
-        {zusatz}
-      </svg>
+        {motiv === "schaft" && (
+          <>
+            <line x1="4" y1="74" x2="44" y2="66" stroke={DUNKEL} strokeWidth="4" />
+            <circle cx="43" cy="66" r="5" fill="none" stroke={DUNKEL} strokeWidth="2" />
+          </>
+        )}
+        {motiv === "zunge" && (
+          <>
+            <circle cx="50" cy="78" r="7" fill={DUNKEL} />
+            <line x1="50" y1="72" x2="50" y2="66" stroke={GRAU} strokeWidth="3" />
+          </>
+        )}
+        {motiv === "finger" && (
+          <>
+            <line x1="42" y1="88" x2="49" y2="68" stroke={DUNKEL} strokeWidth="3" />
+            <line x1="47" y1="88" x2="51" y2="68" stroke={DUNKEL} strokeWidth="3" />
+          </>
+        )}
+        {motiv === "toy" && (
+          <>
+            <line x1="50" y1="96" x2="50" y2="72" stroke={DUNKEL} strokeWidth="5" />
+            <circle cx="50" cy="70" r="4" fill={DUNKEL} />
+          </>
+        )}
+      </Leinwand>
     );
   }
 
   if (id === "macro") {
     return (
-      <svg viewBox="0 0 100 140" className="h-24 w-full">
-        {rahmen}
+      <Leinwand>
         <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
         <circle cx="50" cy="74" r="32" fill="#e8e8e8" stroke={GRAU} />
         <circle cx="50" cy="74" r="13" fill="none" stroke={DUNKEL} strokeWidth="2" />
         <line x1="18" y1="58" x2="40" y2="68" stroke={DUNKEL} strokeWidth="4" />
         <line x1="82" y1="90" x2="60" y2="80" stroke={DUNKEL} strokeWidth="4" />
-      </svg>
+      </Leinwand>
     );
   }
 
   if (id === "cam_third") {
     return (
-      <svg viewBox="0 0 100 140" className="h-24 w-full">
-        {rahmen}
+      <Leinwand>
         <rect x="1" y="56" width="9" height="17" rx="2" fill={TINTE} />
         <line x1="12" y1="64" x2="28" y2="64" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
         <path d="M33 64 l-8 4 v-8 z" fill={TINTE} />
@@ -174,13 +184,12 @@ function KameraBild({ id, motiv }) {
         <rect x="30" y="72" width="28" height="48" rx="12" fill={GRAU} />
         <ellipse cx="70" cy="52" rx="13" ry="16" fill={DUNKEL} />
         <rect x="57" y="70" width="26" height="48" rx="12" fill={DUNKEL} />
-      </svg>
+      </Leinwand>
     );
   }
 
   return (
-    <svg viewBox="0 0 100 140" className="h-24 w-full">
-      {rahmen}
+    <Leinwand>
       <rect x="4" y="52" width="9" height="15" rx="2" fill={TINTE} />
       <line x1="6" y1="67" x2="12" y2="82" stroke={TINTE} strokeWidth="1.5" />
       <line x1="11" y1="67" x2="6" y2="82" stroke={TINTE} strokeWidth="1.5" />
@@ -191,52 +200,57 @@ function KameraBild({ id, motiv }) {
       <rect x="49" y="76" width="14" height="34" rx="7" fill={GRAU} />
       <ellipse cx="74" cy="62" rx="7" ry="9" fill={DUNKEL} />
       <rect x="67" y="73" width="13" height="34" rx="6" fill={DUNKEL} />
-    </svg>
+    </Leinwand>
   );
 }
 
-// Schaubild Ausschnitt: blasse Figur, gestrichelter Rahmen zeigt, was drin
-// bleibt. Alles außerhalb bleibt blass.
-function SchnittBild({ id }) {
-  const rahmen = {
-    auto: { x: 6, y: 6, w: 88, h: 128 },
-    ganz: { x: 8, y: 6, w: 84, h: 128 },
-    oberkoerper: { x: 8, y: 8, w: 84, h: 74 },
-    gesicht: { x: 22, y: 8, w: 56, h: 50 },
-    kontakt: { x: 24, y: 52, w: 52, h: 40 },
-  }[id] ?? { x: 6, y: 6, w: 88, h: 128 };
+// Schaubild Ausschnitt: blasse Figur, gestrichelter Rahmen zeigt, was drin bleibt.
+const RAHMEN = {
+  auto: [6, 6, 88, 128],
+  ganz: [8, 6, 84, 128],
+  oberkoerper: [8, 8, 84, 74],
+  gesicht: [22, 8, 56, 50],
+  kontakt: [24, 52, 52, 40],
+};
 
-  const clip = `schnitt-${id}`;
-
-  const figur = (farbe, kontaktFarbe) => (
+function Figur({ farbe, punkt }) {
+  return (
     <>
       <ellipse cx="50" cy="34" rx="15" ry="18" fill={farbe} />
       <rect x="32" y="54" width="36" height="40" rx="12" fill={farbe} />
       <rect x="36" y="94" width="12" height="38" rx="6" fill={farbe} />
       <rect x="52" y="94" width="12" height="38" rx="6" fill={farbe} />
-      <circle cx="50" cy="72" r="6" fill={kontaktFarbe} />
+      <circle cx="50" cy="72" r="6" fill={punkt} />
     </>
   );
+}
+
+function SchnittBild({ id }) {
+  const schluessel = RAHMEN[id] ? id : "auto";
+  const [x, y, w, h] = RAHMEN[schluessel];
+  const clip = `schnitt-${schluessel}`;
 
   return (
     <svg viewBox="0 0 100 140" className="h-20 w-full">
       <defs>
         <clipPath id={clip}>
-          <rect x={rahmen.x} y={rahmen.y} width={rahmen.w} height={rahmen.h} />
+          <rect x={x} y={y} width={w} height={h} />
         </clipPath>
       </defs>
       <rect x="4" y="4" width="92" height="132" rx="3" fill="#f7f7f7" stroke="#e5e5e5" />
-      {figur(BLASS, BLASS)}
-      <g clipPath={`url(#${clip})`}>{figur(GRAU, DUNKEL)}</g>
+      <Figur farbe={BLASS} punkt={BLASS} />
+      <g clipPath={`url(#${clip})`}>
+        <Figur farbe={GRAU} punkt={DUNKEL} />
+      </g>
       <rect
-        x={rahmen.x}
-        y={rahmen.y}
-        width={rahmen.w}
-        height={rahmen.h}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
         fill="none"
         stroke={TINTE}
         strokeWidth="2"
-        strokeDasharray={id === "auto" ? "5 4" : undefined}
+        strokeDasharray={schluessel === "auto" ? "5 4" : undefined}
       />
     </svg>
   );
@@ -278,6 +292,23 @@ function Chips({ optionen, wert, bei, eng }) {
         );
       })}
     </div>
+  );
+}
+
+function Karte({ aktiv, bei, children }) {
+  return (
+    <button
+      type="button"
+      onClick={bei}
+      className={[
+        "flex flex-col overflow-hidden rounded-lg border text-left transition",
+        aktiv
+          ? "border-neutral-900 bg-neutral-50 ring-1 ring-neutral-900"
+          : "border-neutral-200 hover:border-neutral-400",
+      ].join(" ")}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -387,6 +418,11 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const waehle = (feld, wert) => setze({ [feld]: wert, ...(nach[feld] ?? {}) });
 
+  const schnittListe = useMemo(
+    () => [{ id: "", label: "wie das Bild" }].concat(schnitte ?? []),
+    [schnitte]
+  );
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
       <button
@@ -408,7 +444,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             />
           </Feld>
 
-          {werkzeuge.length > 0 && (
+          {werkzeuge && werkzeuge.length > 0 && (
             <Feld k="werkzeug">
               <Chips
                 eng
@@ -419,7 +455,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </Feld>
           )}
 
-          {orte.length > 0 && (
+          {orte && orte.length > 0 && (
             <Feld k="ort">
               <Chips
                 eng
@@ -430,7 +466,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </Feld>
           )}
 
-          {posen.length > 0 && (
+          {posen && posen.length > 0 && (
             <Feld k="stellung">
               <Chips
                 wert={wahl.stellung}
@@ -440,7 +476,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </Feld>
           )}
 
-          {fesseln.length > 1 && (
+          {fesseln && fesseln.length > 1 && (
             <Feld k="fesseln">
               <Chips
                 eng
@@ -451,7 +487,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </Feld>
           )}
 
-          {haende.length > 0 && (
+          {haende && haende.length > 0 && (
             <Feld k="haende">
               <Chips
                 eng
@@ -462,18 +498,18 @@ export default function PromptBaukasten({ onTake, onClose }) {
             </Feld>
           )}
 
-          {quellen.length > 1 && (
+          {quellen && quellen.length > 1 && (
             <Feld k="quelle">
               <Chips
                 eng
                 wert={wahl.quelle}
-                optionen={quellen.map((q) => ({ wert: q, text: QUELLEN[q] }))}
+                optionen={quellen.map((q) => ({ wert: q, text: QUELLEN[q] ?? q }))}
                 bei={(v) => waehle("quelle", v)}
               />
             </Feld>
           )}
 
-          {winkel.length > 1 && (
+          {winkel && winkel.length > 1 && (
             <Feld k="winkel" hinweis="Passend lässt nur Winkel zu, aus denen man den Kontakt wirklich sieht.">
               <Chips
                 eng
@@ -494,27 +530,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
           >
             {kameras.length > 0 && (
               <div className="grid grid-cols-3 gap-2">
-                {kameras.map((id) => {
-                  const aktiv = wahl.kamera === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => waehle("kamera", id)}
-                      className={[
-                        "flex flex-col overflow-hidden rounded-lg border text-left transition",
-                        aktiv
-                          ? "border-neutral-900 bg-neutral-50 ring-1 ring-neutral-900"
-                          : "border-neutral-200 hover:border-neutral-400",
-                      ].join(" ")}
-                    >
+                {kameras.map((id) => (
+                  <Karte key={id} aktiv={wahl.kamera === id} bei={() => waehle("kamera", id)}>
+                    <Schutz>
                       <KameraBild id={id} motiv={motiv} />
-                      <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
-                        {KAMERA_TEXT[id]?.kurz ?? id}
-                      </span>
-                    </button>
-                  );
-                })}
+                    </Schutz>
+                    <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
+                      {KAMERA_TEXT[id]?.kurz ?? id}
+                    </span>
+                  </Karte>
+                ))}
               </div>
             )}
           </Feld>
@@ -544,26 +569,21 @@ export default function PromptBaukasten({ onTake, onClose }) {
           {schnitte.length > 1 && (
             <Feld k="anschnitt" hinweis="Gestrichelt heißt: so, wie das Bild es vorgibt.">
               <div className="grid grid-cols-3 gap-2">
-                {[{ id: "", label: "wie das Bild" }].concat(schnitte).map((a) => {
+                {schnittListe.map((a) => {
                   const wert = a.id ?? "";
-                  const aktiv = (wahl.anschnitt ?? "") === wert;
                   return (
-                    <button
+                    <Karte
                       key={wert || "auto"}
-                      type="button"
-                      onClick={() => waehle("anschnitt", wert || null)}
-                      className={[
-                        "flex flex-col overflow-hidden rounded-lg border text-left transition",
-                        aktiv
-                          ? "border-neutral-900 bg-neutral-50 ring-1 ring-neutral-900"
-                          : "border-neutral-200 hover:border-neutral-400",
-                      ].join(" ")}
+                      aktiv={(wahl.anschnitt ?? "") === wert}
+                      bei={() => waehle("anschnitt", wert || null)}
                     >
-                      <SchnittBild id={wert || "auto"} />
+                      <Schutz>
+                        <SchnittBild id={wert || "auto"} />
+                      </Schutz>
                       <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
-                        {a.label}
+                        {a.label ?? wert}
                       </span>
-                    </button>
+                    </Karte>
                   );
                 })}
               </div>
