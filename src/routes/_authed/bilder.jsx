@@ -19,7 +19,6 @@ export const Route = createFileRoute("/_authed/bilder")({
 
 const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"]];
 
-// Nach Datum oder nach Namen, auf- und absteigend.
 const SORTS = [
   ["-created_date", "Neueste zuerst"],
   ["created_date", "Älteste zuerst"],
@@ -29,7 +28,6 @@ const SORTS = [
 
 const PRO_SEITE = 60;
 
-// Zusammengeführte Bilder einer Person sortieren: Name und Datum, auf- und absteigend.
 const sortAssets = (list, sort) => {
   const direction = sort.startsWith("-") ? -1 : 1;
   const field = sort.replace(/^-/, "");
@@ -75,7 +73,6 @@ function LibraryPage() {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
 
-  // Personen sind die benannten Referenz-Sets: ihr Name, ihre Sets und ihre Bilder.
   const persons = useMemo(() => {
     const map = new Map();
     for (const set of setsData?.items ?? []) {
@@ -91,7 +88,6 @@ function LibraryPage() {
   }, [setsData]);
   const chosen = persons.find((entry) => entry.name === person) ?? null;
 
-  // Zu welcher Person gehört ein Bild? Erst über das Set, dann über den Namen.
   const personOf = (asset) => {
     const imSet = persons.find((entry) => entry.ids.includes(asset.id));
     if (imSet) return imSet;
@@ -134,9 +130,10 @@ function LibraryPage() {
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
-  // Referenz oder normales Foto. Das Kennzeichen sitzt am Bild, und das
+  // Referenzfoto oder normales Foto. Das Kennzeichen sitzt am Bild, und das
   // Referenz-Set der Person zieht mit: ohne Haken fliegt das Bild dort raus.
   const setRef = async (asset, next) => {
+    if (!asset) return;
     const zugehoerig = personOf(asset);
     try {
       await base44.entities.ImageAsset.update(asset.id, { ref: next });
@@ -339,6 +336,7 @@ function LibraryPage() {
         onRename={(name) => rename(viewing, name)}
         onBase={() => open(viewing)}
         onReference={() => navigate({ to: "/bearbeiten", search: { refs: viewing.id } })}
+        onRef={(asset, next) => setRef(asset, next)}
         onEnv={() => mark(viewing, viewing.kind === "environment" ? "upload" : "environment")}
         onToy={() => mark(viewing, viewing.kind === "toy" ? "upload" : "toy")}
         onPrompt={() => promptFrom(viewing)}
