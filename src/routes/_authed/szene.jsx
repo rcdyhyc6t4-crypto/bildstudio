@@ -42,6 +42,48 @@ import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from 
 // Eigener Prompt: true = der Text geht unverändert raus, ohne Prüfung und ohne Zusätze.
 const RAW_PROMPT = true;
 
+// Das Format hängt am Winkel, ist aber überstimmbar. Es steht als Textzeile
+// vorn im Prompt und als echter Wert am Lauf.
+const FORMATS = [
+  ["", "wie der Winkel"],
+  ["9:16", "9:16 hoch"],
+  ["3:4", "3:4 hoch"],
+  ["4:3", "4:3 nah"],
+  ["1:1", "1:1 quadratisch"],
+  ["16:9", "16:9 breit"],
+];
+
+const FORMAT_TEXT = {
+  "9:16": "vertical 9:16 phone frame",
+  "3:4": "3:4 portrait frame",
+  "4:3": "4:3 close frame",
+  "1:1": "square 1:1 frame",
+  "16:9": "16:9 wide frame",
+};
+
+const FORMAT_NEG = {
+  "9:16": ["no square frame", "no landscape frame"],
+  "3:4": ["no square frame", "no landscape frame"],
+  "4:3": ["no square frame", "no tall crop"],
+  "1:1": ["no landscape frame"],
+  "16:9": ["no square frame", "no tall crop"],
+};
+
+// Die Formatzeile gehört hinter die neun festen Fehlerbilder, nicht ans Ende.
+function mitFormatNeg(neg, zusatz) {
+  if (!zusatz || !zusatz.length) return neg;
+  const teile = String(neg ?? "").split(", ").filter(Boolean);
+  const frisch = zusatz.filter((eintrag) => !teile.includes(eintrag));
+  if (!frisch.length) return neg;
+  return [...teile.slice(0, 9), ...frisch, ...teile.slice(9)].join(", ");
+}
+
+// Referenzfotos einer Person. Ist noch keins markiert, gilt der Ordner.
+const refIdsOf = (set) => {
+  const refs = (set?.ref_ids ?? []).filter(Boolean);
+  return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
+};
+
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
   component: ScenePage,
@@ -85,6 +127,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Negativ-Prompt: steht getrennt und wird beim Senden angehängt.
   const [negative, setNegative] = useState("");
   const [aspect, setAspect] = useState("9:16");
+  // Leer heißt: das Format folgt dem Winkel.
+  const [format, setFormat] = useState("");
   const [cost, setCost] = useState(null);
   const [credits, setCredits] = useState(null);
   const [creditsAttempts, setCreditsAttempts] = useState(null);
@@ -182,13 +226,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   useEffect(() => { setFails(readFails()); }, []);
 
-  // Die verankerten Referenzen werden einmal beim Öffnen geladen. Danach gehört
-  // die Auswahl dem Nutzer: wer etwas entfernt, bekommt es nicht zurück.
+  // Die verankerten Referenzfotos werden einmal beim Öffnen geladen. Danach
+  // gehört die Auswahl dem Nutzer: wer etwas entfernt, bekommt es nicht zurück.
   const refsLoaded = useRef(false);
   useEffect(() => {
     if (refsLoaded.current) return;
-    const herIds = (defaultSet?.asset_ids ?? []).filter(Boolean).slice(0, 3);
-    const himIds = (himSet?.asset_ids ?? []).slice(0, 2);
+    const herIds = refIdsOf(defaultSet).slice(0, 3);
+    const himIds = refIdsOf(himSet).slice(0, 2);
     if (!herIds.length && !himIds.some(Boolean)) return;
     refsLoaded.current = true;
     let active = true;
@@ -489,7 +533,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       if (built.error) return setError(built);
       setPromptEn(built.prompt_en);
       setPromptDe(built.prompt_de);
-      setAspect(built.aspect_ratio);
+      // Das eigene Format schlägt das des Winkels.
+      setAspect(format || built.aspect_ratio);
       setCost(built.cost_estimate);
       setCredits(built.credits_estimate);
       setCreditsAttempts(built.credits_attempts ?? null);
@@ -523,6 +568,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
     // Block 10: fehlt der Identitätsblock, wird er vorangestellt.
     let prompt = promptEn.trim();
+    // Das Format steht vorn im Text, damit das Modell die Fläche richtig füllt.
+    const formatText = FORMAT_TEXT[aspect] ?? "";
+    if (formatText && !prompt.startsWith(formatText)) prompt = `${formatText}. ${prompt}`;
     if (RAW_PROMPT) {
       // Eigener Text: nichts einsetzen, nichts prüfen.
     } else if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) {
@@ -557,12 +605,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
       prompt = checked.prompt;
       setPromptEn(prompt);
     }
+    // Das Format steht als Verbot hinter den neun festen Fehlerbildern.
+    const negFinal = mitFormatNeg(negative, FORMAT_NEG[aspect] ?? []);
     // Block 5: Detailaufnahmen brauchen eine größere Kopfmaske.
     const mask = faceMaskOn && base[0]?.width
       ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })
       : null;
     const payload = {
-      model: usedModel, prompt, negative, aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      model: usedModel, prompt, negative: negFinal, aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
     };
     try {
@@ -849,34 +899,35 @@ export function SceneStudio({ mode = "mode_scene" }) {
     }
   };
 
-  // Ihre Referenzen bleiben verankert: jede Änderung wandert ins Set und
-  // wird beim nächsten Öffnen wieder gesetzt.
+  // Ihre Referenzfotos bleiben verankert: jede Änderung wandert in die
+  // Referenzliste und wird beim nächsten Öffnen wieder gesetzt. Der Ordner
+  // bleibt, wie er ist.
   async function anchorHerRefs(refs) {
     const assetIds = refs.map((asset) => asset.id);
     try {
-      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: assetIds, is_default: true });
-      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
+      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { ref_ids: assetIds, is_default: true });
+      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, ref_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Referenzen konnten nicht verankert werden.");
     }
   }
 
-  // Die Du-Referenz bleibt verankert: Ganzkörper und Gesicht landen im Set
-  // und werden beim nächsten Öffnen wieder gesetzt.
+  // Die Du-Referenz bleibt verankert: Ganzkörper und Gesicht landen in der
+  // Referenzliste und werden beim nächsten Öffnen wieder gesetzt.
   const anchorHimRef = async (asset, face) => {
     // Zwei feste Plätze: Ganzkörper bleibt Ganzkörper, Gesicht bleibt Gesicht.
     const assetIds = [asset?.id ?? "", face?.id ?? ""];
     try {
-      if (himSet) await base44.entities.IdentitySet.update(himSet.id, { asset_ids: assetIds, is_default: true });
-      else if (assetIds.some(Boolean)) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
+      if (himSet) await base44.entities.IdentitySet.update(himSet.id, { ref_ids: assetIds, is_default: true });
+      else if (assetIds.some(Boolean)) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds.filter(Boolean), ref_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Du-Referenz konnte nicht gespeichert werden.");
     }
   };
 
-  // Ein Name setzt die Referenzen seines Sets ein und macht es zum Standard.
+  // Ein Name setzt die Referenzfotos seines Sets ein und macht es zum Standard.
   const applyIdentityName = async (kind, name) => {
     const wanted = String(name ?? "").trim().toLowerCase();
     const pool = kind === "her" ? herSets : himSets;
@@ -884,9 +935,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (!set) {
       return toast.error(`Kein Referenz-Set mit dem Namen „${String(name).trim()}". Erst unter Referenzen anlegen.`);
     }
-    const assets = (await Promise.all((set.asset_ids ?? []).filter(Boolean).map((id) => base44.entities.ImageAsset.get(id).catch(() => null))))
+    const assets = (await Promise.all(refIdsOf(set).map((id) => base44.entities.ImageAsset.get(id).catch(() => null))))
       .filter(Boolean);
-    if (!assets.length) return toast.error(`Im Set „${set.name}" sind keine Bilder mehr vorhanden.`);
+    if (!assets.length) return toast.error(`Im Set „${set.name}" ist kein Referenzfoto markiert.`);
     if (kind === "her") setHerRefs(assets.slice(0, 3));
     else {
       setHimRef(assets[0] ?? null);
@@ -1043,7 +1094,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
     ...(scene?.with_man && !hasHimSet
-      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar“ zuerst dort ein Bild verankern."]
+      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar" zuerst dort ein Bild verankern."]
       : []),
     ...(plan.warn ? [plan.warn] : []),
     ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufällig."] : []),
@@ -1197,6 +1248,27 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 onChange={(key, value) => setState((current) => ({ ...current, [key]: value }))}
                 onSource={pickSource}
               />
+            )}
+
+            {/* Format: folgt dem Winkel, ist aber überstimmbar. */}
+            {!background && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[13px] text-muted-foreground">Format</span>
+                {FORMATS.map(([wert, label]) => (
+                  <Button
+                    key={wert || "auto"}
+                    type="button"
+                    size="sm"
+                    variant={format === wert ? "secondary" : "outline"}
+                    onClick={() => {
+                      setFormat(wert);
+                      setAspect(wert || (CAMERAS.find((entry) => entry.id === state.cameraId)?.aspect ?? "9:16"));
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
             )}
 
             {!background && hasHimSet && Boolean(himRef) && (
