@@ -73,14 +73,17 @@ function LibraryPage() {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
 
+  // Der Ordner einer Person: alles, was ihr zugeordnet ist. Die Referenzliste
+  // darin ist etwas anderes und lädt bei der Erstellung mit.
   const persons = useMemo(() => {
     const map = new Map();
     for (const set of setsData?.items ?? []) {
       const name = String(set.name ?? "").trim();
       if (!name) continue;
       const key = name.toLowerCase();
-      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [], setIds: [] };
+      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [], refIds: [], setIds: [] };
       entry.ids.push(...(set.asset_ids ?? []).filter(Boolean));
+      entry.refIds.push(...(set.ref_ids ?? []).filter(Boolean));
       entry.setIds.push(set.id);
       map.set(key, entry);
     }
@@ -108,8 +111,8 @@ function LibraryPage() {
       }
       if (!chosen) {
         return kind === "all"
-          ? base44.entities.ImageAsset.list({ sort, limit: menge })
-          : base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
+          ? await base44.entities.ImageAsset.list({ sort, limit: menge })
+          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
       }
       const byKind = kind === "all" ? {} : { kind };
       const [byIds, byName] = await Promise.all([
@@ -130,8 +133,9 @@ function LibraryPage() {
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
-  // Referenzfoto oder normales Foto. Das Kennzeichen sitzt am Bild, und das
-  // Referenz-Set der Person zieht mit: ohne Haken fliegt das Bild dort raus.
+  // Referenzfoto oder normales Foto. Die Marke sitzt am Bild und wandert in die
+  // Referenzliste der Person. Ins Bild gehört es in beiden Fällen: der Ordner
+  // der Person bleibt, wie er ist.
   const setRef = async (asset, next) => {
     if (!asset) return;
     const zugehoerig = personOf(asset);
@@ -141,16 +145,27 @@ function LibraryPage() {
         for (const setId of zugehoerig.setIds) {
           const set = (setsData?.items ?? []).find((eintrag) => eintrag.id === setId);
           if (!set) continue;
-          const ids = new Set(set.asset_ids ?? []);
-          if (next) ids.add(asset.id);
-          else ids.delete(asset.id);
-          await base44.entities.IdentitySet.update(setId, { asset_ids: [...ids] });
+          const refs = new Set(set.ref_ids ?? []);
+          const ordner = new Set(set.asset_ids ?? []);
+          if (next) {
+            refs.add(asset.id);
+            ordner.add(asset.id);
+          } else {
+            refs.delete(asset.id);
+          }
+          await base44.entities.IdentitySet.update(setId, { ref_ids: [...refs], asset_ids: [...ordner] });
         }
       }
       setViewing((current) => (current && current.id === asset.id ? { ...current, ref: next } : current));
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
-      toast.success(next ? "Als Referenzfoto markiert." : "Als normales Foto markiert.");
+      toast.success(
+        next
+          ? zugehoerig
+            ? `Referenzfoto für ${zugehoerig.name}. Geht bei jeder Erstellung mit.`
+            : "Als Referenzfoto markiert."
+          : "Nur noch im Ordner, kein Referenzfoto mehr."
+      );
     } catch {
       toast.error("Die Markierung hat nicht geklappt. Bitte nochmal versuchen.");
     }
@@ -259,7 +274,7 @@ function LibraryPage() {
               variant={person === entry.name ? "secondary" : "outline"}
               onClick={() => setPerson(person === entry.name ? "" : entry.name)}
             >
-              {entry.name}
+              {entry.name}{entry.refIds.length ? ` · ${entry.refIds.length} Ref` : ""}
             </Button>
           ))}
         </div>
@@ -305,7 +320,9 @@ function LibraryPage() {
                     {asset.ref ? "Referenzfoto" : "normales Foto"}
                   </button>
                   {zugehoerig && (
-                    <span className="truncate px-0.5 text-[10px] text-muted-foreground">{zugehoerig.name}</span>
+                    <span className="truncate px-0.5 text-[10px] text-muted-foreground">
+                      Ordner: {zugehoerig.name}
+                    </span>
                   )}
                 </div>
               );
