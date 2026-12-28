@@ -117,15 +117,18 @@ function vulvaImBild(wahl) {
   return ["ganz", "kontakt"].includes(anschnittId(wahl)) && b.refs !== 3;
 }
 
+// Körper ausschließlich aus den Referenzen, die für diesen Lauf gewählt sind.
+// Ein Bild, das nur einer Person zugeordnet ist, zählt nicht mit.
 function koerperSatz(wahl) {
   const mann = mannImBild(wahl);
   const vulva = vulvaImBild(wahl);
   if (!mann && !vulva) return "";
+  const quelle = "only from the reference images picked for this run, not from other photos of her";
   if (mann && vulva) {
-    return "bodies and skin from the references, both shaved smooth, shaft, scrotum, pubis and vulva hairless";
+    return `bodies and skin ${quelle}, both shaved smooth, shaft, scrotum, pubis and vulva hairless`;
   }
-  if (mann) return "body and skin from the reference, both shaved smooth, shaft, scrotum and pubis hairless";
-  return "body and skin from the reference, shaved smooth, vulva hairless";
+  if (mann) return `body and skin ${quelle}, both shaved smooth, shaft, scrotum and pubis hairless`;
+  return `body and skin ${quelle}, shaved smooth, vulva hairless`;
 }
 
 function haendeBelegt(wahl) {
@@ -754,9 +757,10 @@ export function buildNegative(wahl) {
   // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
-  // Körper aus der Vorlage halten, Schamhaar verbieten.
+  // Körper aus der Vorlage halten, Schamhaar verbieten. „Other photos" meint
+  // die zugeordneten Bilder, die nicht als Referenz gewählt sind.
   if (mannImBild(wahl)) {
-    teile.push("no pubic hair", "no hair on shaft or scrotum", "no generic body");
+    teile.push("no pubic hair", "no hair on shaft or scrotum", "no body from other photos");
   }
   if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
 
