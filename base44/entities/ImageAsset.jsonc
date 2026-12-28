@@ -24,11 +24,6 @@
       "type": "string",
       "description": "Name in der Bibliothek, z. B. Referenz Lea \u00b7 Ganzk\u00f6rper 1"
     },
-    "ref": {
-      "type": "boolean",
-      "default": false,
-      "description": "Referenzfoto f\u00fcr die Erstellung. Ohne Haken bleibt das Bild nur in der Bibliothek und wird nicht mitgeschickt."
-    },
     "anatomy": {
       "type": "string",
       "enum": [
@@ -68,6 +63,11 @@
         "pink"
       ],
       "default": "upload"
+    },
+    "ref": {
+      "type": "boolean",
+      "default": false,
+      "description": "Als Referenzfoto f\u00fcr die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
     },
     "coverage": {
       "type": "array",
