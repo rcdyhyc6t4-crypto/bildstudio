@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Loader2, Upload } from "lucide-react";
+import { Folder, ImagePlus, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
@@ -264,7 +264,7 @@ function LibraryPage() {
 
       {persons.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-[13px] text-muted-foreground">Personen</span>
+          <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground"><Folder className="h-3.5 w-3.5" /> Ordner</span>
           <Button size="sm" variant={person ? "outline" : "secondary"} onClick={() => setPerson("")}>Alle</Button>
           <Button size="sm" variant={person === "__none__" ? "secondary" : "outline"} onClick={() => setPerson(person === "__none__" ? "" : "__none__")}>Ohne Person</Button>
           {persons.map((entry) => (
@@ -273,8 +273,12 @@ function LibraryPage() {
               size="sm"
               variant={person === entry.name ? "secondary" : "outline"}
               onClick={() => setPerson(person === entry.name ? "" : entry.name)}
+              title={`${entry.ids.length} Bilder im Ordner, ${entry.refIds.length} davon Referenzfotos`}
             >
-              {entry.name}{entry.refIds.length ? ` · ${entry.refIds.length} Ref` : ""}
+              <Folder />
+              {entry.name}
+              {entry.ids.length ? ` · ${entry.ids.length}` : ""}
+              {entry.refIds.length ? ` · ${entry.refIds.length} Ref` : ""}
             </Button>
           ))}
         </div>
@@ -288,7 +292,7 @@ function LibraryPage() {
             ? "Hier ist noch kein Bild als Referenzfoto markiert."
             : person === "__none__"
               ? "Alle Bilder sind bereits einer Person zugeordnet."
-              : person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
+              : person ? `Der Ordner ${person} ist leer.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
         <>
@@ -320,8 +324,8 @@ function LibraryPage() {
                     {asset.ref ? "Referenzfoto" : "normales Foto"}
                   </button>
                   {zugehoerig && (
-                    <span className="truncate px-0.5 text-[10px] text-muted-foreground">
-                      Ordner: {zugehoerig.name}
+                    <span className="inline-flex items-center gap-1 truncate px-0.5 text-[10px] text-muted-foreground">
+                      <Folder className="h-2.5 w-2.5" /> {zugehoerig.name}
                     </span>
                   )}
                 </div>
