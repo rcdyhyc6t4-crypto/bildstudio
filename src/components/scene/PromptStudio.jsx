@@ -19,10 +19,12 @@ import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from 
 
 // Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
 // Wer gebraucht wird, steht im Prompt. Eine Person bringt nur ihre markierten
-// Referenzfotos mit, nicht ihren ganzen Ordner.
+// Referenzfotos mit, nicht ihren ganzen Ordner. Das Format kommt aus dem
+// gewählten Winkel und wird als echter Wert gesendet, nicht als Text.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
+  const [aspect, setAspect] = useState("auto");
   const [personIds, setPersonIds] = useState([]);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("1K");
@@ -97,7 +99,7 @@ export default function PromptStudio() {
     });
   };
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
     if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
@@ -105,6 +107,7 @@ export default function PromptStudio() {
       setSaved(false);
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
+    if (builtAspect) setAspect(builtAspect);
   };
 
   // Was der Prompt nicht mehr braucht, fällt aus der Auswahl.
@@ -191,7 +194,7 @@ export default function PromptStudio() {
 
       const finalPrompt = prompt.trim();
       const response = await editImage({
-        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect, resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
@@ -329,6 +332,21 @@ export default function PromptStudio() {
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[13px] text-muted-foreground">Format</span>
+              {["auto", "9:16", "3:4", "4:3", "1:1", "16:9"].map((wert) => (
+                <Button
+                  key={wert}
+                  type="button"
+                  size="sm"
+                  variant={aspect === wert ? "secondary" : "outline"}
+                  onClick={() => setAspect(wert)}
+                >
+                  {wert === "auto" ? "wie das Bild" : wert}
+                </Button>
+              ))}
+            </div>
+
             {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
           </div>
 
@@ -338,7 +356,7 @@ export default function PromptStudio() {
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
             {cost && (
               <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">
-                <span>{cost.images} Bilder · {model}</span>
+                <span>{cost.images} Bilder · {model} · {aspect === "auto" ? "Format wie das Bild" : aspect}</span>
                 <span>≈ {cost.credits} Credits</span>
               </p>
             )}
