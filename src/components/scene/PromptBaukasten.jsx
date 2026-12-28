@@ -11,7 +11,15 @@ import {
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v36";
+const SPEICHER = "baukasten_wahl_v37";
+
+// Reihenfolge wie die Felder. Alles unter einem Feld darf sich mitändern,
+// alles darüber bleibt unberührt.
+const FELDER = [
+  "art", "werkzeug", "ort", "stellung", "fesseln", "haende", "quelle", "winkel",
+  "kamera", "tiefe", "bild", "anschnitt", "aufnahme", "gesicht", "kleidung",
+  "fluessigkeit", "licht", "zusatz",
+];
 
 const KAMERA_TEXT = {
   pov: {
@@ -82,7 +90,6 @@ const DUNKEL = "#525252";
 const TINTE = "#171717";
 const BLASS = "#e0e0e0";
 
-// Fängt Zeichenfehler ab, damit ein Schaubild nie die ganze Seite mitnimmt.
 class Schutz extends Component {
   constructor(props) {
     super(props);
@@ -108,8 +115,6 @@ function Leinwand({ children }) {
   );
 }
 
-// Rahmen ist das Foto, heller Balken die Person, dunkler Balken du, kleines
-// Rechteck das Handy, gestrichelter Pfeil die Blickrichtung.
 function KameraBild({ id, motiv }) {
   if (id === "pov") {
     return (
@@ -204,7 +209,6 @@ function KameraBild({ id, motiv }) {
   );
 }
 
-// Schaubild Ausschnitt: blasse Figur, gestrichelter Rahmen zeigt, was drin bleibt.
 const RAHMEN = {
   auto: [6, 6, 88, 128],
   ganz: [8, 6, 84, 128],
@@ -327,8 +331,8 @@ function leer() {
   }
 }
 
-// Felder stehen von oben nach unten in Abhängigkeitsrichtung. Jede Änderung
-// räumt nur auf, was unter ihr liegt, nie etwas darüber.
+// Felder stehen von oben nach unten in Abhängigkeitsrichtung. Eine Änderung
+// füllt und räumt nur unter sich auf, nie darüber.
 export default function PromptBaukasten({ onTake, onClose }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
@@ -342,39 +346,62 @@ export default function PromptBaukasten({ onTake, onClose }) {
     }
   }, [wahl]);
 
-  const setze = (teil) => setWahl((alt) => ({ ...alt, ...teil }));
+  const waehle = (feld, wert) =>
+    setWahl((alt) => {
+      const roh = { ...alt, [feld]: wert };
+      const sauber = bereinige(roh);
+      const neu = { ...roh };
+      const ab = FELDER.indexOf(feld);
+      for (const k of FELDER.slice(ab + 1)) neu[k] = sauber[k];
+      return neu;
+    });
 
   const aktionen = useMemo(() => aktionenFuer(), []);
-  const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl.art]);
-  const posen = useMemo(() => posesFuer(wahl), [wahl.art, wahl.werkzeug]);
-  const orte = useMemo(() => orteFuer(wahl), [wahl.art]);
-  const fesseln = useMemo(() => fesselnFuer(wahl), [wahl.stellung]);
-  const haende = useMemo(() => haendeFuer(wahl), [wahl.stellung, wahl.fesseln]);
-  const quellen = useMemo(() => quellenFuer(wahl), [wahl.art, wahl.ort]);
+  const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl]);
+  const posen = useMemo(() => posesFuer(wahl), [wahl]);
+  const orte = useMemo(() => orteFuer(wahl), [wahl]);
+  const fesseln = useMemo(() => fesselnFuer(wahl), [wahl]);
+  const haende = useMemo(() => haendeFuer(wahl), [wahl]);
+  const quellen = useMemo(() => quellenFuer(wahl), [wahl]);
   const winkel = useMemo(() => winkelFuer(), []);
   const kameras = useMemo(
     () => [...new Set(kamerasFuer(wahl).map((a) => KAMERA_FUENF[a] ?? a))],
-    [wahl.art, wahl.werkzeug, wahl.stellung, wahl.quelle, wahl.fesseln]
+    [wahl]
   );
   const tiefen = useMemo(() => {
     const roh = tiefeFuer(wahl);
     const offenT = roh.filter((t) => !t.gesperrt);
     const akt = roh.find((t) => t.index === wahl.tiefe);
     return akt && akt.gesperrt ? [akt, ...offenT] : offenT;
-  }, [wahl.art, wahl.werkzeug, wahl.kamera, wahl.tiefe]);
-  const bilder = useMemo(() => bildFuer(wahl), [wahl.art, wahl.stellung, wahl.kamera]);
-  const schnitte = useMemo(() => anschnittFuer(wahl), [wahl.kamera, wahl.bild]);
-  const aufnahmen = useMemo(() => aufnahmeFuer(wahl), [wahl.art, wahl.kamera]);
-  const gesichter = useMemo(() => gesichtFuer(wahl), [wahl.bild, wahl.kamera, wahl.aufnahme]);
+  }, [wahl]);
+  const bilder = useMemo(() => bildFuer(wahl), [wahl]);
+  const schnitte = useMemo(() => anschnittFuer(wahl), [wahl]);
+  const aufnahmen = useMemo(() => aufnahmeFuer(wahl), [wahl]);
+  const gesichter = useMemo(() => gesichtFuer(wahl), [wahl]);
   const kleidung = useMemo(() => kleidungFuer(), []);
-  const fluessig = useMemo(() => fluessigFuer(wahl), [wahl.art, wahl.anschnitt, wahl.bild]);
-  const lichter = useMemo(() => lookFuer(wahl), [wahl.art, wahl.ort, wahl.fluessigkeit]);
+  const fluessig = useMemo(() => fluessigFuer(wahl), [wahl]);
+  const lichter = useMemo(() => lookFuer(wahl), [wahl]);
+  const schnittListe = useMemo(
+    () => [{ id: "", label: "wie das Bild" }].concat(schnitte ?? []),
+    [schnitte]
+  );
 
   const motiv = MOTIV[wahl.art] ?? null;
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
-  const fertig = Boolean(wahl.art && wahl.stellung && wahl.kamera);
+
+  const fehlt = useMemo(() => {
+    const l = [];
+    if (!wahl.art) l.push("Handlung");
+    if (wahl.art && !wahl.ort) l.push("Ort");
+    if (wahl.art && !wahl.stellung) l.push("Haltung");
+    if (wahl.art && !wahl.kamera) l.push("Kamerawinkel");
+    if (wahl.art && !wahl.bild) l.push("Bild");
+    return l;
+  }, [wahl.art, wahl.ort, wahl.stellung, wahl.kamera, wahl.bild]);
+
+  const fertig = fehlt.length === 0;
 
   async function kopiere(text, was) {
     try {
@@ -385,43 +412,6 @@ export default function PromptBaukasten({ onTake, onClose }) {
       setKopiert("");
     }
   }
-
-  const nach = {
-    art: {
-      werkzeug: null, ort: null, stellung: null, fesseln: null, haende: null, quelle: null,
-      winkel: null, kamera: null, tiefe: null, bild: null, anschnitt: null, aufnahme: null,
-      gesicht: null, fluessigkeit: null, licht: null,
-    },
-    werkzeug: {
-      stellung: null, fesseln: null, haende: null, kamera: null, tiefe: null, bild: null,
-      anschnitt: null, aufnahme: null, gesicht: null, fluessigkeit: null,
-    },
-    ort: {
-      stellung: null, fesseln: null, haende: null, quelle: null, kamera: null, tiefe: null,
-      bild: null, anschnitt: null, aufnahme: null, gesicht: null, fluessigkeit: null, licht: null,
-    },
-    stellung: {
-      fesseln: null, haende: null, kamera: null, tiefe: null, bild: null, anschnitt: null,
-      aufnahme: null, gesicht: null, fluessigkeit: null,
-    },
-    fesseln: { haende: null, kamera: null, tiefe: null, bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    haende: { kamera: null, tiefe: null, bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    quelle: { kamera: null, tiefe: null, bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    winkel: { kamera: null, tiefe: null, bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    kamera: { tiefe: null, bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    tiefe: { bild: null, anschnitt: null, aufnahme: null, gesicht: null },
-    bild: { anschnitt: null, aufnahme: null, gesicht: null, fluessigkeit: null },
-    anschnitt: { fluessigkeit: null },
-    aufnahme: { gesicht: null },
-    fluessigkeit: { licht: null },
-  };
-
-  const waehle = (feld, wert) => setze({ [feld]: wert, ...(nach[feld] ?? {}) });
-
-  const schnittListe = useMemo(
-    () => [{ id: "", label: "wie das Bild" }].concat(schnitte ?? []),
-    [schnitte]
-  );
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
@@ -648,7 +638,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
           <Feld k="zusatz">
             <input
               value={wahl.zusatz ?? ""}
-              onChange={(e) => setze({ zusatz: e.target.value })}
+              onChange={(e) => waehle("zusatz", e.target.value)}
               placeholder="Freitext"
               className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
             />
@@ -657,6 +647,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
           <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
             {uebersicht(wahl) || "Noch nichts gewählt."}
           </div>
+
+          {fehlt.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+              Es fehlt noch: {fehlt.join(", ")}.
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
