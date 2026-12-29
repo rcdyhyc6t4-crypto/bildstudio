@@ -19,8 +19,6 @@ const FELDER = [
   "fluessigkeit", "licht", "zusatz",
 ];
 
-// Jeder Winkel hat bis zu drei Fassungen: normal, hinten, über die Schulter.
-// Welche gilt, entscheidet die Lage der Haltung.
 const KAMERA_TEXT = {
   pov: {
     kurz: "aus der Hand, nach vorn",
@@ -75,6 +73,7 @@ const KAMERA_TEXT = {
     so: "Jemand steht über euch und filmt von oben auf den Kontakt herab.",
     hintenKurz: "jemand filmt von oben über ihren Rücken",
     hinten: "Jemand steht über ihr und filmt ihren Rücken hinab auf den Kontakt. Ihr Rücken läuft nach oben.",
+    schulter: "Jemand steht über ihr und filmt ihren Rücken hinab, sie dreht den Kopf über die Schulter ins Bild.",
   },
   cam_rueck: {
     kurz: "jemand filmt über deinen Rücken",
@@ -95,31 +94,12 @@ const KAMERA_TEXT = {
   },
 };
 
-// Nur für das Schaubild, nicht für den echten Winkel.
-const SCHAUBILD = {
-  pov: "pov",
-  pov_bauch: "pov_bauch",
-  pov_tief: "pov_bauch",
-  pov_hinten: "pov_bauch",
-  pov_zurueck: "pov_bauch",
-  pov_nah: "macro",
-  macro: "macro",
-  cam_third: "cam_third",
-  cam_third_tief: "cam_third",
-  cam_third_hoch: "cam_third",
-  cam_rueck: "cam_third",
-  fern: "fern",
-  fern_seitlich: "fern",
-};
-
 const KAMERA_REIHE = [
   "pov", "pov_bauch", "pov_tief", "pov_hinten", "pov_zurueck", "pov_nah", "macro",
   "cam_third", "cam_third_tief", "cam_third_hoch", "cam_rueck", "fern", "fern_seitlich",
 ];
 
 const MOTIV_FEST = {
-  kuss: null,
-  nippel: null,
   trocken: "schaft",
   vag: "schaft",
   reiten: "schaft",
@@ -216,51 +196,80 @@ function Motiv({ motiv }) {
   return null;
 }
 
-function KameraBild({ id, motiv, lage }) {
-  if (lage === "hinten" || lage === "schulter" || lage === "rim") {
-    const oben = id === "pov_bauch" ? "hand" : "fremd";
-    return (
-      <Leinwand>
-        {oben === "hand" ? (
-          <>
-            <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
-            <rect x="44" y="8" width="12" height="16" rx="4" fill={DUNKEL} />
-          </>
-        ) : (
-          <>
-            <rect x="1" y="0" width="10" height="16" rx="2" fill={TINTE} />
-            <line x1="13" y1="9" x2="34" y2="22" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
-            <path d="M39 24 l-9 1 l4 -8 z" fill={TINTE} />
-          </>
-        )}
-        <path d="M36 118 q14 -22 14 -52 q0 -18 -10 -26 q10 -6 20 0 q10 8 10 26 q0 30 14 52 z" fill={GRAU} />
-        <ellipse cx="50" cy="42" rx="11" ry="12" fill={GRAU} transform="rotate(18 50 42)" />
-        <ellipse cx="54" cy="40" rx="2" ry="1.4" fill={DUNKEL} />
-        <ellipse cx="54" cy="46" rx="2.5" ry="1.6" fill={DUNKEL} />
-        <ellipse cx="50" cy="82" rx="7" ry="6" fill={DUNKEL} />
-        <Motiv motiv={motiv} />
-        <rect x="42" y="118" width="9" height="22" rx="4" fill={DUNKEL} transform="rotate(-12 46 128)" />
-      </Leinwand>
-    );
-  }
+// Über die Schulter, weil dort ihre Hände das Motiv sind.
+function RimBild({ motiv }) {
+  return (
+    <Leinwand>
+      <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
+      <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+      <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
+      <rect x="34" y="4" width="46" height="44" rx="18" fill={DUNKEL} />
+      <ellipse cx="58" cy="40" rx="9" ry="7" fill={TINTE} />
+      <ellipse cx="40" cy="106" rx="16" ry="18" fill={GRAU} />
+      <ellipse cx="46" cy="102" rx="2.4" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="46" cy="110" rx="3" ry="2" fill={DUNKEL} />
+      <line x1="40" y1="86" x2="52" y2="58" stroke={GRAU} strokeWidth="5" />
+      <line x1="58" y1="88" x2="62" y2="56" stroke={GRAU} strokeWidth="5" />
+      <Motiv motiv={motiv} />
+    </Leinwand>
+  );
+}
 
-  if (lage === "rim") {
-    return (
-      <Leinwand>
-        <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
-        <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
-        <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
-        <rect x="34" y="4" width="46" height="44" rx="18" fill={DUNKEL} />
-        <ellipse cx="58" cy="40" rx="9" ry="7" fill={TINTE} />
-        <ellipse cx="40" cy="106" rx="16" ry="18" fill={GRAU} />
-        <ellipse cx="46" cy="102" rx="2.4" ry="1.6" fill={DUNKEL} />
-        <ellipse cx="46" cy="110" rx="3" ry="2" fill={DUNKEL} />
-        <line x1="40" y1="86" x2="52" y2="58" stroke={GRAU} strokeWidth="5" />
-        <line x1="58" y1="88" x2="62" y2="56" stroke={GRAU} strokeWidth="5" />
-        <Motiv motiv={motiv} />
-      </Leinwand>
-    );
-  }
+// Von hinten über die eigene Hüfte: ihr Rücken läuft nach oben, der
+// Hinterkopf oben, das Gesicht nur bei gedrehtem Kopf.
+function HintenBild({ id, motiv }) {
+  const hand = id === "pov_bauch";
+  return (
+    <Leinwand>
+      {hand ? (
+        <>
+          <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
+          <rect x="44" y="8" width="12" height="16" rx="4" fill={DUNKEL} />
+        </>
+      ) : (
+        <>
+          <rect x="1" y="0" width="10" height="16" rx="2" fill={TINTE} />
+          <line x1="13" y1="9" x2="34" y2="22" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+          <path d="M39 24 l-9 1 l4 -8 z" fill={TINTE} />
+        </>
+      )}
+      <path d="M36 118 q14 -22 14 -52 q0 -18 -10 -26 q10 -6 20 0 q10 8 10 26 q0 30 14 52 z" fill={GRAU} />
+      <ellipse cx="50" cy="42" rx="11" ry="12" fill={GRAU} transform="rotate(18 50 42)" />
+      <ellipse cx="54" cy="40" rx="2" ry="1.4" fill={DUNKEL} />
+      <ellipse cx="54" cy="46" rx="2.5" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="50" cy="82" rx="7" ry="6" fill={DUNKEL} />
+      <Motiv motiv={motiv} />
+      <rect x="42" y="118" width="9" height="22" rx="4" fill={DUNKEL} transform="rotate(-12 46 128)" />
+    </Leinwand>
+  );
+}
+
+// Rückwärts über die eigene Hüfte: dein Oberschenkel im Vordergrund, Kontakt
+// und ihr Gesicht dahinter. Andere Blickrichtung als pov_hinten.
+function ZurueckBild({ motiv }) {
+  return (
+    <Leinwand>
+      <rect x="2" y="30" width="10" height="16" rx="2" fill={TINTE} />
+      <line x1="14" y1="40" x2="40" y2="72" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+      <path d="M45 78 l-9 -2 l5 -7 z" fill={TINTE} />
+      <path d="M4 140 q10 -54 34 -54 q22 0 26 30 l-4 24 z" fill={DUNKEL} />
+      <ellipse cx="62" cy="44" rx="13" ry="15" fill={GRAU} />
+      <ellipse cx="58" cy="42" rx="2.2" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="66" cy="42" rx="2.2" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="62" cy="52" rx="3" ry="2" fill={DUNKEL} />
+      <rect x="52" y="58" width="24" height="34" rx="11" fill={GRAU} />
+      <ellipse cx="64" cy="94" rx="9" ry="7" fill={DUNKEL} />
+      <Motiv motiv={motiv} />
+    </Leinwand>
+  );
+}
+
+function KameraBild({ id, motiv, lage }) {
+  if (lage === "rim") return <RimBild motiv={motiv} />;
+  if (lage === "hinten" || lage === "schulter") return <HintenBild id={id} motiv={motiv} />;
+
+  if (id === "pov_hinten") return <HintenBild id="pov_hinten" motiv={motiv} />;
+  if (id === "pov_zurueck") return <ZurueckBild motiv={motiv} />;
 
   if (id === "pov") {
     return (
@@ -454,7 +463,7 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ onTake, onClose }) {
+export default function PromptBaukasten({ onTake, onClose, onMissing }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
@@ -532,6 +541,10 @@ export default function PromptBaukasten({ onTake, onClose }) {
   }, [wahl.art, wahl.ort, wahl.stellung, wahl.kamera, wahl.bild]);
 
   const fertig = fehlt.length === 0;
+
+  useEffect(() => {
+    onMissing?.(fehlt);
+  }, [fehlt, onMissing]);
 
   async function kopiere(text, was) {
     try {
@@ -663,11 +676,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
                 {kameras.map((id) => (
                   <Karte key={id} aktiv={wahl.kamera === id} bei={() => waehle("kamera", id)}>
                     <Schutz>
-                      <KameraBild
-                        id={SCHAUBILD[id] ?? id}
-                        motiv={motiv}
-                        lage={id === wahl.kamera ? lage : ""}
-                      />
+                      <KameraBild id={id} motiv={motiv} lage={id === wahl.kamera ? lage : ""} />
                     </Schutz>
                     <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
                       {kameraText(id).kurz}
