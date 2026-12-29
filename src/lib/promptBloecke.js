@@ -35,7 +35,6 @@ export const NEGEINZEL = [
 ];
 
 export const NEGKOPF = ["no second head", "no second woman", "exactly two heads in frame"];
-
 export const NEGKUSS = ["no kissing mouths", "no face to face kiss", "no mouth on her mouth"];
 
 export const NEGEINFUHR = [
@@ -56,17 +55,11 @@ export const NEGFINGER = [
 ];
 
 export const NEGPENIS = ["no bent glans", "no swollen shaft", "no missing thumb", "no penis shorter than a hand width"];
-
 export const NEGACHSE = ["no twisted torso", "no head turned backwards", "no impossible hip angle"];
-
 export const NEGARM = ["no arm through the body", "no third arm", "no hand without an owner"];
-
 export const NEGTOY = ["no toy held in the hand instead of inserted", "no toy floating", "no second toy", "no toy with the base inside"];
-
 export const NEGDILDO = ["no dildo hanging in front of the body", "no dildo pointing sideways", "no gap between dildo and body"];
-
 export const NEGREF = ["no different body", "no different face", "no other woman"];
-
 export const NEGGESICHT = ["no cropped face", "no face turned away"];
 
 export const MOTIV_FEST = [
@@ -259,6 +252,12 @@ export const gesichtSichtbar = (camId, haltungId) => {
 
 export const gesichtPflicht = (haltungId) => HALTUNGEN.find((x) => x.id === haltungId)?.gesicht === "vorn";
 
+export const gesichtLage = (wahl) => {
+  if (!wahl?.haltung || !wahl?.cam) return "kein Gesicht";
+  if (!gesichtSichtbar(wahl.cam, wahl.haltung)) return "kein Gesicht im Bild";
+  return gesichtPflicht(wahl.haltung) ? "ihr Gesicht muss im Bild sein" : "ihr Gesicht kann im Bild sein";
+};
+
 // ---------------------------------------------------------------- Handlungen
 export const AKTE = [
   { id: "blasen", label: "Sie kniet vor dir, Penis im Mund", k: ["kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: "sie", loch: "m", tiefe: true,
@@ -299,6 +298,15 @@ export const ART_ORDER = ["blasen", "lecken", "neunundsechzig", "fingern_v", "fi
 
 export const aktSatz = (id) => AKTE.find((a) => a.id === id)?.text || "";
 export const aktLabel = (id) => AKTE.find((a) => a.id === id)?.label || "";
+
+export const quellenFuer = (wahl) => {
+  const a = AKTE.find((x) => x.id === wahl?.akt);
+  const raus = [];
+  if (!a || a.hand !== "sie") raus.push(1);
+  raus.push(2);
+  if (!a || a.mund !== "sie") raus.push(3);
+  return raus;
+};
 
 // ---------------------------------------------------------------- Sichtbarkeit
 export const SICHTBAR = {
@@ -433,4 +441,10 @@ export const ANSCHNITT = [
 export const SPIELART = [
   { id: "paar", label: "mit ihm" },
   { id: "solo", label: "sie allein" },
+];
+
+export const QUELLEN = [
+  { id: 1, label: "Ich filme selbst" },
+  { id: 2, label: "Handy steht" },
+  { id: 3, label: "Sie filmt" },
 ];
