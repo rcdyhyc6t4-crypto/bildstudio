@@ -1,7 +1,7 @@
 // Zusammenbau von Prompt und Negativ
 import {
   GRENZE, NEG_MAX, schneide, schneideListe,
-  ORTE, HALTUNGEN, AKTE, haltungSatz,
+  ORTE, HALTUNGEN, AKTE, haltungSatz, gesichtLage, quellenFuer,
   TIEFE_ANKER, einfuhrSatz, fingerSatz, haendeText,
   TOYS, toySatz, CAMS, KAMERA_TEXT, FORMAT, formatFuer,
   gesichtSichtbar, gesichtPflicht, zeigbar, istEdge, moeglich, kameraNach,
@@ -19,7 +19,6 @@ export const leereWahl = () => ({
   sieSet: null, erBild: null,
 });
 
-// dein Bild genau einmal, automatisch
 export const refIds = (wahl) => {
   const ids = [];
   const sie = wahl?.sieSet?.ref_ids || [];
@@ -45,21 +44,6 @@ export const personenText = (wahl) => {
   const teile = [`die Frau ist ${sieKurz(wahl)}`, "beide nackt", "Haut mit Poren und kleinen Stellen"];
   if (wahl?.akt === "solo") teile.push("er nicht im Bild");
   return teile.join(", ");
-};
-
-export const quellenFuer = (wahl) => {
-  const a = AKTE.find((x) => x.id === wahl?.akt);
-  const raus = [];
-  if (!a || a.hand !== "sie") raus.push(1);
-  raus.push(2);
-  if (!a || a.mund !== "sie") raus.push(3);
-  return raus;
-};
-
-export const gesichtLage = (wahl) => {
-  if (!wahl?.haltung || !wahl?.cam) return "kein Gesicht";
-  if (!gesichtSichtbar(wahl.cam, wahl.haltung)) return "kein Gesicht im Bild";
-  return gesichtPflicht(wahl.haltung) ? "ihr Gesicht muss im Bild sein" : "ihr Gesicht kann im Bild sein";
 };
 
 const kontaktSatz = (wahl) => {
@@ -188,10 +172,4 @@ export const BLOECKE = [
   { id: "quelle", label: "Quelle" },
   { id: "achse", label: "Winkel" },
   { id: "anschnitt", label: "Ausschnitt" },
-];
-
-export const QUELLEN = [
-  { id: 1, label: "Ich filme selbst" },
-  { id: 2, label: "Handy steht" },
-  { id: 3, label: "Sie filmt" },
 ];
