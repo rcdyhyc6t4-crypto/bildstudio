@@ -5,8 +5,7 @@ export const NEG_MAX = 600;
 
 // ---------- Orte ----------
 // Ein Ort ist eine Fläche mit Eigenschaften, kein Name. Die Kapazität
-// entscheidet, welche Haltung dort überhaupt stehen kann. Auf allen vieren
-// braucht es eine lange, feste Fläche, ein Stuhl hat die nicht.
+// entscheidet, welche Haltung dort überhaupt stehen kann.
 
 export const ORTE = [
   "Bett", "Couch", "Couch-Lehne", "Sessel", "Stuhl", "Gartenstuhl", "Liegestuhl", "Bank",
@@ -26,7 +25,6 @@ const K = {
   steh: ["Boden", "Wand", "Dusche", "Treppe", "Draußen", "Garten", "Wald", "Strand", "Wiese", "Terrasse", "Balkon", "Poolrand", "Mauer"],
   wand: ["Wand", "Dusche", "Baum", "Mauer", "Tür", "Treppe", "Fensterbrett"],
   auto: ["Fahrersitz", "Beifahrersitz", "Rückbank", "Kofferraum"],
-  eng: ["Rückbank", "Kofferraum", "Badewanne", "Liegestuhl"],
 };
 
 const RANG = new Map(ORTE.map((o, i) => [o, i]));
@@ -107,6 +105,8 @@ export const EN = {
   "vaginal": "vaginally",
   "anal": "anally",
   "oral": "in her mouth",
+  "Toy vorn, Penis hinten": "toy in front, penis behind",
+  "Penis vorn, Toy hinten": "penis in front, toy behind",
 
   "Bett": "on the bed",
   "Couch": "on the couch",
@@ -298,10 +298,6 @@ export const NEGGESICHT = [
 ];
 
 // ---------- Kameras ----------
-// Die Kamera steht immer da, wo der Kontakt zu sehen ist. hinten heißt: sie
-// liegt mit dem Rücken zur Kamera. rim heißt: über ihre Schulter, weil dort
-// ihre Hände das Motiv sind. gesicht steuert, ob die Kamera ihr Gesicht sehen
-// kann: ja, nein oder nur über die Schulter.
 
 export const CAMS = {
   pov: {
@@ -389,6 +385,7 @@ export const CAMS = {
     gesicht: "ja",
     winkel: "held by a second person standing above, pointing down at the contact from shoulder height, slightly crooked",
     hinten: "held by a second person standing above and behind her, pointing straight down her back at the contact, her spine running up the frame, slightly crooked",
+    schulter: "held by a second person standing above and behind her, pointing down her back at the contact, her face turned back over her shoulder into the frame, slightly crooked",
     solo: "held by a second person standing above, pointing down from shoulder height, slightly crooked",
     neg: ["no centred framing"],
   },
@@ -453,8 +450,6 @@ export const NAH_CAMS = ["macro", "pov_nah", "pov_bauch", "pov_tief", "cam_third
 export const WEIT_CAMS = ["cam_third", "cam_rueck", "fern", "fern_seitlich"];
 export const VON_OBEN = ["pov_bauch", "cam_third_hoch", "fern"];
 
-// Kameras, die ein Gesicht grundsätzlich sehen können, und solche nur über
-// die Schulter.
 export const GESICHT_VORN = ["pov", "pov_bauch", "pov_tief", "pov_zurueck", "cam_third", "cam_third_tief", "cam_third_hoch", "fern", "fern_seitlich"];
 export const GESICHT_SCHULTER = ["pov_bauch", "pov_hinten", "cam_third", "cam_third_tief", "cam_rueck", "fern", "fern_seitlich"];
 
@@ -468,6 +463,7 @@ export const BILD = [
   { id: "sie_er_kopf", label: "sie und sein Körper, sein Kopf draußen", refs: 1, crop: "ganz", ihr: true, sein: false, neg: ["no his own head in frame"] },
   { id: "sie_er_ohne", label: "sie und er, ohne Gesichter", refs: 1, crop: "ganz", ihr: false, sein: false, neg: ["no faces"] },
   { id: "sie_kontakt", label: "nur Kontakt", refs: 1, crop: "kontakt", ihr: false, sein: false, neg: ["no full bodies", "no faces"] },
+  { id: "sie_kontakt_allein", label: "nur Kontakt, sie allein", refs: 0, crop: "kontakt", ihr: false, sein: false, neg: ["no full bodies", "no faces", "no man in frame"] },
   { id: "nur_er", label: "nur sein Körper, ohne Kopf", refs: 3, crop: "ganz", ihr: false, sein: false, neg: ["no woman in frame", "no his head in frame"] },
   { id: "sie_ohne_ihn", label: "sie, er nicht im Bild", refs: 4, crop: "ganz", ihr: true, sein: false, neg: ["no second person beside her"] },
   { id: "zwei_maenner", label: "sie und zwei Männer", refs: 2, crop: "ganz", ihr: true, sein: false, neg: [] },
@@ -567,7 +563,6 @@ export const LEER = {
 };
 
 // ---------- Tiefen ----------
-// Jede Stufe: Geometrie, zählbarer Anker, Sichtbarkeit, Negativ.
 
 export const D_PENIS = [
   ["Eichel", "penis_eichel",
@@ -884,37 +879,31 @@ export const D_STRAP = [
    "no air gap, no bent toy"],
 ];
 
+// Vier Stufen. Mehr braucht Rimming nicht, mehr verwässert nur.
 export const D_ZUNGE_HIM = [
-  ["Zungenspitze am Anus", "zunge_spitze",
+  ["Spitze", "zunge_spitze",
    "only the very tip of her tongue touches {Z}, the tongue coming in one line out of her mouth, chin and lips still off his skin",
    "the tongue is fully visible and only the tip makes contact, straight out of her mouth",
    "her tongue fully visible, only the tip touching",
    "no tongue pushed in, no open mouth, no tongue bent sideways"],
-  ["Zunge flach darüber", "zunge_flach",
+  ["flach", "zunge_flach",
    "her tongue lies flat and wide across {Z}, coming in a straight line from her mouth, her lips resting on his skin",
    "flat tongue, whole surface visible, the tongue straight",
    "the full tongue width across the spot",
    "no pointed tongue, no tongue from the side"],
-  ["Zunge leicht eingedrückt", "zunge_drueck",
+  ["eingedrückt", "zunge_drueck",
    "her tongue presses a few millimetres into {Z}, straight from her mouth, the rim visibly dented around it",
    "the sphincter slightly stretched by the tongue, still shallow",
    "the dented rim around the tongue",
    "no deep penetration, no gaping, no tongue at an angle"],
-  ["Zunge tief", "zunge_tief",
+  ["tief", "zunge_tief",
    "her tongue pushes into {Z} up to the middle, straight from her mouth, the anus closes around it, her nose flat on his skin",
    "at most a third of her tongue length is inside, the rim wraps it",
    "the tongue disappears at the rim, her nose on skin",
    "no whole tongue disappearing, no tongue from the side"],
-  ["Zunge und Finger", "zunge_finger",
-   "her tongue on {Z} while one lubricated index finger works beside it, the tongue straight from her mouth, the finger straight from her wrist",
-   "finger and tongue both visible at the rim, the opening filled by them",
-   "both tongue and finger at the rim, the opening filled",
-   "no second finger, no fist, no strap"],
 ];
 
 // ---------- Kameragruppen je Kontakt ----------
-// self, third, fern. Die Fernliste enthält nur Winkel, aus denen der Kontakt
-// seitlich wirklich zu sehen ist.
 
 function cams(self, third) {
   const fern = ["fern", "fern_seitlich", "macro"].filter((c) => c === "macro" || third.includes(c));
@@ -1391,7 +1380,7 @@ export const ART = {
 
   show: {
     label: "Show vor ihm",
-    personen: [1, 3, 4],
+    personen: [0, 1, 3, 4],
     braucht: ["sie", "er"],
     ziel: "her opening",
     werkzeuge: ["finger", "toy"],
@@ -1498,7 +1487,7 @@ export const ART = {
 
   zwei_maenner: {
     label: "Zwei Männer",
-    personen: [2],
+    personen: [1, 2],
     braucht: ["sie", "er", "dritter"],
     ziel: "her opening",
     werkzeuge: null,
