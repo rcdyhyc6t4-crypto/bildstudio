@@ -1,13 +1,15 @@
 // Zusammenbau von Prompt und Negativ
 import {
   GRENZE, NEG_MAX, schneide, schneideListe,
-  ORTE, HALTUNGEN, AKTE, haltungSatz, aktSatz, aktLabel,
+  ORTE, HALTUNGEN, AKTE, haltungSatz,
   TIEFE_ANKER, einfuhrSatz, fingerSatz, haendeText,
   TOYS, toySatz, CAMS, KAMERA_TEXT, FORMAT, formatFuer,
   gesichtSichtbar, gesichtPflicht, zeigbar, istEdge, moeglich, kameraNach,
   NEGEINZEL, NEGKOPF, NEGKUSS, NEGEINFUHR, NEGFINGER, NEGPENIS, NEGACHSE, NEGARM, NEGTOY, NEGDILDO,
-  MOTIV_FEST, ART_ORDER,
+  MOTIV_FEST,
 } from "./promptBloecke.js";
+
+export * from "./promptBloecke.js";
 
 // wahl: { ort, haltung, akt, tiefe, loch, cam, quelle, hand, anzahl, toy, sieSet, erBild }
 
@@ -40,8 +42,7 @@ export const refsText = (wahl) => {
 };
 
 export const personenText = (wahl) => {
-  const s = sieKurz(wahl);
-  const teile = [`die Frau ist ${s}`, "beide nackt", "Haut mit Poren und kleinen Stellen"];
+  const teile = [`die Frau ist ${sieKurz(wahl)}`, "beide nackt", "Haut mit Poren und kleinen Stellen"];
   if (wahl?.akt === "solo") teile.push("er nicht im Bild");
   return teile.join(", ");
 };
@@ -81,7 +82,6 @@ const kontaktSatz = (wahl) => {
 export const buildPrompt = (wahl) => {
   const ort = ORTE.find((o) => o.id === wahl?.ort);
   const haltung = HALTUNGEN.find((h) => h.id === wahl?.haltung);
-  const cam = CAMS.find((c) => c.id === wahl?.cam);
   const akt = AKTE.find((a) => a.id === wahl?.akt);
   const teile = [];
 
@@ -159,9 +159,6 @@ export const fehltListe = (wahl) => {
   if (wahl?.akt === "toy_v" || wahl?.akt === "toy_a") {
     if (!wahl?.toy) fehlt.push("Toy");
   }
-  if (wahl?.erBild) {
-    // dein Bild ist automatisch gesetzt, nichts zu waehlen
-  }
   if (wahl?.akt && wahl?.cam && !zeigbar(wahl.akt, wahl.cam)) fehlt.push("passende Kamera");
   return fehlt;
 };
@@ -177,9 +174,24 @@ export const nachziehen = (wahl) => {
     const h = HALTUNGEN.find((x) => x.id === neu.haltung);
     if (!h) neu.haltung = null;
   }
-  const cams = CAMS;
-  if (neu.akt) neu.cam = kameraNach(neu.akt, neu.cam, cams);
+  if (neu.akt) neu.cam = kameraNach(neu.akt, neu.cam, CAMS);
   const q = quellenFuer(neu);
   if (!q.includes(neu.quelle)) neu.quelle = q[0];
   return neu;
 };
+
+export const BLOECKE = [
+  { id: "ort", label: "Ort" },
+  { id: "haltung", label: "Stellung" },
+  { id: "art", label: "Handlung" },
+  { id: "tiefe", label: "Tiefe" },
+  { id: "quelle", label: "Quelle" },
+  { id: "achse", label: "Winkel" },
+  { id: "anschnitt", label: "Ausschnitt" },
+];
+
+export const QUELLEN = [
+  { id: 1, label: "Ich filme selbst" },
+  { id: 2, label: "Handy steht" },
+  { id: 3, label: "Sie filmt" },
+];
