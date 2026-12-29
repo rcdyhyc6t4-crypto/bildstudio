@@ -65,6 +65,10 @@ export const NEGTOY = ["no toy held in the hand instead of inserted", "no toy fl
 
 export const NEGDILDO = ["no dildo hanging in front of the body", "no dildo pointing sideways", "no gap between dildo and body"];
 
+export const NEGREF = ["no different body", "no different face", "no other woman"];
+
+export const NEGGESICHT = ["no cropped face", "no face turned away"];
+
 export const MOTIV_FEST = [
   "amateur photo, real skin with pores and small flaws",
   "shot on a phone, slightly soft, natural window light",
@@ -90,6 +94,8 @@ export const ORTE = [
   { id: "boden", label: "Boden", k: ["lie", "vier"], text: "auf einem Teppich am Boden" },
   { id: "wiese", label: "Wiese", k: ["lie", "vier"], text: "auf einer Decke im Gras" },
 ];
+
+export const orte = (k) => (k ? ORTE.filter((o) => o.k.includes(k)) : ORTE);
 
 // ---------------------------------------------------------------- Haltungen
 export const HALTUNGEN = [
@@ -127,7 +133,7 @@ const LOCH = { v: "ihrer Vagina", a: "ihrem Po", m: "ihrem Mund" };
 export const einfuhrSatz = (tiefe, loch = "v") => {
   const l = LOCH[loch] || LOCH.v;
   const t = Number(tiefe) || 0;
-  if (loch === "m") return `die Lippen liegen hinter der Eichel, der Schaft ist bis zur Haelfte im Mund, die Hand am Schaftansatz`;
+  if (loch === "m") return "die Lippen liegen hinter der Eichel, der Schaft ist bis zur Haelfte im Mund, ihre Hand am Schaftansatz";
   if (t === 0) return `seine Eichel liegt am Eingang ${l} an, kein Koerperteil dazwischen, noch nichts innen`;
   if (t === 1) return `seine Eichel und die vordere Haelfte stecken in ${l}, die hintere Haelfte steht draussen, kein Spalt zwischen seinem Becken und ihr`;
   if (t === 2) return `sein Schaft steckt bis zur Basis in ${l}, sein Becken liegt flach an ihr, nur die Hoden haengen draussen, kein Spalt`;
@@ -195,6 +201,25 @@ export const toySatz = (id) => {
   if (!t) return "";
   return `${t.text}, die runde Spitze voran innen, der Fuss zeigt nach draussen und bleibt sichtbar`;
 };
+
+// ---------------------------------------------------------------- Kleidung und Werkzeug
+export const KLEIDUNG = [
+  { id: "nackt", label: "nackt" },
+  { id: "bh", label: "BH an" },
+  { id: "shirt", label: "Shirt hoch" },
+  { id: "slip", label: "Slip zur Seite" },
+];
+
+export const kleidungFuer = () => KLEIDUNG;
+
+export const WERKZEUGE = [
+  { id: "keins", label: "keins" },
+  { id: "hand", label: "Hand" },
+  { id: "toy", label: "Toy" },
+];
+
+export const werkzeugeFuer = (akt) =>
+  akt === "toy_v" || akt === "toy_a" ? WERKZEUGE.filter((w) => w.id !== "keins") : WERKZEUGE;
 
 // ---------------------------------------------------------------- Kamera
 export const CAMS = [
@@ -377,3 +402,35 @@ export const machbarkeit = (aktId, ortId, haltungId) => {
   if (a.loch === "m") zeilen.push("Mund besetzt, sie kann nicht filmen");
   return zeilen;
 };
+
+// ---------------------------------------------------------------- Uebergang
+export const ART = AKTE;
+export const WINKEL = CAMS;
+
+export const ACHSE = [
+  { id: "pov_bauch", label: "über meinen Körper", klasse: "selbst", cam: "ich_koerper" },
+  { id: "pov_oberschenkel", label: "über die Oberschenkel", klasse: "selbst", cam: "ich_koerper" },
+  { id: "pov_aufnahme", label: "von oben herab", klasse: "oben", cam: "ich_oben" },
+  { id: "pov_hinten", label: "über meinen Rücken", klasse: "selbst", cam: "ich_koerper" },
+  { id: "pov_zurueck", label: "zurück auf mich", klasse: "selbst", cam: "ich_koerper" },
+  { id: "macro", label: "ganz nah", klasse: "nah", cam: "ich_nah" },
+  { id: "cam_third_vorn", label: "vor uns", klasse: "vorn", cam: "handy_vorn" },
+  { id: "cam_third_seitlich", label: "neben uns", klasse: "seitlich", cam: "handy_neben" },
+  { id: "cam_third_hinten", label: "hinter uns", klasse: "hinten", cam: "handy_hinten" },
+  { id: "cam_rueck", label: "hinter mir", klasse: "hinten", cam: "handy_hinten" },
+  { id: "fern_vorn", label: "weit vor uns", klasse: "vorn", cam: "handy_vorn" },
+  { id: "fern_seitlich", label: "weit neben uns", klasse: "seitlich", cam: "handy_neben" },
+  { id: "fern_hinten", label: "weit hinter mir", klasse: "hinten", cam: "handy_hinten" },
+  { id: "sie_handy", label: "Sie hält das Handy", klasse: "sie", cam: "sie_handy" },
+];
+
+export const ANSCHNITT = [
+  { id: "ganz", label: "ganze Figur" },
+  { id: "halb", label: "halber Körper" },
+  { id: "stelle", label: "nur die Stelle" },
+];
+
+export const SPIELART = [
+  { id: "paar", label: "mit ihm" },
+  { id: "solo", label: "sie allein" },
+];
