@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import PromptBaukasten from "./PromptBaukasten.jsx";
+import ResultPersons from "./ResultPersons.jsx";
 import {
-  CAMS, AKTE, ORTE, HALTUNGEN, TOYS,
+  CAMS, AKTE, ORTE, HALTUNGEN,
   formatFuer, FORMAT, gesichtLage,
   GRENZE, NEG_MAX,
 } from "../../lib/promptNeu.js";
 import {
   buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds,
 } from "../../lib/promptNeu.js";
+import { pruefePrompt } from "./PromptPruefer.js";
 
 const GROESSE = {
   "9:16": { width: 768, height: 1344 },
@@ -15,20 +17,7 @@ const GROESSE = {
   "16:9": { width: 1344, height: 768 },
 };
 
-const KARTE = {
-  border: "1px solid #333",
-  borderRadius: 10,
-  padding: 12,
-  background: "#161616",
-  marginBottom: 14,
-};
-
-const pruefeText = (p, n) => {
-  const hinweise = [];
-  if (p.length > GRENZE) hinweise.push("Prompt über der Grenze");
-  if (n.length > NEG_MAX) hinweise.push("Negativ über der Grenze");
-  return hinweise;
-};
+const KARTE = { border: "1px solid #333", borderRadius: 10, padding: 12, background: "#161616", marginBottom: 14 };
 
 export default function PromptStudio({ saetze = [] }) {
   const [wahl, setWahl] = useState(null);
@@ -57,7 +46,13 @@ export default function PromptStudio({ saetze = [] }) {
     }
   }, [generiert, generiertNeg, manuell]);
 
-  const pruefung = useMemo(() => pruefeText(prompt, neg), [prompt, neg]);
+  const pruefung = useMemo(() => {
+    const h = [];
+    if (prompt.length > GRENZE) h.push("Prompt über der Grenze");
+    if (neg.length > NEG_MAX) h.push("Negativ über der Grenze");
+    if (wahl) h.push(...pruefePrompt(prompt, neg, wahl));
+    return [...new Set(h)];
+  }, [prompt, neg, wahl]);
 
   const senden = async () => {
     if (!ok || !prompt || laeuft) return;
@@ -69,10 +64,7 @@ export default function PromptStudio({ saetze = [] }) {
       const masse = GROESSE[format] || GROESSE["9:16"];
       const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${schluessel}`,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${schluessel}` },
         body: JSON.stringify({
           model: "flux-dev",
           prompt,
@@ -130,14 +122,16 @@ export default function PromptStudio({ saetze = [] }) {
           </div>
         </div>
 
+        {wahl ? (
+          <div style={{ marginBottom: 14 }}>
+            <ResultPersons wahl={wahl} />
+          </div>
+        ) : null}
+
         <div style={KARTE}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
             <span style={{ fontSize: 12, color: "#9a9a9a" }}>Prompt {prompt.length}/{GRENZE}</span>
-            <button
-              type="button"
-              onClick={() => setManuell((m) => !m)}
-              style={{ background: "none", border: "none", color: "#9a9a9a", fontSize: 12, cursor: "pointer" }}
-            >
+            <button type="button" onClick={() => setManuell((m) => !m)} style={{ background: "none", border: "none", color: "#9a9a9a", fontSize: 12, cursor: "pointer" }}>
               {manuell ? "zurücksetzen" : "bearbeiten"}
             </button>
           </div>
@@ -166,9 +160,7 @@ export default function PromptStudio({ saetze = [] }) {
         </div>
 
         <div style={KARTE}>
-          {fehlt.length ? (
-            <div style={{ fontSize: 12.5, color: "#b48a5a", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div>
-          ) : null}
+          {fehlt.length ? <div style={{ fontSize: 12.5, color: "#b48a5a", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button
               type="button"
@@ -186,9 +178,7 @@ export default function PromptStudio({ saetze = [] }) {
             >
               {laeuft ? "läuft …" : "Bild erzeugen"}
             </button>
-            <span style={{ fontSize: 12, color: "#8a8a8a" }}>
-              {[camLabel, ortLabel, haltLabel, aktLabel].filter(Boolean).join(" · ") || "—"}
-            </span>
+            <span style={{ fontSize: 12, color: "#8a8a8a" }}>{[camLabel, ortLabel, haltLabel, aktLabel].filter(Boolean).join(" · ") || "—"}</span>
           </div>
           {fehler ? <div style={{ marginTop: 8, fontSize: 12.5, color: "#e0a0a0" }}>{fehler}</div> : null}
         </div>
