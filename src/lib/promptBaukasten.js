@@ -21,10 +21,9 @@ const ART_SAFE = new Proxy(ART, {
 
 export { ART_SAFE as ART };
 
-const EINDRINGT = ["vag", "reiten", "doggy", "anal", "stehen_bett", "tragen", "doppelt", "zwei_maenner"];
 const MIT_PENIS = [
   "vag", "reiten", "doggy", "anal", "stehen_bett", "tragen", "trocken", "hand", "oral",
-  "brueste", "schenkel", "doppelt", "sechzig_neun", "fuss", "zwei_maenner",
+  "brueste", "schenkel", "doppelt", "sechzig_neun", "fuss", "zwei_maenner", "anal_ihm",
 ];
 const MIT_TOY = ["dildo", "doppelt", "solo", "show"];
 const SPUERBAR = [
@@ -33,7 +32,6 @@ const SPUERBAR = [
   "dildo", "doppelt", "solo", "show", "anal_ihm", "zwei_maenner",
 ];
 
-// Diese neun Fehlerbilder stehen immer vorn im Negativ.
 export const NEG_BASIS = [
   "wrong perspective",
   "eye-level shot",
@@ -74,6 +72,7 @@ const LOCK = {
   fuss: "Von oben liegt der Fuß davor, die Sohle ist nicht zu sehen.",
   lippen: "Von oben liegen die Nasen davor, die Lippen sind nicht zu sehen.",
   lippe: "Von oben liegt die Brust davor, der Mund ist nicht zu sehen.",
+  mund: "Von oben liegt sein Bauch davor, der Mund ist nicht zu sehen.",
 };
 
 function en(wert) {
@@ -115,8 +114,6 @@ function seinImBild(wahl) {
   return (wahl?.quelle ?? 0) !== 0;
 }
 
-// Kann die gewählte Kamera ihr Gesicht überhaupt sehen? Das hängt an der
-// Haltung und am Winkel, nicht an der Handlung.
 export function gesichtSichtbar(wahl) {
   const pose = poseVon(wahl);
   const cam = wahl?.kamera;
@@ -126,8 +123,6 @@ export function gesichtSichtbar(wahl) {
   return false;
 }
 
-// Gesichtspflicht sitzt an der Haltung. Makro und unsichtbare Achsen zählen
-// nicht.
 function gesichtPflicht(wahl) {
   if (!gesichtSichtbar(wahl)) return false;
   return Boolean(poseVon(wahl)?.gesichtPflicht);
@@ -263,8 +258,6 @@ export function orteFuer(wahl) {
   return ORTE.filter((o) => moeglich.has(o));
 }
 
-// Was das Bild zeigen kann. Ohne sichtbares Gesicht fällt jedes Bild mit
-// Gesicht weg, bei Gesichtspflicht nur das Gegenteil.
 export function bildFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
@@ -333,9 +326,13 @@ export function haendeFuer(wahl) {
   return belegt >= 1 ? HAENDE.filter((h) => h !== "frei") : HAENDE;
 }
 
+// Selbstaufnahme nur anbieten, wenn die Haltung sie überhaupt hergibt und
+// seine Hände frei sind.
 export function quellenFuer(wahl) {
   if (wahl?.ort && OHNE_FERN.includes(wahl.ort)) return [0, 1];
   if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 1];
+  const pose = poseVon(wahl);
+  if (haendeBelegt(wahl) || (pose && !(pose.cams?.self ?? []).length)) return [1, 2];
   return [0, 1, 2];
 }
 
@@ -364,8 +361,6 @@ export function kamerasFuer(wahl) {
   if ((wahl?.tiefe ?? startTiefe(wahl)) === 0 && SPUERBAR.includes(wahl?.art)) {
     list = list.filter((a) => !VON_OBEN.includes(a) && a !== "pov_hinten");
   }
-  // Ohne sichtbares Gesicht fällt der Winkelfilter nicht, aber die
-  // Schulterwinkel bleiben erlaubt, weil sie das Gesicht hereinholen.
   return list;
 }
 
@@ -514,7 +509,7 @@ export function bereinige(wahl) {
   if (w.haende && !haende.includes(w.haende)) w.haende = haende[0] ?? null;
 
   const q = quellenFuer(w);
-  if (!q.includes(w.quelle)) w.quelle = 0;
+  if (!q.includes(w.quelle)) w.quelle = q[0] ?? 0;
 
   let cams = kamerasFuer(w);
   if (!cams.length) {
@@ -571,7 +566,7 @@ export function grund(feld, wert) {
   if (feld === "stellung") return "Auf dieser Fläche nicht möglich.";
   if (feld === "haende") return "Bei Fesselung oder vollen Händen bleiben die Hände frei.";
   if (feld === "fesseln") return "An diesem Ort gibt es keinen Halt zum Fesseln.";
-  if (feld === "quelle") return "Hier gibt es keine Ablage für die Kamera.";
+  if (feld === "quelle") return "Dafür sind seine Hände nicht frei.";
   if (feld === "kamera") return "Für Haltung und Quelle gibt es den Winkel nicht.";
   if (feld === "winkel") return "";
   if (feld === "aufnahme" && wert === "erwischt") return "Dafür muss ihr Gesicht im Bild sein.";
@@ -678,20 +673,17 @@ export function buildPrompt(wahl) {
   const fern = wahl?.quelle === 2;
   const fmt = formatFuer(wahl);
 
-  // 1. Kamera, Format, Höhe, Neigung, Bildrand-Anker.
   const cam = camText(wahl);
   fest.push(fern
     ? `amateur photo, shot on a phone from a distance, nobody holding it, ${fmt.text}, camera ${cam}`
     : `amateur phone photo, shot handheld, ${fmt.text}, camera ${cam}`);
 
-  // 2. Haltung
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   if (pose) fest.push(pose.text);
   else if (art) fest.push("no fixed position, the whole body stays in frame");
 
-  // 3. Kontakt mit Anker und Sichtbarkeit. Das ist der Teil, der "Schaft
-  // steht vor dem Bauch" verhindert.
+  // Kontakt, Anker, Sichtbarkeit. Der Anker macht die Tiefe zählbar.
   const tiefe = tiefeSatz(wahl);
   if (tiefe) {
     fest.push(`contact: ${mitZiel(tiefe[2], wahl)}`);
@@ -699,7 +691,6 @@ export function buildPrompt(wahl) {
     if (tiefe[4]) fest.push(`visible: ${tiefe[4]}`);
   }
 
-  // 4. Anatomische Trennung
   fest.push("clear light edge and contact shadow where skin meets skin, limbs stay separate");
 
   const refs = refsText(wahl);
@@ -726,22 +717,23 @@ export function buildPrompt(wahl) {
   if (framing) fest.push(`framing: ${framing}`);
 
   const b = bildSatz(wahl);
-  const hinten = Boolean(lageVon(wahl));
+  const lage = lageVon(wahl);
   if (b) {
     if (gesichtPflicht(wahl)) {
       fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
     }
-    if (hinten) {
-      fest.push("her head, her hands and the contact are the subject in the middle of the frame, his body runs away towards the top edge, his legs only frame the edges");
+    if (lage === "rim") {
+      fest.push("her head, her hands and the contact are the subject in the middle of the frame, his backside runs away towards the top edge, his legs only frame the edges");
+    } else if (lage === "hinten") {
+      fest.push("the contact is the subject in the middle of the frame, her back runs away towards the top edge, his body only frames the edges");
     }
     if (b.sein) fest.push("both faces inside the frame");
     else if (b.ihr && b.refs !== 0) fest.push("her face inside the frame, his head out of frame");
     else if (b.refs === 3) fest.push("his body only, his head out of frame");
   }
 
-  // Ohne sichtbares Gesicht kein Gesicht erfinden.
   if (b && b.ihr && !gesichtSichtbar(wahl)) fest.push("her face visible");
-  if (b && !gesichtSichtbar(wahl)) fest.push("only what this angle can see, nothing added behind her");
+  if (b && !gesichtSichtbar(wahl)) fest.push("only what this angle can see, nothing built in behind her");
 
   if (nurArm(wahl) && !fern) {
     fest.push("of him only the hand and forearm at the frame edge, his head and chest out of frame");
@@ -784,7 +776,17 @@ export function buildNegative(wahl) {
   const g = gesichtSatz(wahl);
   const crop = anschnittId(wahl);
   const fmt = formatFuer(wahl);
-  const teile = [...NEG_BASIS, ...fmt.neg, ...NEGREF];
+  const sicht = gesichtSichtbar(wahl);
+  const mitMann = Boolean(b) && [1, 2, 3].includes(b.refs);
+  const teile = [...NEG_BASIS, ...fmt.neg];
+
+  // Gesichts- und Körpermerkmale der Vorlage halten. Ohne Gesicht im Bild
+  // fallen die Gesichtsmerkmale weg, ohne Mann der Bart.
+  teile.push(...NEGREF.filter((n) => {
+    if (n === "no beard, no stubble") return mitMann && sicht;
+    if (n === "no different face" || n === "no changed hairline") return sicht;
+    return true;
+  }));
 
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
@@ -800,7 +802,10 @@ export function buildNegative(wahl) {
     teile.push(...NEGDILDO);
   }
   if (pose?.arm) teile.push(...NEGARM);
-  if (tiefe) teile.push(...NEGACHSE);
+  if (tiefe) {
+    if (stufeIndex(wahl) > 0) teile.push(...NEGACHSE, ...NEGPENIS);
+    else teile.push(...NEGACHSE, "no shaft inside her", "no gap between glans and her body");
+  }
   if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") teile.push(...NEGFLUID);
 
   if (art?.neg) teile.push(...art.neg);
@@ -811,10 +816,6 @@ export function buildNegative(wahl) {
   if (crop && ANSCHNITT_NEG[crop]) teile.push(...ANSCHNITT_NEG[crop]);
   if (g?.neg) teile.push(...g.neg);
 
-  if (tiefe && EINDRINGT.includes(wahl?.art)) {
-    teile.push(...NEGPENIS);
-  }
-
   if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
   if (wahl?.quelle === 2) teile.push(...NEGFERN);
@@ -822,8 +823,7 @@ export function buildNegative(wahl) {
 
   if (!seinImBild(wahl) && b?.sein) teile.push("no his own head in frame");
 
-  // Kein Gesicht, wo keins hin kann.
-  if (b && !gesichtSichtbar(wahl)) teile.push(...NEGGESICHT);
+  if (b && !sicht) teile.push(...NEGGESICHT);
 
   if (wahl?.art === "anal_ihm" && wahl?.kamera !== "macro") {
     teile.push("no backside filling the whole frame", "no extreme foreshortening of the whole lower body");
