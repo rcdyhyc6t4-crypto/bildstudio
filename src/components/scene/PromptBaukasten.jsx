@@ -27,7 +27,7 @@ const KURZ_AKT = {
 const KURZ_HALTUNG = {
   ruecken: "Rückenlage", bauch: "Bauchlage", seitlich: "Seitlage",
   neunundsechzig: "69", vier: "Doggy", kante_lieg: "Kopf über Kante",
-  kante_sitz: "Sitz auf Kante", kante_steht: "Vorgebeugt",
+  kante_sitz: "Sitz auf Kante", kante_steht: "Vorgebeugt", knieend: "Kniend",
   sitz_schoss: "Auf dem Schoß", sitz_reiten: "Reiten", hoch_sitz: "Erhöht",
   steht_vorn: "Stehend vorn", steht_wand: "An der Wand",
   steht_hinten: "Stehend von hinten", auto_sitz: "Im Auto",
@@ -108,10 +108,15 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   };
 
   const testeKey = async () => {
+    const wert = keyWert.trim();
+    if (!wert) {
+      setKeyStatus("kein Schlüssel");
+      return;
+    }
     setKeyStatus("prüft …");
     try {
-      const antwort = await fetch("https://api.venice.ai/api/v1/models?type=text", {
-        headers: { Authorization: `Bearer ${keyWert.trim()}` },
+      const antwort = await fetch("https://api.venice.ai/api/v1/models?type=image", {
+        headers: { Authorization: `Bearer ${wert}` },
       });
       setKeyStatus(antwort.ok ? "gültig" : `abgelehnt (${antwort.status})`);
     } catch {
@@ -346,7 +351,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
         {keyOffen && (
           <div style={{ marginTop: 6, padding: 8, border: "1px solid #e2e2e6", borderRadius: 8, background: "#fbfbfc" }}>
-            <div style={{ fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Venice-Schlüssel, wird lokal gespeichert</div>
+            <div style={{ fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Venice-Schlüssel, bleibt lokal</div>
             <div style={{ display: "flex", gap: 6 }}>
               <input
                 type="password"
@@ -360,7 +365,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
               </button>
             </div>
             <div style={{ fontSize: 11, marginTop: 4, color: keyStatus === "gültig" ? "#0f766e" : "#a56a20" }}>
-              {keyStatus || (keyWert ? "gesetzt" : "kein Schlüssel")}
+              {keyStatus || (keyWert ? `gesetzt (${keyWert.length} Zeichen)` : "kein Schlüssel")}
             </div>
           </div>
         )}
@@ -510,6 +515,10 @@ export default function PromptBaukasten({ personen = [], onSend }) {
             <button type="button" onClick={() => { setWahl(leereWahl()); setDateien({}); }} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}>
               Zurücksetzen
             </button>
+          </div>
+
+          <div style={{ marginTop: 8, fontSize: 11.5, color: "#8a8a90" }}>
+            {prompt.length}/1000 · {neg.length}/600
           </div>
         </div>
       )}
