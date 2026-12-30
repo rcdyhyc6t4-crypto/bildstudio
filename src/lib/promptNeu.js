@@ -602,7 +602,7 @@ export const kamerasSortiert = (liste, haltung) => {
 };
 
 // ---------------------------------------------------------------- Texte
-const gesichtLage = (wahl) => {
+export const gesichtLage = (wahl) => {
   const h = haltungVon(wahl?.haltung);
   if (!h) return "face free, natural";
   if (h.gesicht === "pflicht") return "her face in frame and in the lens";
