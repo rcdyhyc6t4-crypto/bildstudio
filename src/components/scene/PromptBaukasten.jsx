@@ -9,8 +9,7 @@ import {
   vorschauText, werkzeugFuer,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v52";
-const KEY_FELD = "venice_key";
+const SPEICHER = "baukasten_wahl_v53";
 
 function Feld({ nr, titel, hinweis, children }) {
   return (
@@ -70,17 +69,6 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
-  const [keyWert, setKeyWert] = useState("");
-  const [keyOffen, setKeyOffen] = useState(false);
-  const [keyStatus, setKeyStatus] = useState("");
-
-  useEffect(() => {
-    try {
-      setKeyWert(localStorage.getItem(KEY_FELD) || "");
-    } catch {
-      /* gesperrt */
-    }
-  }, []);
 
   useEffect(() => {
     try {
@@ -89,34 +77,6 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
       /* gesperrt */
     }
   }, [wahl]);
-
-  const speichereKey = (wert) => {
-    setKeyWert(wert);
-    setKeyStatus("");
-    try {
-      if (wert.trim()) localStorage.setItem(KEY_FELD, wert.trim());
-      else localStorage.removeItem(KEY_FELD);
-    } catch {
-      /* gesperrt */
-    }
-  };
-
-  const testeKey = async () => {
-    const wert = keyWert.trim();
-    if (!wert) {
-      setKeyStatus("kein Schlüssel");
-      return;
-    }
-    setKeyStatus("prüft …");
-    try {
-      const antwort = await fetch("https://api.venice.ai/api/v1/models?type=image", {
-        headers: { Authorization: `Bearer ${wert}` },
-      });
-      setKeyStatus(antwort.ok ? "gültig" : `abgelehnt (${antwort.status})`);
-    } catch {
-      setKeyStatus("nicht erreichbar");
-    }
-  };
 
   const effektiv = useMemo(
     () => ({ ...wahl, bilder: sieRefs, meine: meineRefs }),
@@ -188,40 +148,10 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOffen((o) => !o)} className="flex flex-1 items-center justify-between text-left">
-          <span className="text-sm font-semibold">Baukasten</span>
-          <ChevronDown className={`h-4 w-4 transition ${offen ? "rotate-180" : ""}`} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setKeyOffen((k) => !k)}
-          className={`rounded border px-1.5 py-0.5 text-[10px] ${keyWert ? "border-emerald-600 text-emerald-700" : "border-amber-600 text-amber-700"}`}
-        >
-          {keyWert ? "Schlüssel" : "Schlüssel fehlt"}
-        </button>
-      </div>
-
-      {keyOffen && (
-        <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-2">
-          <div className="mb-1 text-[11px] text-neutral-500">Venice-Schlüssel, bleibt lokal</div>
-          <div className="flex gap-1.5">
-            <input
-              type="password"
-              value={keyWert}
-              onChange={(e) => speichereKey(e.target.value)}
-              placeholder="VENICE_…"
-              className="min-w-0 flex-1 rounded border border-neutral-300 px-2 py-1 text-xs"
-            />
-            <button type="button" onClick={testeKey} className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs">
-              testen
-            </button>
-          </div>
-          <div className={`mt-1 text-[11px] ${keyStatus === "gültig" ? "text-emerald-700" : "text-amber-700"}`}>
-            {keyStatus || (keyWert ? `gesetzt (${keyWert.length} Zeichen)` : "kein Schlüssel")}
-          </div>
-        </div>
-      )}
+      <button type="button" onClick={() => setOffen((o) => !o)} className="flex items-center justify-between text-left">
+        <span className="text-sm font-semibold">Baukasten</span>
+        <ChevronDown className={`h-4 w-4 transition ${offen ? "rotate-180" : ""}`} />
+      </button>
 
       {offen && (
         <div className="flex flex-col gap-4">
