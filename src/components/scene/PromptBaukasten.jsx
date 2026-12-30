@@ -10,12 +10,22 @@ import {
 } from "../../lib/promptNeu.js";
 
 const SPEICHER = "baukasten_wahl_v43";
-
 const TEXT = "#1d1d1f";
 const LEISE = "#6b6b70";
 const RAND = "#e2e2e6";
-const FLÄCHE = "#ffffff";
 const AKZENT = "#c2410c";
+
+const lese = (s, ...felder) => {
+  for (const f of felder) {
+    const w = s?.[f];
+    if (typeof w === "string" && w) return w.toLowerCase();
+  }
+  return "";
+};
+
+const istFrau = (s) => ["frau", "weiblich", "woman", "female", "f", "sie"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
+const istMann = (s) => ["mann", "männlich", "maennlich", "man", "male", "m", "er"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
+const name = (s) => s?.label || s?.name || s?.titel || "Satz";
 
 const laden = () => {
   try {
@@ -156,19 +166,25 @@ function Baukasten({ saetze = [], onSend }) {
   const [wahl, setWahl] = useState(laden);
   const [offen, setOffen] = useState(false);
 
-  const sieSets = useMemo(() => (saetze || []).filter((s) => s.person === "frau"), [saetze]);
-  const standard = useMemo(() => sieSets.find((s) => s.is_default) || sieSets[0] || null, [sieSets]);
+  const alle = useMemo(() => (saetze || []).filter(Boolean), [saetze]);
+  const frauen = useMemo(() => {
+    const f = alle.filter(istFrau);
+    return f.length ? f : alle;
+  }, [alle]);
+  const maenner = useMemo(() => alle.filter(istMann), [alle]);
+
+  const standard = useMemo(() => frauen.find((s) => s.is_default) || frauen[0] || null, [frauen]);
   const erBild = useMemo(() => {
-    const m = (saetze || []).find((s) => s.person === "mann" && s.is_default) || (saetze || []).find((s) => s.person === "mann");
-    return m?.ref_ids?.[0] || null;
-  }, [saetze]);
+    const m = maenner.find((s) => s.is_default) || maenner[0];
+    return m?.ref_ids?.[0] || m?.asset_ids?.[0] || null;
+  }, [maenner]);
 
   useEffect(() => {
     setWahl((w) => {
-      const gewaehlt = sieSets.some((s) => s.id === w?.sieSet?.id);
+      const gewaehlt = frauen.some((s) => s.id === w?.sieSet?.id);
       return nachziehen({ ...w, erBild, sieSet: gewaehlt ? w.sieSet : standard });
     });
-  }, [sieSets, standard, erBild]);
+  }, [frauen, standard, erBild]);
 
   useEffect(() => {
     try {
@@ -214,19 +230,30 @@ function Baukasten({ saetze = [], onSend }) {
   };
 
   return (
-    <div style={{ padding: 14, background: FLÄCHE, color: TEXT, boxSizing: "border-box" }}>
+    <div
+      style={{
+        padding: 14,
+        background: "#fff",
+        color: TEXT,
+        boxSizing: "border-box",
+        maxHeight: "calc(100vh - 88px)",
+        overflowY: "auto",
+        overflowX: "hidden",
+        WebkitOverflowScrolling: "touch",
+      }}
+    >
       <Feld titel="Personen">
-        {sieSets.length ? (
-          sieSets.map((s) => (
+        {frauen.length ? (
+          frauen.map((s) => (
             <Knopf key={s.id} aktiv={wahl.sieSet?.id === s.id} onClick={() => setze({ sieSet: s })}>
-              {s.label}
+              {name(s)}
             </Knopf>
           ))
         ) : (
-          <div style={{ fontSize: 12.5, color: "#a56a20" }}>Kein Satz der Frau vorhanden.</div>
+          <div style={{ fontSize: 12.5, color: "#a56a20" }}>Keine Sätze übergeben.</div>
         )}
         <div style={{ fontSize: 12.5, color: erBild ? "#2f7a4a" : "#a56a20", width: "100%", marginTop: 4 }}>
-          {erBild ? "Dein Bild: automatisch, einmal" : "Kein eigenes Männerbild hinterlegt"}
+          {erBild ? "Dein Bild: automatisch, einmal" : "Kein eigenes Männerbild gefunden"}
         </div>
       </Feld>
 
