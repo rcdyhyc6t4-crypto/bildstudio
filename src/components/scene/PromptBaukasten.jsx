@@ -16,7 +16,7 @@ const QUELLEN = [
   { id: 3, label: "Sie nimmt auf" },
 ];
 
-const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
+const KARTE = { border: "1px solid #26265dff", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
 const DUENN = { opacity: 0.45 };
@@ -185,8 +185,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
                         borderRadius: 8, overflow: "hidden", background: "#fff", cursor: "pointer", width: 74, height: 74,
                       }}
                     >
-                      <SignedImage src={b.thumbnail_url || b.file_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    </button>
+<SignedImage src={b.thumbnail_url || b.file_url || b.file_uri || ""} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />                    </button>
                     <button
                       type="button"
                       onClick={() => refEntfernen(b.id)}
