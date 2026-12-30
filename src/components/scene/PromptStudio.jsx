@@ -40,7 +40,7 @@ const bild = (b) => ({
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
-// Der Name steht als Wort im Bildnamen, z. B. "Referenz Lea · Ganzkörper 1".
+// Der Name steht als Wort im Bildnamen, z. B. "Referenz Linda · Ganzkörper 1".
 const passtZuName = (b, name) => {
   const person = norm(name);
   if (!person) return false;
@@ -82,10 +82,11 @@ export default function PromptStudio() {
   const sets = useMemo(() => zeilen(setData), [setData]);
   const benannt = useMemo(() => sets.filter((s) => norm(s.name)), [sets]);
 
+  // Hohe Grenze, damit die Namenssuche auch alte Bilder erreicht.
   const { data: bildData, isLoading } = useQuery({
-    queryKey: ["image-assets", 80],
-    queryFn: () => base44.entities.ImageAsset.list({ limit: 80 }),
-    staleTime: 120_000,
+    queryKey: ["image-assets", 500],
+    queryFn: () => base44.entities.ImageAsset.list({ limit: 500 }),
+    staleTime: 300_000,
   });
   const alle = useMemo(() => zeilen(bildData).map(bild).filter((b) => b.file_uri), [bildData]);
 
@@ -108,9 +109,14 @@ export default function PromptStudio() {
     queryFn: () => holeBilder(meineIds),
   });
 
+  // Vorauswahl: nie die gewählte Frau, Männer zuerst.
   useEffect(() => {
     if (ichName) return;
-    const kandidat = wahl?.erSet?.name || benannt.find((s) => norm(s.name) !== norm(wahl?.sieSet?.name))?.name;
+    const frau = norm(wahl?.sieSet?.name);
+    const kandidat =
+      (wahl?.erSet && norm(wahl.erSet.name) !== frau ? wahl.erSet.name : "") ||
+      benannt.find((s) => s.kind === "him" && norm(s.name) !== frau)?.name ||
+      benannt.find((s) => norm(s.name) !== frau)?.name;
     if (kandidat) setIchName(kandidat);
   }, [wahl?.erSet, wahl?.sieSet, benannt, ichName]);
 
@@ -331,7 +337,7 @@ export default function PromptStudio() {
             </div>
           ) : null}
 
-          {isLoading ? <div style={{ ...HILFE, marginTop: 6 }}>Bilder werden geladen …</div> : null}
+          {isLoading ? <div style={{ ...HILFE, marginTop: 6 }}>{alle.length} Bilder geladen …</div> : null}
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
