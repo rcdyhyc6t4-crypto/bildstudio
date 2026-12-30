@@ -1,3 +1,4 @@
+
 // src/components/scene/PromptStudio.jsx
 import { useEffect, useMemo, useState } from "react";
 import PromptBaukasten from "./PromptBaukasten.jsx";
@@ -50,6 +51,15 @@ const vorwahl = (liste) => {
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 };
 const FELD = { width: "100%", boxSizing: "border-box", background: "#fff", color: "#1d1d1f", border: "1px solid #e2e2e6", borderRadius: 8, padding: "7px 8px", fontSize: 12 };
 
+// Faehigkeiten eines Modells: Flag und Hoechstzahl stehen an zwei Stellen.
+const refFaehig = (eintrag) => {
+  if (!eintrag || typeof eintrag === "string") return { kann: false, max: 0 };
+  const spec = eintrag.model_spec || {};
+  const grenzen = spec.constraints || {};
+  const max = Number(grenzen.maxStyleReferences) || 0;
+  return { kann: spec.supportsStyleReferences === true || max > 0, max };
+};
+
 export default function PromptStudio({ personen = [], saetze = [] }) {
   const [wahl, setWahl] = useState(null);
   const [manuell, setManuell] = useState(false);
@@ -65,6 +75,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const [cfg, setCfg] = useState(3.5);
   const [modelle, setModelle] = useState([]);
   const [kann, setKann] = useState({});
+  const [refsZwang, setRefsZwang] = useState(false);
   const [modellHinweis, setModellHinweis] = useState("");
 
   const generiert = useMemo(() => (wahl ? buildPrompt(wahl) : ""), [wahl]);
@@ -111,7 +122,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           const id = typeof m === "string" ? m : m?.id;
           if (!id) return;
           ids.push(id);
-          faehig[id] = typeof m === "string" ? {} : (m?.model_spec?.constraints || m?.constraints || {});
+          faehig[id] = refFaehig(m);
         });
         setModelle(ids);
         setKann(faehig);
@@ -134,8 +145,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
     return [...new Set(h)];
   }, [prompt, neg, wahl]);
 
-  const referenzenSenden = async (aktuelleWahl, kapazitaet) => {
-    const max = Number(kapazitaet?.maxStyleReferences) || 0;
+  const referenzUrls = async (aktuelleWahl, max) => {
     const ids = refIds(aktuelleWahl).slice(0, max || 3);
     if (!ids.length) return [];
     const dateien = await Promise.all(
@@ -144,7 +154,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
     const urls = await Promise.all(
       dateien.filter(Boolean).map((uri) => signedUrl(uri).catch(() => null))
     );
-    return urls.filter(Boolean).map((image) => ({ image, strength: 0.5 }));
+    return urls.filter(Boolean);
   };
 
   const senden = async () => {
@@ -156,7 +166,8 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
       if (!schluessel) {
         throw new Error("Kein Venice-Schlüssel hinterlegt. Oben auf „Schlüssel fehlt“ klicken und eintragen.");
       }
-      const kapazitaet = kann[modell] || {};
+      const faehig = kann[modell] || { kann: false, max: 0 };
+      const mitRefs = faehig.kann || refsZwang;
       const koerper = {
         model: modell,
         prompt,
@@ -169,9 +180,13 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         hide_watermark: true,
         safe_mode: false,
       };
-      if (kapazitaet.supportsStyleReferences && refIds(wahl).length) {
-        const refs = await referenzenSenden(wahl, kapazitaet);
-        if (refs.length) koerper.style_references = refs;
+      if (mitRefs && refIds(wahl).length) {
+        const urls = await referenzUrls(wahl, faehig.max);
+        if (urls.length) {
+          koerper.style_references = urls.map((image) => ({ image, strength: 0.5 }));
+        } else {
+          setFehler("Referenzbilder liessen sich nicht signieren.");
+        }
       }
 
       const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
@@ -189,7 +204,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
                   : antwort.status === 400 ? "Anfrage abgelehnt"
                     : "";
         throw new Error(
-          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · ${modell} ${groesse.width}×${groesse.height}${roh ? ` · ${roh.slice(0, 200)}` : ""}`
+          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · ${modell} ${groesse.width}×${groesse.height}${roh ? ` · ${roh.slice(0, 220)}` : ""}`
         );
       }
       const daten = await antwort.json();
@@ -199,6 +214,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         modell,
         format,
         groesse: `${groesse.width}×${groesse.height}`,
+        refs: mitRefs ? refIds(wahl).length : 0,
         wahl,
       }));
       if (!neu.length) throw new Error("Antwort ohne Bild");
@@ -217,7 +233,9 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
   const modellListe = modelle.length ? modelle : FALLBACK_MODELLE;
   const bild = bilder[aktiv] || null;
-  const kannRefs = Boolean(kann[modell]?.supportsStyleReferences);
+  const faehig = kann[modell] || { kann: false, max: 0 };
+  const mitRefs = faehig.kann || refsZwang;
+  const refAnzahl = wahl ? refIds(wahl).length : 0;
 
   return (
     <div
@@ -332,11 +350,18 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           <div style={{ fontSize: 11.5, color: "#8a8a90", marginBottom: 4 }}>
             {modell} · {groesse.width}×{groesse.height} px · {FORMAT[format]}
           </div>
-          <div style={{ fontSize: 11.5, color: kannRefs ? "#0f766e" : "#a56a20", marginBottom: 4 }}>
-            {kannRefs
-              ? `Referenzen gehen als style_references mit (${refIds(wahl || {}).length} Bild(er))`
-              : "Dieses Modell nimmt keine Referenzbilder"}
-          </div>
+
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, marginBottom: 4 }}>
+            <input type="checkbox" checked={mitRefs} onChange={(e) => setRefsZwang(e.target.checked)} />
+            <span style={{ color: mitRefs ? "#0f766e" : "#a56a20" }}>
+              {faehig.kann
+                ? `Referenzen gehen mit (${refAnzahl} Bild(er)${faehig.max ? `, höchstens ${faehig.max}` : ""})`
+                : refAnzahl
+                  ? "Modell meldet keine Referenzbilder, trotzdem senden"
+                  : "Referenzen gehen mit, sobald Bilder gewählt sind"}
+            </span>
+          </label>
+
           {modellHinweis ? <div style={{ fontSize: 11.5, color: "#a56a20", marginBottom: 8 }}>{modellHinweis}</div> : <div style={{ marginBottom: 8 }} />}
 
           {fehlt.length ? <div style={{ fontSize: 12.5, color: "#a56a20", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
@@ -366,7 +391,9 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           <div style={{ ...KARTE, background: "#fff", paddingBottom: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
               <span style={{ fontSize: 12, color: "#6b6b70" }}>Ergebnis {aktiv + 1} von {bilder.length}</span>
-              <span style={{ fontSize: 11, color: "#8a8a90" }}>{bild.modell} · {bild.groesse} · {bild.format}</span>
+              <span style={{ fontSize: 11, color: "#8a8a90" }}>
+                {bild.modell} · {bild.groesse} · {bild.format}{bild.refs ? ` · ${bild.refs} Ref` : ""}
+              </span>
             </div>
 
             <img
