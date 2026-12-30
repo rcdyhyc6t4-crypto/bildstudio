@@ -64,6 +64,9 @@ export const ART_NEG = ["no wrong hole", "no second act"];
 export const SPIELART_NEG = ["no second man", "no man in frame"];
 export const ACHSE_NEG = ["no wrong angle"];
 export const ANSCHNITT_NEG = ["no cropped limbs", "no cut off head"];
+export const NEGSPERMA = ["no cum", "no white drops on the skin"];
+export const NEGSQUIRT = ["no squirting"];
+export const NEGAUSDRUCK = ["no smiling", "no neutral blank face", "no looking away"];
 
 export const MOTIV_FEST = [
   "amateur, real skin, phone photo, natural light, no studio look",
@@ -259,6 +262,34 @@ export const gesichtLage = (wahl) => {
   return gesichtPflicht(wahl.haltung) ? "ihr Gesicht im Bild" : "ihr Gesicht kann im Bild sein";
 };
 
+// ---------------------------------------------------------------- Ausdruck, Sperma, Squirt
+export const AUSDRUCK = [
+  { id: "erregt", label: "erregt", text: "erregter Gesichtsausdruck, Brauen gerunzelt" },
+  { id: "mund_offen", label: "Mund offen", text: "Mund offen, leises Stoehnen" },
+  { id: "augen_zu", label: "Augen zu", text: "Augen geschlossen, geniessend" },
+  { id: "blick", label: "Blick in die Kamera", text: "Blick direkt in die Kamera" },
+  { id: "zusammen", label: "Zaehne zusammen", text: "Zaehne zusammengebissen" },
+  { id: "ruhig", label: "ruhig", text: "ruhiger Gesichtsausdruck" },
+];
+
+export const SPERMA = [
+  { id: "bauch", label: "auf den Bauch", text: "er spritzt auf ihren Bauch, weisse Tropfen auf der Haut, sein Penis draussen" },
+  { id: "po", label: "auf den Po", text: "er spritzt auf ihren Po, weisse Tropfen auf den Backen" },
+  { id: "brust", label: "auf die Brust", text: "er spritzt auf ihre Brust, Tropfen auf der Haut" },
+  { id: "gesicht", label: "ins Gesicht", text: "er spritzt auf ihr Gesicht, Tropfen auf Wange und Lippen" },
+  { id: "mund", label: "in den Mund", text: "er spritzt in ihren offenen Mund, Zunge heraus" },
+  { id: "in_ihr", label: "in ihr", text: "er kommt in ihr, Sperma laeuft am Eingang heraus" },
+];
+
+export const SQUIRT = [
+  { id: "davor", label: "kurz davor", text: "sie ist kurz davor, Fluessigkeit glitzert am Eingang" },
+  { id: "spritzt", label: "spritzt", text: "sie spritzt, klare Fluessigkeit schiesst heraus, Spritzer auf seiner Hand" },
+];
+
+export const ausdruckSatz = (id) => AUSDRUCK.find((a) => a.id === id)?.text || "";
+export const spermaSatz = (id) => SPERMA.find((s) => s.id === id)?.text || "";
+export const squirtSatz = (id) => SQUIRT.find((s) => s.id === id)?.text || "";
+
 // ---------------------------------------------------------------- Handlungen
 export const AKTE = [
   { id: "blasen", label: "Sie kniet vor dir, Penis im Mund", k: ["kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: "sie", loch: "m", tiefe: true,
@@ -291,6 +322,8 @@ export const AKTE = [
     text: "ihre Zunge an Hodensack und After, er steht oder kniet vorn ueber" },
   { id: "anreiben", label: "Nur anreiben, nicht eindringen", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: null, loch: "v", tiefe: false,
     text: "seine Eichel reibt aussen ueber ihre Vulva" },
+  { id: "masturbiert", label: "Sie macht es sich selbst", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand"], hand: "sie", mund: null, loch: "v", tiefe: false,
+    text: "sie macht es sich selbst, zwei Finger in der Vagina, Handballen auf der Klitoris, rueckwaerts abgestuetzt" },
   { id: "solo", label: "Sie allein, du filmst", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand"], hand: "sie", mund: null, loch: "v", tiefe: false,
     text: "sie allein im Bild, er nur Kamera" },
 ];
@@ -300,7 +333,7 @@ export const ART_TEXT = (id) => AKTE.find((a) => a.id === id)?.text || "";
 export const aktSatz = ART_TEXT;
 export const aktLabel = (id) => AKTE.find((a) => a.id === id)?.label || "";
 
-export const ART_ORDER = ["blasen", "lecken", "neunundsechzig", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "penis_v", "penis_a", "toy_v", "toy_a", "handjob", "rimming", "sie_an_ihm", "anreiben", "solo"];
+export const ART_ORDER = ["blasen", "lecken", "neunundsechzig", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "penis_v", "penis_a", "toy_v", "toy_a", "handjob", "rimming", "sie_an_ihm", "anreiben", "masturbiert", "solo"];
 
 export const quellenFuer = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
@@ -328,11 +361,12 @@ export const SICHTBAR = {
   rimming: ["nah", "oben", "seitlich", "vorn"],
   sie_an_ihm: ["nah", "oben", "seitlich", "hinten"],
   anreiben: ["selbst", "nah", "oben", "seitlich", "vorn", "hinten", "sie"],
+  masturbiert: ["selbst", "nah", "oben", "seitlich", "vorn", "sie"],
   solo: ["selbst", "nah", "oben", "seitlich", "vorn", "hinten", "sie"],
 };
 
 export const EDGE = [
-  "fingern_v|sie", "fingern_a|sie", "er_fingert_v|sie", "er_fingert_a|sie",
+  "fingern_v|sie", "fingern_a|sie", "er_fingert_v|sie", "er_fingert_a|sie", "masturbiert|sie",
   "penis_a|selbst", "toy_a|selbst", "fingern_a|selbst", "er_fingert_a|selbst",
   "penis_v|vorn", "penis_a|vorn", "neunundsechzig|vorn", "lecken|vorn", "rimming|vorn",
   "toy_v|vorn", "toy_a|vorn", "handjob|vorn", "blasen|vorn",
@@ -418,18 +452,14 @@ export const machbarkeit = (aktId, ortId, haltungId) => {
 export const leereWahl = () => ({
   ort: null, haltung: null, akt: null, tiefe: 1, loch: "v", cam: "ich_koerper",
   quelle: 1, hand: "r", anzahl: 2, toy: null,
-  sieSet: null, erBild: null,
+  ausdruck: null, sperma: null, squirt: null,
+  bilder: [], meine: [], sieSet: null,
 });
 
 export const refIds = (wahl) => {
-  const ids = [];
-  const sie = wahl?.sieSet?.ref_ids || [];
-  for (const id of sie) if (id) ids.push(id);
-  if (wahl?.erBild) ids.push(wahl.erBild);
+  const ids = [...(wahl?.bilder || []), ...(wahl?.meine || [])];
   return [...new Set(ids)].filter(Boolean);
 };
-
-const sieKurz = (wahl) => (wahl?.sieSet?.label || "sie").trim();
 
 export const refsText = (wahl) => {
   const teile = [
@@ -443,7 +473,7 @@ export const refsText = (wahl) => {
 };
 
 export const personenText = (wahl) => {
-  const teile = [`die Frau ist ${sieKurz(wahl)}`, "beide nackt", "Haut mit Poren"];
+  const teile = ["beide nackt", "Haut mit Poren"];
   if (wahl?.akt === "solo") teile.push("er nicht im Bild");
   return teile.join(", ");
 };
@@ -462,6 +492,8 @@ const kontaktSatz = (wahl) => {
   } else if (wahl.akt.startsWith("fingern") || wahl.akt.startsWith("er_fingert")) {
     teile.push(fingerSatz({ wer: wahl.akt.startsWith("er_") ? "er" : "sie", hand: wahl.hand, loch: wahl.loch, anzahl: wahl.anzahl }));
   }
+  if (wahl.squirt) teile.push(squirtSatz(wahl.squirt));
+  if (wahl.sperma) teile.push(spermaSatz(wahl.sperma));
   return teile.filter(Boolean).join(", ");
 };
 
@@ -474,6 +506,7 @@ export const buildPrompt = (wahl) => {
   teile.push(KAMERA_TEXT[wahl?.cam] || KAMERA_TEXT.ich_koerper);
   teile.push(FORMAT[formatFuer(wahl?.cam)]);
   teile.push(`Gesicht: ${gesichtLage(wahl)}`);
+  if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   if (ort) teile.push(ort.text);
   if (akt) teile.push(kontaktSatz(wahl));
   if (haltung) {
@@ -482,7 +515,7 @@ export const buildPrompt = (wahl) => {
     if (haltung.steht) teile.push("er steht aufrecht draussen, nur Becken und Haende reichen hinein, niemand liegt auf ihr");
   }
 
-  const fingerAktiv = !!wahl?.akt && (wahl.akt.startsWith("fingern") || wahl.akt.startsWith("er_fingert"));
+  const fingerAktiv = !!wahl?.akt && (wahl.akt.startsWith("fingern") || wahl.akt.startsWith("er_fingert") || wahl.akt === "masturbiert");
   teile.push(haendeText({ fingerAktiv, quelle: wahl?.quelle, sieHand: wahl.hand }));
 
   teile.push(refsText(wahl));
@@ -499,11 +532,15 @@ export const buildNeg = (wahl) => {
 
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
   if (a?.tiefe && wahl?.akt !== "anreiben") liste.push(...NEGEINFUHR);
-  if (a && (a.id.startsWith("fingern") || a.id.startsWith("er_fingert"))) liste.push(...NEGFINGER);
+  if (a && (a.id.startsWith("fingern") || a.id.startsWith("er_fingert") || a.id === "masturbiert")) liste.push(...NEGFINGER);
   if (["neunundsechzig", "blasen", "lecken", "sie_an_ihm"].includes(wahl?.akt)) liste.push(...NEGKUSS);
   if (wahl?.akt === "toy_v" || wahl?.akt === "toy_a") liste.push(...NEGTOY, ...NEGDILDO);
   if (wahl?.akt !== "solo") liste.push(...NEGPENIS);
   liste.push(...NEGACHSE, ...NEGARM);
+
+  if (!wahl?.sperma && wahl?.akt !== "masturbiert" && wahl?.akt !== "solo") liste.push(...NEGSPERMA);
+  if (!wahl?.squirt) liste.push(...NEGSQUIRT);
+  if (!wahl?.ausdruck && gesichtSichtbar(wahl?.cam, wahl?.haltung)) liste.push(...NEGAUSDRUCK);
 
   liste.push(`format ${formatFuer(wahl?.cam)}`);
   if (wahl?.haltung && gesichtPflicht(wahl.haltung)) liste.push("no cropped face");
@@ -522,6 +559,7 @@ export const vorschauText = (wahl) => {
   const akt = AKTE.find((a) => a.id === wahl?.akt);
   const zeilen = [];
   zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
+  zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr, ${(wahl?.meine || []).length} von dir`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
   zeilen.push(`Stellung: ${haltung?.label || "offen"}`);
   zeilen.push(`Handlung: ${akt?.label || "offen"}`);
@@ -530,6 +568,9 @@ export const vorschauText = (wahl) => {
   if (akt && (akt.id.startsWith("fingern") || akt.id.startsWith("er_fingert"))) {
     zeilen.push(`Finger: ${wahl?.anzahl}, ${wahl?.hand === "l" ? "linke" : "rechte"} Hand`);
   }
+  if (wahl?.ausdruck) zeilen.push(`Ausdruck: ${AUSDRUCK.find((x) => x.id === wahl.ausdruck)?.label}`);
+  if (wahl?.squirt) zeilen.push(`Squirt: ${SQUIRT.find((x) => x.id === wahl.squirt)?.label}`);
+  if (wahl?.sperma) zeilen.push(`Sperma: ${SPERMA.find((x) => x.id === wahl.sperma)?.label}`);
   zeilen.push(`Format: ${formatFuer(wahl?.cam)}`);
   zeilen.push(`Gesicht: ${gesichtLage(wahl)}`);
   if (wahl?.cam && wahl?.akt && istEdge(wahl.akt, wahl.cam)) zeilen.push("Grenzfall: Kontakt liegt knapp im Bild");
@@ -538,8 +579,8 @@ export const vorschauText = (wahl) => {
 
 export const fehltListe = (wahl) => {
   const fehlt = [];
-  if (!wahl?.sieSet) fehlt.push("Frau");
-  if (!wahl?.erBild) fehlt.push("dein Bild");
+  if (!(wahl?.bilder || []).length) fehlt.push("Bild von ihr");
+  if (!(wahl?.meine || []).length) fehlt.push("dein Bild");
   if (!wahl?.ort) fehlt.push("Ort");
   if (!wahl?.haltung) fehlt.push("Stellung");
   if (!wahl?.akt) fehlt.push("Handlung");
@@ -569,13 +610,15 @@ export const nachziehen = (wahl) => {
 
 // ---------------------------------------------------------------- Listen fuer die Oberflaeche
 export const BLOECKE = [
-  { id: "frau", label: "Frau" },
-  { id: "bilder", label: "Ihre Referenzen" },
-  { id: "mann", label: "Deine Referenz" },
+  { id: "bilder", label: "Ihr Bild" },
+  { id: "meine", label: "Dein Bild" },
   { id: "ort", label: "Ort" },
   { id: "haltung", label: "Stellung" },
   { id: "art", label: "Handlung" },
   { id: "tiefe", label: "Tiefe" },
+  { id: "ausdruck", label: "Ausdruck" },
+  { id: "squirt", label: "Squirt" },
+  { id: "sperma", label: "Sperma" },
   { id: "quelle", label: "Quelle" },
   { id: "achse", label: "Kamera" },
 ];
