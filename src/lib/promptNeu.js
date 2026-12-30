@@ -344,6 +344,19 @@ export const toySatz = (id) => TOYS.find((t) => t.id === id)?.text || "";
 const kettenToy = (t) => /kette/i.test(`${t?.label || ""} ${t?.id || ""}`);
 const gurtToy = (t) => /gurt|strap/i.test(`${t?.label || ""} ${t?.id || ""}`);
 
+export const FINGER = [
+  { id: "v1", label: "ein Finger, vorn", wer: "sie", loch: "v", max: 1 },
+  { id: "v2", label: "zwei Finger, vorn", wer: "sie", loch: "v", max: 2 },
+  { id: "a1", label: "ein Finger, hinten", wer: "sie", loch: "a", max: 1 },
+  { id: "a2", label: "zwei Finger, hinten", wer: "sie", loch: "a", max: 2 },
+  { id: "er_v1", label: "ein Finger, vorn", wer: "er", loch: "v", max: 1 },
+  { id: "er_v2", label: "zwei Finger, vorn", wer: "er", loch: "v", max: 2 },
+  { id: "er_a1", label: "ein Finger, hinten", wer: "er", loch: "a", max: 1 },
+];
+
+export const refIds = (wahl) =>
+  [...new Set([...(wahl?.sieSet?.ref_ids || []), ...(allein(wahl) ? [] : wahl?.erBild ? [wahl.erBild] : [])])].filter(Boolean);
+
 // ---------------------------------------------------------------- Handlungen
 export const AKTE = [
   { id: "vaginal", label: "Vaginal", k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand", "auto"], loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
@@ -377,7 +390,6 @@ export const werkzeugFuer = (akt) => AKTE.find((a) => a.id === akt)?.werkzeug ||
 export const werkzeugArt = (wahl) => werkzeugFuer(wahl?.akt);
 
 // ---------------------------------------------------------------- Stellungen
-// cams: erlaubte Kameras ; gesicht: pflicht | nein | frei
 export const HALTUNGEN = [
   { id: "bj_seitlich", akt: "blasen", label: "Sie kniet neben dir", k: ["lie", "kante", "sitz"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg", "handy_neben"], text: "she kneels beside his thigh, head tipped up, lips behind the corona" },
   { id: "bj_oben", akt: "blasen", label: "Sie liegt über deiner Hüfte", k: ["lie"], gesicht: "nein", cams: ["ich_oben", "ich_schraeg"], text: "she lies across his hip, head over his lap, shaft half in her mouth, her hand at the base" },
