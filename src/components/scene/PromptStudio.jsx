@@ -35,23 +35,31 @@ const HILFE = { fontSize: 11, color: "#8a8a90" };
 const GRUPPE = { ...LABEL, marginTop: 8, marginBottom: 4 };
 
 const norm = (v) => String(v ?? "").trim().toLowerCase();
-
-const namenVon = (b) =>
-  NAMENSFELDER.flatMap((feld) => {
-    const wert = b[feld];
-    if (Array.isArray(wert)) return wert.map(norm);
-    return [norm(wert)];
-  }).filter(Boolean);
-
-const passtZu = (b, person) => namenVon(b).includes(person);
+const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
 
 const bild = (b) => ({
   ...b,
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
-// list() liefert je nach Fassung eine Liste oder { items }.
-const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
+const passtZuName = (b, name) => {
+  const person = norm(name);
+  if (!person) return false;
+  return NAMENSFELDER.some((feld) => {
+    const wert = b[feld];
+    if (Array.isArray(wert)) return wert.map(norm).includes(person);
+    return norm(wert) === person;
+  });
+};
+
+const holeBilder = async (ids) => {
+  const raus = [];
+  for (const id of ids) {
+    const b = await base44.entities.ImageAsset.get(id).catch(() => null);
+    if (b) raus.push(bild(b));
+  }
+  return raus;
+};
 
 export default function PromptStudio() {
   const queryClient = useQueryClient();
@@ -71,48 +79,54 @@ export default function PromptStudio() {
   useEffect(() => { setPrompt(wahl ? buildPrompt(wahl) : ""); }, [wahl]);
   useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
 
+  const { data: setData } = useQuery({
+    queryKey: ["identity-sets"],
+    queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
+  });
+  const sets = useMemo(() => zeilen(setData), [setData]);
+  const benannt = useMemo(() => sets.filter((s) => norm(s.name)), [sets]);
+
   const { data: bildData, isLoading } = useQuery({
     queryKey: ["image-assets", 80],
     queryFn: () => base44.entities.ImageAsset.list({ limit: 80 }),
     staleTime: 120_000,
   });
-
   const alle = useMemo(() => zeilen(bildData).map(bild).filter((b) => b.file_uri), [bildData]);
 
-  // Alle Personennamen, die in der Bibliothek vergeben sind.
-  const namenBild = useMemo(() => {
-    const sammlung = new Set();
-    for (const b of alle) {
-      for (const feld of NAMENSFELDER) {
-        const wert = b[feld];
-        const liste = Array.isArray(wert) ? wert : [wert];
-        for (const n of liste) {
-          const sauber = String(n ?? "").trim();
-          if (sauber) sammlung.add(sauber);
-        }
-      }
-    }
-    return [...sammlung].sort((a, b) => a.localeCompare(b, "de"));
-  }, [alle]);
+  const ihreIds = useMemo(() => wahl?.sieSet?.ref_ids ?? [], [wahl?.sieSet]);
+  const { data: ihreDaten } = useQuery({
+    queryKey: ["set-bilder", wahl?.sieSet?.id, ihreIds.join(",")],
+    enabled: Boolean(wahl?.sieSet?.id) && ihreIds.length > 0,
+    queryFn: () => holeBilder(ihreIds),
+  });
 
-  // Er schlägt sich selbst vor, sobald etwas passt.
+  // Du: eigener Name, eigenes Set, eigene ids.
+  const ichSet = useMemo(
+    () => benannt.find((s) => norm(s.name) === norm(ichName)) ?? null,
+    [benannt, ichName]
+  );
+  const meineIds = useMemo(() => ichSet?.ref_ids ?? [], [ichSet]);
+  const { data: meineDaten } = useQuery({
+    queryKey: ["set-bilder", ichSet?.id, meineIds.join(",")],
+    enabled: Boolean(ichSet?.id) && meineIds.length > 0,
+    queryFn: () => holeBilder(meineIds),
+  });
+
   useEffect(() => {
     if (ichName) return;
-    const kandidat =
-      wahl?.erSet?.name || namenBild.find((n) => norm(n) !== norm(wahl?.sieSet?.name));
+    const kandidat = wahl?.erSet?.name || benannt.find((s) => norm(s.name) !== norm(wahl?.sieSet?.name))?.name;
     if (kandidat) setIchName(kandidat);
-  }, [wahl?.erSet, wahl?.sieSet, namenBild, ichName]);
+  }, [wahl?.erSet, wahl?.sieSet, benannt, ichName]);
 
-  // Nur zugeordnete Bilder, markierte zuerst.
-  const bilderVon = (person) => {
-    if (!person) return [];
-    const zu = alle.filter((b) => passtZu(b, norm(person)));
-    const markiert = zu.filter((b) => b.ref === true);
-    return markiert.length ? markiert : zu;
+  const sammle = (daten, set) => {
+    const direkt = (daten ?? []).filter((b) => b.file_uri);
+    const quelle = direkt.length ? direkt : alle.filter((b) => passtZuName(b, set?.name));
+    const markiert = quelle.filter((b) => b.ref === true);
+    return markiert.length ? markiert : quelle;
   };
 
-  const ihreBilder = useMemo(() => bilderVon(wahl?.sieSet?.name), [alle, wahl?.sieSet]);
-  const seineBilder = useMemo(() => bilderVon(ichName), [alle, ichName]);
+  const ihreBilder = useMemo(() => sammle(ihreDaten, wahl?.sieSet), [ihreDaten, alle, wahl?.sieSet]);
+  const seineBilder = useMemo(() => sammle(meineDaten, ichSet), [meineDaten, alle, ichSet]);
 
   const seineGewaehlt = useMemo(
     () => bilder.some((b) => seineBilder.some((s) => s.id === b.id)),
@@ -288,11 +302,11 @@ export default function PromptStudio() {
             Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.
           </div>
 
-          <div style={GRUPPE}>{wahl?.sieSet ? `Sie · ${wahl.sieSet.name}` : "Sie"}</div>
+          <div style={GRUPPE}>{wahl?.sieSet ? `Sie · ${wahl.sieSet.name} · ${ihreIds.length} ids` : "Sie"}</div>
           {ihreBilder.length ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(ihreBilder)}</div>
           ) : (
-            <div style={HILFE}>{wahl?.sieSet ? "Keine zugeordneten Bilder." : "Erst eine Frau wählen."}</div>
+            <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder gefunden." : "Erst eine Frau wählen."}</div>
           )}
 
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
@@ -303,15 +317,17 @@ export default function PromptStudio() {
               style={{ marginLeft: "auto", fontSize: 11, padding: "3px 5px", borderRadius: 6, border: "1px solid #d8d8dd", background: "#fff" }}
             >
               <option value="">— wählen —</option>
-              {namenBild.map((n) => (
-                <option key={n} value={n}>{n}</option>
+              {benannt.map((s) => (
+                <option key={s.id} value={s.name}>
+                  {s.name} ({(s.ref_ids ?? []).length})
+                </option>
               ))}
             </select>
           </div>
           {seineBilder.length ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(seineBilder)}</div>
           ) : (
-            <div style={HILFE}>{ichName ? "Zu diesem Namen ist kein Bild zugeordnet." : "Namen wählen."}</div>
+            <div style={HILFE}>{ichName ? `Keine Bilder gefunden (ids: ${meineIds.length}).` : "Namen wählen."}</div>
           )}
           {ohneIhn ? (
             <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 6 }}>
