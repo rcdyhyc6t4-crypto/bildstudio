@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import {
-  ORTE, HALTUNGEN, AKTE, CAMS, QUELLEN,
+  ORTE, HALTUNGEN, AKTE, CAMS, QUELLEN, AUSDRUCK, SPERMA, SQUIRT,
   akteFuer, haltungenFuer, kamerasFuer, kamerasSortiert, istEdge,
   formatFuer, machbarkeit, toysFuer, quellenFuer,
   gesichtSichtbar, gesichtPflicht, GRENZE, NEG_MAX,
@@ -10,35 +10,20 @@ import {
   leereWahl, buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds, nachziehen,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v48";
+const SPEICHER = "baukasten_wahl_v51";
 const TEXT = "#1d1d1f";
 const LEISE = "#6b6b70";
 const RAND = "#e2e2e6";
 const AKZENT = "#c2410c";
 
-const lese = (s, ...felder) => {
-  for (const f of felder) {
-    const w = s?.[f];
-    if (typeof w === "string" && w) return w.toLowerCase();
-  }
-  return "";
-};
-
-const istMann = (s) =>
-  ["mann", "männlich", "maennlich", "man", "male", "m", "er", "du", "ich", "mich", "self", "herr"].includes(
-    lese(s, "person", "geschlecht", "art", "typ", "rolle", "gender")
-  );
-
-const name = (s) => s?.label || s?.name || s?.titel || "Person";
-
 const bildUrl = (b) => {
   if (!b) return null;
   if (typeof b === "string") return b;
-  const kandidaten = [
+  const k = [
     b.file_url, b.url, b.image_url, b.bild_url, b.src, b.thumbnail_url, b.thumb_url,
     b.pfad, b.path, b.link, b.bild?.url, b.bild?.file_url, b.datei?.url, b.asset?.url,
   ];
-  return kandidaten.find((x) => typeof x === "string" && x) || null;
+  return k.find((x) => typeof x === "string" && x) || null;
 };
 
 const laden = () => {
@@ -79,36 +64,35 @@ const Feld = ({ titel, hinweis, children }) => (
   </section>
 );
 
-const Bild = ({ b, aktiv, onClick, gesperrt }) => {
+const Kachel = ({ b, an, onClick }) => {
   const u = bildUrl(b);
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={gesperrt}
-      title={b?.id}
       style={{
         padding: 0,
-        width: 60,
-        height: 60,
-        border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
+        width: 62,
+        height: 62,
+        border: an ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
         borderRadius: 8,
         overflow: "hidden",
         background: "#eeeef1",
-        cursor: gesperrt ? "default" : "pointer",
-        opacity: gesperrt ? 0.7 : 1,
+        cursor: "pointer",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        fontSize: 10,
+        fontSize: 9,
         color: LEISE,
+        position: "relative",
       }}
     >
-      {u ? (
-        <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-      ) : (
-        "kein Bild"
-      )}
+      {u ? <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "kein Bild"}
+      {an ? (
+        <span style={{ position: "absolute", left: 2, bottom: 2, fontSize: 8, background: AKZENT, color: "#fff", borderRadius: 3, padding: "1px 3px" }}>
+          dran
+        </span>
+      ) : null}
     </button>
   );
 };
@@ -210,94 +194,26 @@ class Schutz extends Component {
   }
 }
 
-function Baukasten({ saetze = [], onSend }) {
+function Baukasten({ onSend }) {
   const [wahl, setWahl] = useState(laden);
   const [offen, setOffen] = useState(false);
-  const [personen, setPersonen] = useState([]);
+  const [bibliothek, setBibliothek] = useState([]);
   const [ladeFehler, setLadeFehler] = useState(null);
-  const [sieBilder, setSieBilder] = useState([]);
-  const [mannBild, setMannBild] = useState(null);
 
   useEffect(() => {
     let weg = false;
     (async () => {
       try {
-        const liste = await base44.entities.IdentitySet.list();
-        if (!weg) setPersonen(Array.isArray(liste) ? liste : []);
+        const liste = await base44.entities.ImageAsset.list();
+        if (!weg) setBibliothek(Array.isArray(liste) ? liste : []);
       } catch (e) {
-        if (!weg) {
-          setPersonen(saetze || []);
-          setLadeFehler(String(e?.message || e));
-        }
+        if (!weg) setLadeFehler(String(e?.message || e));
       }
     })();
     return () => {
       weg = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const alle = useMemo(() => personen.filter(Boolean), [personen]);
-  const maenner = useMemo(() => alle.filter(istMann), [alle]);
-  const frauen = useMemo(() => alle.filter((p) => !istMann(p)), [alle]);
-
-  const standard = useMemo(() => frauen.find((p) => p.is_default) || frauen[0] || null, [frauen]);
-  const mann = useMemo(() => maenner.find((p) => p.is_default) || maenner[0] || null, [maenner]);
-
-  useEffect(() => {
-    setWahl((w) => nachziehen({ ...w, sieSet: w.sieSet || standard || null }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [standard?.id]);
-
-  useEffect(() => {
-    const id = mann?.ref_ids?.[0];
-    if (!id) return;
-    setWahl((w) => (w.erBild ? w : nachziehen({ ...w, erBild: id })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mann?.id]);
-
-  useEffect(() => {
-    let weg = false;
-    const id = mann?.ref_ids?.[0];
-    if (!id) {
-      setMannBild(null);
-      return;
-    }
-    (async () => {
-      try {
-        const b = await base44.entities.ImageAsset.get(id);
-        if (!weg) setMannBild(b || null);
-      } catch {
-        if (!weg) setMannBild(null);
-      }
-    })();
-    return () => {
-      weg = true;
-    };
-  }, [mann?.id]);
-
-  const sieRefs = wahl.sieSet?.ref_ids || [];
-  const sieRefKey = sieRefs.join(",");
-
-  useEffect(() => {
-    let weg = false;
-    if (!sieRefs.length) {
-      setSieBilder([]);
-      return;
-    }
-    (async () => {
-      try {
-        const roh = await Promise.all(sieRefs.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)));
-        if (!weg) setSieBilder(roh.filter(Boolean));
-      } catch {
-        if (!weg) setSieBilder([]);
-      }
-    })();
-    return () => {
-      weg = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wahl.sieSet?.id, sieRefKey]);
 
   useEffect(() => {
     try {
@@ -309,9 +225,11 @@ function Baukasten({ saetze = [], onSend }) {
 
   const setze = (patch) => setWahl((w) => nachziehen({ ...w, ...patch }));
 
-  const waehleFrau = (p) => setWahl((w) => nachziehen({ ...w, sieSet: { ...p, ref_ids: p.ref_ids || [] } }));
-  const nurDiesesBild = (b) => setWahl((w) => nachziehen({ ...w, sieSet: { ...w.sieSet, ref_ids: [b.id] } }));
-  const alleBilder = (p) => setWahl((w) => nachziehen({ ...w, sieSet: { ...w.sieSet, ref_ids: p.ref_ids || [] } }));
+  const umschalten = (feld, id) =>
+    setWahl((w) => {
+      const da = w[feld] || [];
+      return nachziehen({ ...w, [feld]: da.includes(id) ? da.filter((x) => x !== id) : [...da, id] });
+    });
 
   const setOrt = (id) => setWahl((w) => nachziehen({ ...w, ort: id, haltung: null, akt: null }));
   const setHaltung = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null }));
@@ -324,6 +242,7 @@ function Baukasten({ saetze = [], onSend }) {
         loch: a?.loch === "a" ? "a" : a?.loch === "m" ? "v" : a?.loch || w.loch,
         tiefe: a?.tiefe ? 1 : 0,
         toy: a?.id === "toy_v" || a?.id === "toy_a" ? w.toy : null,
+        sperma: a?.loch === "m" || a?.id === "solo" || a?.id === "masturbiert" ? null : w.sperma,
       })
     );
   };
@@ -333,6 +252,7 @@ function Baukasten({ saetze = [], onSend }) {
   const kameras = kamerasSortiert(kamerasFuer(wahl.akt, wahl.ort, wahl.haltung, wahl.quelle), wahl.akt);
   const quellen = quellenFuer(wahl);
   const akt = AKTE.find((a) => a.id === wahl.akt);
+  const spermaSinn = !!akt && akt.loch !== "m" && akt.id !== "solo" && akt.id !== "masturbiert";
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const neg = useMemo(() => buildNeg(wahl), [wahl]);
@@ -359,34 +279,25 @@ function Baukasten({ saetze = [], onSend }) {
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <Feld titel="Frau" hinweis={frauen.length ? null : ladeFehler ? `Laden fehlgeschlagen: ${ladeFehler}` : "Keine Frau in den Referenzen."}>
-        {frauen.map((p) => (
-          <Knopf key={p.id} aktiv={wahl.sieSet?.id === p.id} onClick={() => waehleFrau(p)}>
-            {name(p)}
-          </Knopf>
+      <Feld
+        titel="Ihr Bild"
+        hinweis={
+          bibliothek.length
+            ? "Antippen nimmt es rein, nochmal antippen nimmt es raus."
+            : ladeFehler
+            ? `Laden fehlgeschlagen: ${ladeFehler}`
+            : "Bibliothek ist leer."
+        }
+      >
+        {bibliothek.map((b) => (
+          <Kachel key={b.id} b={b} an={(wahl.bilder || []).includes(b.id)} onClick={() => umschalten("bilder", b.id)} />
         ))}
       </Feld>
 
-      {wahl.sieSet ? (
-        <Feld titel="Ihre Referenzen" hinweis={sieRefs.length > 1 ? "Ein Klick nimmt nur dieses Bild." : null}>
-          {sieBilder.map((b) => (
-            <Bild
-              key={b.id}
-              b={b}
-              aktiv={sieRefs.length === 1 && sieRefs[0] === b.id}
-              onClick={() => nurDiesesBild(b)}
-            />
-          ))}
-          {sieRefs.length > 1 ? <Knopf onClick={() => alleBilder(wahl.sieSet)}>alle</Knopf> : null}
-          {!sieRefs.length ? <span style={{ fontSize: 12.5, color: "#a56a20" }}>An diesem Satz ist kein Bild als Referenz markiert.</span> : null}
-        </Feld>
-      ) : null}
-
-      <Feld titel="Deine Referenz">
-        {mannBild ? <Bild b={mannBild} aktiv gesperrt /> : null}
-        <span style={{ fontSize: 12.5, color: mannBild ? "#6b6b70" : "#a56a20", width: "100%" }}>
-          {mann ? `${name(mann)} · automatisch, einmal` : "Keine eigene Person in den Referenzen."}
-        </span>
+      <Feld titel="Dein Bild" hinweis="Mehrere möglich. Geht bei der Erzeugung mit.">
+        {bibliothek.map((b) => (
+          <Kachel key={b.id} b={b} an={(wahl.meine || []).includes(b.id)} onClick={() => umschalten("meine", b.id)} />
+        ))}
       </Feld>
 
       <Feld titel="Ort">
@@ -427,7 +338,7 @@ function Baukasten({ saetze = [], onSend }) {
         </Feld>
       ) : null}
 
-      {akt && (akt.id.startsWith("fingern") || akt.id.startsWith("er_fingert")) ? (
+      {akt && (akt.id.startsWith("fingern") || akt.id.startsWith("er_fingert") || akt.id === "masturbiert") ? (
         <>
           <Feld titel="Hand">
             <Knopf aktiv={wahl.hand === "r"} onClick={() => setze({ hand: "r" })}>
@@ -452,6 +363,36 @@ function Baukasten({ saetze = [], onSend }) {
           {toysFuer(akt.loch).map((t) => (
             <Knopf key={t.id} aktiv={wahl.toy === t.id} onClick={() => setze({ toy: t.id })}>
               {t.label}
+            </Knopf>
+          ))}
+        </Feld>
+      ) : null}
+
+      {akt ? (
+        <Feld titel="Ausdruck">
+          {AUSDRUCK.map((a) => (
+            <Knopf key={a.id} aktiv={wahl.ausdruck === a.id} onClick={() => setze({ ausdruck: a.id })}>
+              {a.label}
+            </Knopf>
+          ))}
+        </Feld>
+      ) : null}
+
+      {akt ? (
+        <Feld titel="Squirt">
+          {SQUIRT.map((s) => (
+            <Knopf key={s.id} aktiv={wahl.squirt === s.id} onClick={() => setze({ squirt: s.id })}>
+              {s.label}
+            </Knopf>
+          ))}
+        </Feld>
+      ) : null}
+
+      {spermaSinn ? (
+        <Feld titel="Sperma">
+          {SPERMA.map((s) => (
+            <Knopf key={s.id} aktiv={wahl.sperma === s.id} onClick={() => setze({ sperma: s.id })}>
+              {s.label}
             </Knopf>
           ))}
         </Feld>
