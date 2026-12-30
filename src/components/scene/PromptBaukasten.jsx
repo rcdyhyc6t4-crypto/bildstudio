@@ -20,6 +20,12 @@ const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marg
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
 
+const verknuepft = (b, set) =>
+  (set?.asset_ids ?? []).includes(b.id) ||
+  b.set_id === set?.id ||
+  b.identity_set_id === set?.id ||
+  b.identity_set === set?.id;
+
 function Chip({ eintrag, aktiv, onClick }) {
   const o = alsOption(eintrag);
   return (
@@ -63,13 +69,9 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   const setze = (patch) =>
     setWahl((alt) => {
       const roh = { ...alt, ...patch };
-      if (patch.spielart === "allein" && roh.akt) {
-        const a = AKTE.find((x) => x.id === roh.akt);
-        if (a && !a.solo) {
-          roh.akt = null;
-          roh.haltung = null;
-          roh.toy = null;
-        }
+      if (patch.akt) {
+        const a = AKTE.find((x) => x.id === patch.akt);
+        if (a && !a.solo) roh.spielart = "paar";
       }
       const neu = nachziehen(roh);
       const erlaubt = kamerasFuer(neu.akt, neu.ort, neu.haltung).map((c) => c.id);
@@ -94,9 +96,8 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   const sieBilder = useMemo(() => {
     const set = wahl?.sieSet;
     if (!set) return [];
-    const ids = set.asset_ids ?? [];
     return alleBilder
-      .filter((b) => ids.includes(b.id) || b.set_id === set.id)
+      .filter((b) => verknuepft(b, set))
       .map((b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url }));
   }, [wahl?.sieSet, alleBilder]);
 
@@ -114,8 +115,8 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
 
   const aktListe = useMemo(() => {
     const basis = ohneGleicheOeffnung(wahl?.ort ? akteFuerOrt(wahl.ort) : AKTE, wahl?.akt);
-    return allein ? basis.filter((a) => a.solo) : basis;
-  }, [wahl?.ort, wahl?.akt, allein]);
+    return basis.length ? basis : AKTE;
+  }, [wahl?.ort, wahl?.akt]);
 
   const ortListe = useMemo(() => (wahl?.akt ? orteFuer(wahl.akt) : ORTE), [wahl?.akt]);
   const haltungListe = useMemo(
@@ -189,7 +190,12 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         </div>
       </Feld>
 
-      <Feld nummer={naechste()} titel="Referenzbilder" offen hinweis={wahl?.sieSet ? "Antippen schaltet die Referenz an oder aus. Das × nimmt sie dauerhaft aus dem Satz." : "Erst eine Frau wählen."}>
+      <Feld
+        nummer={naechste()}
+        titel="Referenzbilder"
+        offen
+        hinweis={wahl?.sieSet ? "Antippen schaltet die Referenz an oder aus. Das × nimmt sie dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
+      >
         {sieBilder.length ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {sieBilder.map((b) => {
@@ -219,7 +225,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
             })}
           </div>
         ) : (
-          <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder im Ordner." : "Noch keine Frau gewählt."}</div>
+          <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder im Ordner gefunden." : "Noch keine Frau gewählt."}</div>
         )}
       </Feld>
 
@@ -237,7 +243,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
             <Chip key={a.id} eintrag={a} aktiv={wahl?.akt === a.id} onClick={() => setze({ akt: wahl?.akt === a.id ? null : a.id })} />
           ))}
         </div>
-        {!aktListe.length ? <div style={HILFE}>Für diesen Ort und diese Spielart passt hier nichts.</div> : null}
+        <div style={HILFE}>Handlungen mit Mann schalten automatisch auf „Ich beide".</div>
       </Feld>
 
       <Feld nummer={naechste()} titel="Stellung" offen>
