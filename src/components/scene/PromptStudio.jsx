@@ -19,7 +19,7 @@ const GROESSE = {
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 };
 
-export default function PromptStudio({ saetze = [] }) {
+export default function PromptStudio({ personen = [], saetze = [] }) {
   const [wahl, setWahl] = useState(null);
   const [manuell, setManuell] = useState(false);
   const [eigenerText, setEigenerText] = useState("");
@@ -108,6 +108,7 @@ export default function PromptStudio({ saetze = [] }) {
     >
       <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff", overflow: "hidden" }}>
         <PromptBaukasten
+          personen={personen}
           saetze={saetze}
           onSend={(d) => {
             setWahl(d.wahl);
