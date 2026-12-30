@@ -22,7 +22,6 @@ const START = {
 
 const AUFLOESUNGEN = [["1K", "1K (Normal)"], ["2K", "2K (Hoch)"], ["4K", "4K (Sehr hoch)"]];
 
-// Zählt auf jedem Bild, unabhängig von der Stellung.
 const ANATOMIE = [
   "three arms", "three legs", "extra limb", "two heads", "merged legs",
   "six fingers", "missing fingers", "extra penis", "two penises", "duplicate torso",
@@ -31,6 +30,7 @@ const ANATOMIE = [
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90" };
+const GRUPPE = { ...LABEL, marginTop: 8, marginBottom: 4 };
 
 const gehoert = (b, set) =>
   (set?.ref_ids ?? []).includes(b.id) ||
@@ -42,13 +42,18 @@ const gehoert = (b, set) =>
   b.person === set?.name ||
   b.identity_name === set?.name;
 
-const bild = (b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url });
+const bild = (b) => ({
+  ...b,
+  file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
+});
+
+// list() liefert je nach Fassung eine Liste oder { items }.
+const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
 
 export default function PromptStudio() {
   const queryClient = useQueryClient();
   const [wahl, setWahl] = useState(START);
   const [bilder, setBilder] = useState([]);
-  const [allesZeigen, setAllesZeigen] = useState(false);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [prompt, setPrompt] = useState("");
@@ -63,38 +68,36 @@ export default function PromptStudio() {
   useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
 
   const { data: bildData, isLoading } = useQuery({
-    queryKey: ["image-assets", 200],
-    queryFn: () => base44.entities.ImageAsset.list({ limit: 200 }),
+    queryKey: ["image-assets", 80],
+    queryFn: () => base44.entities.ImageAsset.list({ limit: 80 }),
     staleTime: 120_000,
   });
 
-  const alle = useMemo(() => {
-    const liste = (bildData?.items ?? []).map(bild).filter((b) => b.file_uri);
-    return liste.sort((a, b) => String(b.created_date ?? "").localeCompare(String(a.created_date ?? "")));
-  }, [bildData]);
+  const alle = useMemo(() => zeilen(bildData).map(bild).filter((b) => b.file_uri), [bildData]);
 
-  // Ihre Bilder: erst markiert, dann zugeordnet, sonst alle.
-  const ihre = useMemo(() => (wahl?.sieSet ? alle.filter((b) => gehoert(b, wahl.sieSet)) : []), [alle, wahl?.sieSet]);
-  const ihreMarkiert = useMemo(() => ihre.filter((b) => b.ref === true), [ihre]);
-  const stufe = ihreMarkiert.length ? "markiert" : ihre.length ? "zugeordnet" : "alle";
-  const auswahl = allesZeigen ? alle : stufe === "markiert" ? ihreMarkiert : stufe === "zugeordnet" ? ihre : alle;
+  // Nur zugeordnete Bilder benannter Personen, markierte zuerst.
+  const vonPerson = (set) => {
+    if (!set || !String(set.name ?? "").trim()) return [];
+    const zu = alle.filter((b) => gehoert(b, set));
+    const markiert = zu.filter((b) => b.ref === true);
+    return markiert.length ? markiert : zu;
+  };
 
-  // Deine Bilder: gleiche Reihenfolge, aber nur zwei.
-  const seine = useMemo(() => {
-    if (wahl?.spielart === "paar" || !wahl?.erSet) return [];
-    const ids = wahl.erSet.ref_ids ?? [];
-    const direkt = alle.filter((b) => ids.includes(b.id));
-    const zugeordnet = direkt.length ? direkt : alle.filter((b) => gehoert(b, wahl.erSet));
-    return zugeordnet.slice(0, 2);
-  }, [alle, wahl?.spielart, wahl?.erSet]);
+  const ihreBilder = useMemo(() => vonPerson(wahl?.sieSet), [alle, wahl?.sieSet]);
+  const seineBilder = useMemo(() => vonPerson(wahl?.erSet), [alle, wahl?.erSet]);
 
-  // Die Stellung steht als englischer Satz bereit und wird beim Senden erzwungen.
+  const seineGewaehlt = useMemo(
+    () => bilder.some((b) => seineBilder.some((s) => s.id === b.id)),
+    [bilder, seineBilder]
+  );
+  const ohneIhn = wahl?.spielart === "paar" && !seineGewaehlt;
+
   const stellung = HALTUNGEN.find((h) => h.id === wahl?.haltung) ?? null;
-  const stellungSatz = (stellung?.en || stellung?.text_en || "").trim();
+  const stellungSatz = (stellung?.en || stellung?.text || stellung?.text_en || stellung?.satz || "").trim();
   const stellungFehlt = Boolean(wahl?.haltung) && Boolean(stellungSatz) && !prompt.toLowerCase().includes(stellungSatz.toLowerCase());
   const stellungNoetig = Boolean(wahl?.akt) && haltungenFuer(wahl?.ort, wahl?.akt).length > 0 && !wahl?.haltung;
 
-  const plan = bilder.length + (wahl?.spielart === "paar" ? 0 : seine.length);
+  const plan = bilder.length;
 
   useEffect(() => {
     if (!plan) { setCost(null); return undefined; }
@@ -112,11 +115,12 @@ export default function PromptStudio() {
       return [...cur, b];
     });
 
-  // Stellung notfalls anhängen, Anatomie-Negative ergänzen.
   const bauePrompt = () => {
-    const teile = [prompt.trim()];
-    if (stellungSatz && !prompt.toLowerCase().includes(stellungSatz.toLowerCase())) teile.push(stellungSatz);
-    return teile.filter(Boolean).join(" ").slice(0, GRENZE);
+    const rein = prompt.trim();
+    if (!stellungSatz || rein.toLowerCase().includes(stellungSatz.toLowerCase())) return rein.slice(0, GRENZE);
+    const teile = rein.split(/(?<=[.!?])\s+/);
+    teile.splice(1, 0, stellungSatz);
+    return teile.join(" ").slice(0, GRENZE);
   };
 
   const baueNegativ = () => {
@@ -143,7 +147,6 @@ export default function PromptStudio() {
       const base = await assetForEditor(erstes);
       const references = [];
       for (const b of rest.slice(0, 3)) references.push((await assetForEditor(b)).dataUrl);
-      for (const b of seine) references.push((await assetForEditor(b)).dataUrl);
       const res = await editImage({
         data: { model, prompt: promptFinal, base: base.dataUrl, references, aspect: "auto", resolution, negative: negFinal },
       });
@@ -177,6 +180,31 @@ export default function PromptStudio() {
     a.download = "ergebnis.png";
     a.click();
   };
+
+  const kacheln = (liste) =>
+    liste.map((b) => {
+      const stelle = bilder.findIndex((x) => x.id === b.id);
+      return (
+        <div key={b.id} style={{ position: "relative", width: 66 }}>
+          <button
+            type="button"
+            onClick={() => umschalten(b)}
+            style={{
+              padding: 0, width: 66, height: 66, borderRadius: 8, overflow: "hidden", cursor: "pointer",
+              border: stelle === 0 ? "2px solid #8a2b2b" : stelle > 0 ? "2px solid #2b2b31" : "1px solid #d8d8dd",
+              background: "#fff",
+            }}
+          >
+            <SignedImage image={b} className="h-full w-full object-cover" />
+          </button>
+          {stelle >= 0 ? (
+            <span style={{ position: "absolute", top: -6, left: -6, width: 18, height: 18, borderRadius: 9, background: "#2b2b31", color: "#fff", fontSize: 10, lineHeight: "18px", textAlign: "center" }}>
+              {stelle + 1}
+            </span>
+          ) : null}
+        </div>
+      );
+    });
 
   const fehlt = wahl ? fehltListe(wahl) : [];
 
@@ -226,45 +254,32 @@ export default function PromptStudio() {
         <div style={KARTE}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
             <div style={LABEL}>Bilder</div>
-            <label style={{ ...HILFE, marginLeft: "auto", display: "flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
-              <input type="checkbox" checked={allesZeigen} onChange={(e) => setAllesZeigen(e.target.checked)} />
-              alle zeigen
-            </label>
+            <div style={{ ...LABEL, marginLeft: "auto" }}>{bilder.length} / 4 gewählt</div>
           </div>
           <div style={HILFE}>
             Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.
           </div>
-          <div style={{ ...HILFE, marginTop: 4 }}>
-            {ihreMarkiert.length} markiert · {ihre.length} ihr zugeordnet · {alle.length} gesamt
-            {seine.length ? ` · ${seine.length} von dir` : ""}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-            {auswahl.map((b) => {
-              const stelle = bilder.findIndex((x) => x.id === b.id);
-              return (
-                <div key={b.id} style={{ position: "relative", width: 66 }}>
-                  <button
-                    type="button"
-                    onClick={() => umschalten(b)}
-                    style={{
-                      padding: 0, width: 66, height: 66, borderRadius: 8, overflow: "hidden", cursor: "pointer",
-                      border: stelle === 0 ? "2px solid #8a2b2b" : stelle > 0 ? "2px solid #2b2b31" : "1px solid #d8d8dd",
-                      background: "#fff",
-                    }}
-                  >
-                    <SignedImage image={b} className="h-full w-full object-cover" />
-                  </button>
-                  {stelle >= 0 ? (
-                    <span style={{ position: "absolute", top: -6, left: -6, width: 18, height: 18, borderRadius: 9, background: "#2b2b31", color: "#fff", fontSize: 10, lineHeight: "18px", textAlign: "center" }}>
-                      {stelle + 1}
-                    </span>
-                  ) : null}
-                </div>
-              );
-            })}
-            {isLoading ? <span style={HILFE}>Bilder werden geladen …</span> : null}
-            {!isLoading && !auswahl.length ? <span style={HILFE}>Keine Bilder gefunden.</span> : null}
-          </div>
+
+          <div style={GRUPPE}>{wahl?.sieSet ? `Sie · ${wahl.sieSet.name}` : "Sie"}</div>
+          {ihreBilder.length ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(ihreBilder)}</div>
+          ) : (
+            <div style={HILFE}>{wahl?.sieSet ? "Keine zugeordneten Bilder." : "Erst eine Frau wählen."}</div>
+          )}
+
+          <div style={GRUPPE}>{wahl?.erSet ? `Du · ${wahl.erSet.name}` : "Du"}</div>
+          {seineBilder.length ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(seineBilder)}</div>
+          ) : (
+            <div style={HILFE}>{wahl?.erSet ? "Keine zugeordneten Bilder." : "Kein Mann hinterlegt."}</div>
+          )}
+          {ohneIhn ? (
+            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 6 }}>
+              Bei „ihr beide" fehlt noch ein Bild von dir.
+            </div>
+          ) : null}
+
+          {isLoading ? <div style={{ ...HILFE, marginTop: 6 }}>Bilder werden geladen …</div> : null}
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -296,7 +311,7 @@ export default function PromptStudio() {
           </div>
           <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={7} className="mt-1 font-mono text-[12px]" />
           {stellungFehlt ? (
-            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Die Stellung fehlt im Text und wird beim Senden angehängt.</div>
+            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Die Stellung fehlt im Text und wird beim Senden eingesetzt.</div>
           ) : null}
           {stellungNoetig ? (
             <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Ohne Stellung wird nicht gesendet.</div>
