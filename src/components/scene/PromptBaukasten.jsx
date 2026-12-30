@@ -2,14 +2,20 @@ import { Component, useEffect, useMemo, useState } from "react";
 import {
   ORTE, HALTUNGEN, AKTE, CAMS, QUELLEN,
   akteFuer, haltungenFuer, kamerasFuer, kamerasSortiert, istEdge,
-  formatFuer, FORMAT, gesichtLage, machbarkeit, toysFuer, quellenFuer,
+  formatFuer, machbarkeit, toysFuer, quellenFuer,
   gesichtSichtbar, gesichtPflicht, GRENZE, NEG_MAX,
 } from "../../lib/promptNeu.js";
 import {
   leereWahl, buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds, nachziehen,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v42";
+const SPEICHER = "baukasten_wahl_v43";
+
+const TEXT = "#1d1d1f";
+const LEISE = "#6b6b70";
+const RAND = "#e2e2e6";
+const FLÄCHE = "#ffffff";
+const AKZENT = "#c2410c";
 
 const laden = () => {
   try {
@@ -28,9 +34,9 @@ const Knopf = ({ aktiv, gedimmt, children, onClick }) => (
     style={{
       padding: "7px 11px",
       borderRadius: 8,
-      border: aktiv ? "1px solid #c2410c" : "1px solid #3a3a3a",
-      background: aktiv ? "#2a1a12" : "#1b1b1b",
-      color: gedimmt ? "#8a8a8a" : "#e8e8e8",
+      border: aktiv ? `1px solid ${AKZENT}` : `1px solid ${RAND}`,
+      background: aktiv ? "#fff1e8" : "#f5f5f7",
+      color: gedimmt ? "#9a9aa0" : TEXT,
       fontStyle: gedimmt ? "italic" : "normal",
       fontSize: 13,
       cursor: "pointer",
@@ -43,10 +49,8 @@ const Knopf = ({ aktiv, gedimmt, children, onClick }) => (
 
 const Feld = ({ titel, hinweis, children }) => (
   <section style={{ marginBottom: 18 }}>
-    <div style={{ fontSize: 12, letterSpacing: 0.6, color: "#9a9a9a", marginBottom: 6, textTransform: "uppercase" }}>
-      {titel}
-    </div>
-    {hinweis ? <div style={{ fontSize: 12, color: "#7a7a7a", marginBottom: 8 }}>{hinweis}</div> : null}
+    <div style={{ fontSize: 12, letterSpacing: 0.6, color: LEISE, marginBottom: 6, textTransform: "uppercase" }}>{titel}</div>
+    {hinweis ? <div style={{ fontSize: 12, color: "#9a9aa0", marginBottom: 8 }}>{hinweis}</div> : null}
     <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>{children}</div>
   </section>
 );
@@ -63,9 +67,9 @@ const KameraBild = ({ klasse }) => {
   }[klasse] || { left: "50%", top: 6 };
 
   return (
-    <div style={{ position: "relative", width: 86, height: 60, border: "1px solid #444", borderRadius: 6, background: "#141414" }}>
-      <div style={{ position: "absolute", left: 26, top: 20, width: 34, height: 20, borderRadius: 10, background: "#2c2c2c" }} />
-      <div style={{ position: "absolute", width: 8, height: 8, borderRadius: 4, background: "#c2410c", ...punkt }} />
+    <div style={{ position: "relative", width: 86, height: 60, border: `1px solid ${RAND}`, borderRadius: 6, background: "#f5f5f7" }}>
+      <div style={{ position: "absolute", left: 26, top: 20, width: 34, height: 20, borderRadius: 10, background: "#dcdce1" }} />
+      <div style={{ position: "absolute", width: 8, height: 8, borderRadius: 4, background: AKZENT, ...punkt }} />
     </div>
   );
 };
@@ -74,52 +78,52 @@ const SchnittBild = ({ format }) => {
   const w = format === "9:16" ? 34 : format === "16:9" ? 76 : 56;
   const h = format === "9:16" ? 60 : format === "16:9" ? 43 : 42;
   return (
-    <div style={{ width: 86, height: 64, display: "flex", alignItems: "center", justifyContent: "center", border: "1px solid #444", borderRadius: 6, background: "#141414" }}>
-      <div style={{ width: w, height: h, border: "2px solid #c2410c", borderRadius: 3 }} />
+    <div style={{ width: 86, height: 64, display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${RAND}`, borderRadius: 6, background: "#f5f5f7" }}>
+      <div style={{ width: w, height: h, border: `2px solid ${AKZENT}`, borderRadius: 3 }} />
     </div>
   );
 };
 
 const HintenBild = () => (
-  <div style={{ position: "relative", width: 86, height: 60, border: "1px solid #444", borderRadius: 6, background: "#141414" }}>
-    <div style={{ position: "absolute", left: 30, top: 14, width: 26, height: 34, borderRadius: 8, background: "#2c2c2c" }} />
-    <div style={{ position: "absolute", left: 41, top: 4, width: 6, height: 10, borderRadius: 3, background: "#c2410c" }} />
+  <div style={{ position: "relative", width: 86, height: 60, border: `1px solid ${RAND}`, borderRadius: 6, background: "#f5f5f7" }}>
+    <div style={{ position: "absolute", left: 30, top: 14, width: 26, height: 34, borderRadius: 8, background: "#dcdce1" }} />
+    <div style={{ position: "absolute", left: 41, top: 4, width: 6, height: 10, borderRadius: 3, background: AKZENT }} />
   </div>
 );
 
 const ZurueckBild = () => (
-  <div style={{ position: "relative", width: 86, height: 60, border: "1px solid #444", borderRadius: 6, background: "#141414" }}>
-    <div style={{ position: "absolute", left: 12, top: 16, width: 26, height: 30, borderRadius: 8, background: "#2c2c2c" }} />
-    <div style={{ position: "absolute", right: 12, top: 16, width: 26, height: 30, borderRadius: 8, background: "#2c2c2c" }} />
-    <div style={{ position: "absolute", left: 41, top: 27, width: 8, height: 8, borderRadius: 4, background: "#c2410c" }} />
+  <div style={{ position: "relative", width: 86, height: 60, border: `1px solid ${RAND}`, borderRadius: 6, background: "#f5f5f7" }}>
+    <div style={{ position: "absolute", left: 12, top: 16, width: 26, height: 30, borderRadius: 8, background: "#dcdce1" }} />
+    <div style={{ position: "absolute", right: 12, top: 16, width: 26, height: 30, borderRadius: 8, background: "#dcdce1" }} />
+    <div style={{ position: "absolute", left: 41, top: 27, width: 8, height: 8, borderRadius: 4, background: AKZENT }} />
   </div>
 );
 
 const RimBild = () => (
-  <div style={{ position: "relative", width: 86, height: 60, border: "1px solid #444", borderRadius: 6, background: "#141414" }}>
-    <div style={{ position: "absolute", left: 34, top: 10, width: 22, height: 22, borderRadius: 11, background: "#2c2c2c" }} />
-    <div style={{ position: "absolute", left: 40, top: 36, width: 10, height: 10, borderRadius: 5, background: "#c2410c" }} />
+  <div style={{ position: "relative", width: 86, height: 60, border: `1px solid ${RAND}`, borderRadius: 6, background: "#f5f5f7" }}>
+    <div style={{ position: "absolute", left: 34, top: 10, width: 22, height: 22, borderRadius: 11, background: "#dcdce1" }} />
+    <div style={{ position: "absolute", left: 40, top: 36, width: 10, height: 10, borderRadius: 5, background: AKZENT }} />
   </div>
 );
 
 const Vorschau = ({ wahl }) => {
   const cam = CAMS.find((c) => c.id === wahl.cam);
   return (
-    <div style={{ border: "1px solid #3a3a3a", borderRadius: 10, padding: 12, background: "#151515", marginBottom: 14 }}>
-      <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+    <div style={{ border: `1px solid ${RAND}`, borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 }}>
+      <div style={{ display: "flex", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
         <KameraBild klasse={cam?.klasse} />
         <SchnittBild format={formatFuer(wahl.cam)} />
         {cam?.klasse === "hinten" ? <HintenBild /> : null}
         {cam?.klasse === "selbst" ? <ZurueckBild /> : null}
         {wahl.akt === "rimming" ? <RimBild /> : null}
       </div>
-      <pre style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: "#ddd", whiteSpace: "pre-wrap", fontFamily: "inherit" }}>
+      <pre style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: TEXT, whiteSpace: "pre-wrap", fontFamily: "inherit" }}>
         {vorschauText(wahl)}
       </pre>
       {wahl.cam && wahl.haltung && !gesichtSichtbar(wahl.cam, wahl.haltung) ? (
-        <div style={{ marginTop: 8, fontSize: 12, color: "#b48a5a" }}>Kein Gesicht im Bild.</div>
+        <div style={{ marginTop: 8, fontSize: 12, color: "#a56a20" }}>Kein Gesicht im Bild.</div>
       ) : wahl.haltung && gesichtPflicht(wahl.haltung) ? (
-        <div style={{ marginTop: 8, fontSize: 12, color: "#7ab48a" }}>Ihr Gesicht muss im Bild sein.</div>
+        <div style={{ marginTop: 8, fontSize: 12, color: "#2f7a4a" }}>Ihr Gesicht muss im Bild sein.</div>
       ) : null}
     </div>
   );
@@ -136,7 +140,7 @@ class Schutz extends Component {
   render() {
     if (this.state.fehler) {
       return (
-        <div style={{ padding: 14, color: "#e0a0a0", fontSize: 13 }}>
+        <div style={{ padding: 14, color: "#a03030", fontSize: 13 }}>
           Fehler im Baukasten: {String(this.state.fehler?.message || this.state.fehler)}
           <button type="button" onClick={() => this.setState({ fehler: null })} style={{ marginLeft: 10, cursor: "pointer" }}>
             neu
@@ -153,16 +157,18 @@ function Baukasten({ saetze = [], onSend }) {
   const [offen, setOffen] = useState(false);
 
   const sieSets = useMemo(() => (saetze || []).filter((s) => s.person === "frau"), [saetze]);
-  const standardId = useMemo(() => (sieSets.find((s) => s.is_default) || sieSets[0] || null)?.id || null, [sieSets]);
-  const standard = useMemo(() => sieSets.find((s) => s.id === standardId) || null, [sieSets, standardId]);
+  const standard = useMemo(() => sieSets.find((s) => s.is_default) || sieSets[0] || null, [sieSets]);
   const erBild = useMemo(() => {
     const m = (saetze || []).find((s) => s.person === "mann" && s.is_default) || (saetze || []).find((s) => s.person === "mann");
     return m?.ref_ids?.[0] || null;
   }, [saetze]);
 
   useEffect(() => {
-    setWahl((w) => nachziehen({ ...w, sieSet: standard, erBild }));
-  }, [standard, erBild]);
+    setWahl((w) => {
+      const gewaehlt = sieSets.some((s) => s.id === w?.sieSet?.id);
+      return nachziehen({ ...w, erBild, sieSet: gewaehlt ? w.sieSet : standard });
+    });
+  }, [sieSets, standard, erBild]);
 
   useEffect(() => {
     try {
@@ -208,7 +214,22 @@ function Baukasten({ saetze = [], onSend }) {
   };
 
   return (
-    <div style={{ padding: 14, background: "#111", color: "#e8e8e8", minHeight: "100%" }}>
+    <div style={{ padding: 14, background: FLÄCHE, color: TEXT, boxSizing: "border-box" }}>
+      <Feld titel="Personen">
+        {sieSets.length ? (
+          sieSets.map((s) => (
+            <Knopf key={s.id} aktiv={wahl.sieSet?.id === s.id} onClick={() => setze({ sieSet: s })}>
+              {s.label}
+            </Knopf>
+          ))
+        ) : (
+          <div style={{ fontSize: 12.5, color: "#a56a20" }}>Kein Satz der Frau vorhanden.</div>
+        )}
+        <div style={{ fontSize: 12.5, color: erBild ? "#2f7a4a" : "#a56a20", width: "100%", marginTop: 4 }}>
+          {erBild ? "Dein Bild: automatisch, einmal" : "Kein eigenes Männerbild hinterlegt"}
+        </div>
+      </Feld>
+
       <Feld titel="Ort">
         {ORTE.map((o) => (
           <Knopf key={o.id} aktiv={wahl.ort === o.id} onClick={() => setOrt(o.id)}>
@@ -304,7 +325,7 @@ function Baukasten({ saetze = [], onSend }) {
           })}
           {kameras.some((c) => istEdge(wahl.akt, c.id)) ? (
             <div style={{ width: "100%", marginTop: 6 }}>
-              <div style={{ fontSize: 11, color: "#7a7a7a", marginBottom: 5 }}>Auch möglich, aber knapp im Bild</div>
+              <div style={{ fontSize: 11, color: LEISE, marginBottom: 5 }}>Auch möglich, aber knapp im Bild</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
                 {kameras
                   .filter((c) => istEdge(wahl.akt, c.id))
@@ -319,20 +340,9 @@ function Baukasten({ saetze = [], onSend }) {
         </Feld>
       ) : null}
 
-      <Feld titel="Personen">
-        {standard ? (
-          <div style={{ fontSize: 12.5, color: "#bbb" }}>Satz: {standard.label}</div>
-        ) : (
-          <div style={{ fontSize: 12.5, color: "#b48a5a" }}>Kein Standardsatz der Frau gefunden.</div>
-        )}
-        <div style={{ fontSize: 12.5, color: erBild ? "#7ab48a" : "#b48a5a" }}>
-          {erBild ? "Dein Bild: automatisch, einmal" : "Kein eigenes Männerbild hinterlegt"}
-        </div>
-      </Feld>
-
       {machbarkeit(wahl.akt, wahl.ort, wahl.haltung).length ? (
-        <div style={{ border: "1px solid #3a3a3a", borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 12, color: "#a8a8a8" }}>
-          <div style={{ marginBottom: 4, color: "#c9c9c9" }}>Was diese Szene hergibt</div>
+        <div style={{ border: `1px solid ${RAND}`, borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 12, color: LEISE, background: "#fafafa" }}>
+          <div style={{ marginBottom: 4, color: TEXT }}>Was diese Szene hergibt</div>
           {machbarkeit(wahl.akt, wahl.ort, wahl.haltung).map((z) => (
             <div key={z}>– {z}</div>
           ))}
@@ -341,7 +351,7 @@ function Baukasten({ saetze = [], onSend }) {
 
       <Vorschau wahl={wahl} />
 
-      <div style={{ fontSize: 12, color: "#8a8a8a", marginBottom: 10 }}>
+      <div style={{ fontSize: 12, color: LEISE, marginBottom: 10 }}>
         Prompt {prompt.length}/{GRENZE} · Negativ {neg.length}/{NEG_MAX}
       </div>
 
@@ -353,26 +363,26 @@ function Baukasten({ saetze = [], onSend }) {
           style={{
             padding: "9px 16px",
             borderRadius: 8,
-            border: "1px solid #c2410c",
-            background: ok ? "#c2410c" : "#333",
-            color: "#fff",
+            border: `1px solid ${AKZENT}`,
+            background: ok ? AKZENT : "#e5e5ea",
+            color: ok ? "#fff" : "#8a8a90",
             fontSize: 13.5,
             cursor: ok ? "pointer" : "not-allowed",
           }}
         >
           Prompt übernehmen
         </button>
-        <button type="button" onClick={() => setOffen((o) => !o)} style={{ background: "none", border: "none", color: "#9a9a9a", fontSize: 12.5, cursor: "pointer" }}>
+        <button type="button" onClick={() => setOffen((o) => !o)} style={{ background: "none", border: "none", color: LEISE, fontSize: 12.5, cursor: "pointer" }}>
           {offen ? "Text zuklappen" : "Text zeigen"}
         </button>
-        {fehlt.length ? <span style={{ fontSize: 12.5, color: "#b48a5a" }}>Fehlt: {fehlt.join(", ")}</span> : null}
+        {fehlt.length ? <span style={{ fontSize: 12.5, color: "#a56a20" }}>Fehlt: {fehlt.join(", ")}</span> : null}
       </div>
 
       {offen ? (
-        <div style={{ fontSize: 12, lineHeight: 1.55, color: "#bbb", whiteSpace: "pre-wrap", background: "#151515", border: "1px solid #333", borderRadius: 8, padding: 10 }}>
-          <div style={{ color: "#c2410c", marginBottom: 4 }}>Prompt</div>
+        <div style={{ fontSize: 12, lineHeight: 1.55, color: TEXT, whiteSpace: "pre-wrap", background: "#fafafa", border: `1px solid ${RAND}`, borderRadius: 8, padding: 10 }}>
+          <div style={{ color: AKZENT, marginBottom: 4 }}>Prompt</div>
           {prompt}
-          <div style={{ color: "#c2410c", margin: "10px 0 4px" }}>Negativ</div>
+          <div style={{ color: AKZENT, margin: "10px 0 4px" }}>Negativ</div>
           {neg}
         </div>
       ) : null}
