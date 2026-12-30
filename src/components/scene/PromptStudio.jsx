@@ -1,156 +1,272 @@
 // src/components/scene/PromptStudio.jsx
-import { useMemo, useState } from "react";
-import { editImage, estimateRun } from "@/lib/server-fns";
-import PromptBaukasten from "@/components/scene/PromptBaukasten";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import SignedImage from "@/components/studio/SignedImage";
-import { leereWahl, refsAusSet, buildPrompt, buildNeg, fehltListe, GRENZE, NEG_MAX } from "@/lib/promptNeu";
+import PromptBaukasten from "@/components/scene/PromptBaukasten";
+import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { imageSize } from "@/lib/editorUtils";
+import { editImage, estimateRun } from "@/lib/server-fns";
+import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { GRENZE, NEG_MAX, buildNeg, buildPrompt, fehltListe, pruefe } from "@/lib/promptNeu";
 
-const MODELLE = [
-  { id: "seedream-v5-5", label: "Seedream 5.5" },
-  { id: "seedream-v4-edit", label: "Seedream 4" },
-];
+const START = {
+  ort: null, haltung: null, akt: null, tiefe: 1, loch: "v", cam: "ich_koerper",
+  quelle: 1, hand: "r", anzahl: 2, toy: null, spielart: "paar",
+  ausdruck: null, sperma: null, squirt: null,
+  bilder: [], meine: [], sieSet: null, erSet: null,
+};
 
-const AUFLOESUNG = [
-  { id: "1.5K", label: "Normal" },
-  { id: "2K", label: "Hoch (2K)" },
-];
-
-const FORMATE = [
-  { id: "9:16", label: "9:16 Handy" },
-  { id: "4:3", label: "4:3 Quer" },
-  { id: "3:4", label: "3:4 Hoch" },
-  { id: "1:1", label: "1:1 Quadrat" },
-];
+const AUFLOESUNGEN = [["1K", "1K (Normal)"], ["2K", "2K (Hoch)"], ["4K", "4K (Sehr hoch)"]];
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
-const PILLE = (aktiv) => ({
-  fontSize: 12, padding: "4px 9px", borderRadius: 999, cursor: "pointer",
-  border: aktiv ? "1px solid #2b2b31" : "1px solid #d8d8dd",
-  background: aktiv ? "#2b2b31" : "#fff",
-  color: aktiv ? "#fff" : "#2b2b31",
-});
+const HILFE = { fontSize: 11, color: "#8a8a90" };
+
+const verknuepft = (b, set) =>
+  (set?.ref_ids ?? []).includes(b.id) ||
+  (set?.asset_ids ?? []).includes(b.id) ||
+  b.set_id === set?.id ||
+  b.identity_set_id === set?.id ||
+  b.identity_set === set?.id;
+
+const bild = (b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url });
 
 export default function PromptStudio() {
-  const [wahl, setWahl] = useState(leereWahl);
-  const [modell, setModell] = useState(MODELLE[0].id);
-  const [aufloesung, setAufloesung] = useState("1.5K");
-  const [format, setFormat] = useState("9:16");
-  const [personen, setPersonen] = useState({ sieSet: null, erSet: null, allein: true });
-  const [laeuft, setLaeuft] = useState(false);
-  const [kosten, setKosten] = useState(null);
-  const [status, setStatus] = useState(null);
-  const [ergebnis, setErgebnis] = useState(null);
+  const queryClient = useQueryClient();
+  const [wahl, setWahl] = useState(START);
+  const [bilder, setBilder] = useState([]);
+  const [nurIhre, setNurIhre] = useState(true);
+  const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
+  const [resolution, setResolution] = useState("2K");
+  const [prompt, setPrompt] = useState("");
+  const [negative, setNegative] = useState("");
+  const [meldung, setMeldung] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState(null);
+  const [cost, setCost] = useState(null);
 
-  const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
-  const negativ = useMemo(() => buildNeg(wahl), [wahl]);
-  const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
-  const refs = useMemo(() => refsAusSet(wahl), [wahl]);
+  // Der Baukasten schreibt den Text, hier steht er nur.
+  useEffect(() => { setPrompt(wahl ? buildPrompt(wahl) : ""); }, [wahl]);
+  useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
 
-  const bereit = !fehlt.length && prompt.length > 0 && prompt.length <= GRENZE;
+  const { data: bildData } = useQuery({
+    queryKey: ["image-assets"],
+    queryFn: () => base44.entities.ImageAsset.list({ limit: 200 }),
+  });
 
-  const schaetzen = async () => {
+  const alle = useMemo(() => {
+    const liste = (bildData?.items ?? []).map(bild).filter((b) => b.file_uri);
+    return liste.sort((a, b) => String(b.created_date ?? "").localeCompare(String(a.created_date ?? "")));
+  }, [bildData]);
+
+  const auswahl = useMemo(() => {
+    if (!nurIhre || !wahl?.sieSet) return alle;
+    return alle.filter((b) => verknuepft(b, wahl.sieSet));
+  }, [alle, nurIhre, wahl?.sieSet]);
+
+  const seine = useMemo(() => {
+    if (wahl?.spielart === "paar") return [];
+    const ids = wahl?.erSet?.ref_ids ?? [];
+    return alle.filter((b) => ids.includes(b.id)).slice(0, 2);
+  }, [alle, wahl?.spielart, wahl?.erSet]);
+
+  const plan = bilder.length + (wahl?.spielart === "paar" ? 0 : seine.length);
+
+  useEffect(() => {
+    if (!plan) { setCost(null); return undefined; }
+    let active = true;
+    estimateRun({ data: { model, resolution, images: plan } })
+      .then((r) => { if (active) setCost(r?.error ? null : r); })
+      .catch(() => { if (active) setCost(null); });
+    return () => { active = false; };
+  }, [model, resolution, plan]);
+
+  const umschalten = (b) =>
+    setBilder((cur) => {
+      if (cur.some((x) => x.id === b.id)) return cur.filter((x) => x.id !== b.id);
+      if (cur.length >= 4) { toast.error("Höchstens vier Bilder: eins als Basis, drei als Referenz."); return cur; }
+      return [...cur, b];
+    });
+
+  const run = async () => {
+    if (!wahl?.sieSet) return toast.error("Bitte erst eine Frau wählen.");
+    if (!bilder.length) return toast.error("Bitte mindestens ein Bild als Basis antippen.");
+    if (!prompt.trim()) return toast.error("Der Prompt ist leer.");
+    if (prompt.length > GRENZE) return toast.error(`Der Prompt hat ${prompt.length} Zeichen, erlaubt sind ${GRENZE}.`);
+    if (negative.length > NEG_MAX) return toast.error(`Die Negative haben ${negative.length} Zeichen, erlaubt sind ${NEG_MAX}.`);
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    setMeldung(null);
     try {
-      const r = await estimateRun({ data: { model: modell, resolution: aufloesung, sources: refs.length } });
-      setKosten(r?.cost ?? null);
-      setStatus(null);
-    } catch (e) {
-      setStatus(String(e?.message || e));
-    }
-  };
-
-  const senden = async () => {
-    if (!bereit || laeuft) return;
-    setLaeuft(true);
-    setStatus("läuft");
-    try {
-      const r = await editImage({
-        data: {
-          model: modell,
-          prompt,
-          negative: negativ,
-          resolution: aufloesung,
-          ratio: format,
-          sourceAssetIds: refs,
-        },
+      const [erstes, ...rest] = bilder;
+      const base = await assetForEditor(erstes);
+      const references = [];
+      for (const b of rest.slice(0, 3)) references.push((await assetForEditor(b)).dataUrl);
+      for (const b of seine) references.push((await assetForEditor(b)).dataUrl);
+      const res = await editImage({
+        data: { model, prompt: prompt.trim(), base: base.dataUrl, references, aspect: "auto", resolution },
       });
-      setErgebnis(r?.asset ?? r ?? null);
-      setStatus("fertig");
-    } catch (e) {
-      setStatus(String(e?.message || e));
+      if (res.error) return setError(res);
+      const { width, height } = await imageSize(res.image);
+      const asset = await uploadAsset({
+        dataUrl: res.image, width, height, kind: "result",
+        extra: { prompt, negative, model, resolution },
+      });
+      setResult({ image: res.image, assetId: asset.id });
+      queryClient.invalidateQueries({ queryKey: ["image-assets"] });
+    } catch {
+      setError({ status: 0, error: "Der Lauf hat nicht geklappt. Bitte nochmal." });
     } finally {
-      setLaeuft(false);
+      setBusy(false);
     }
   };
 
-  const bild = ergebnis ? { ...ergebnis, file_uri: ergebnis.file_uri || ergebnis.file_url } : null;
+  const alsBasis = async () => {
+    if (!result?.assetId) return;
+    const frisch = await base44.entities.ImageAsset.get(result.assetId).catch(() => null);
+    if (!frisch) return toast.error("Das Bild ist noch nicht gespeichert.");
+    setBilder([bild(frisch)]);
+    toast.success("Als Basisbild übernommen.");
+  };
+
+  const herunterladen = () => {
+    if (!result?.image) return;
+    const a = document.createElement("a");
+    a.href = result.image;
+    a.download = "ergebnis.png";
+    a.click();
+  };
+
+  const fehlt = wahl ? fehltListe(wahl) : [];
 
   return (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-      <div style={{ flex: "1 1 0", minWidth: 0, maxHeight: "calc(100vh - 120px)", overflowY: "auto", paddingRight: 4 }}>
-        <PromptBaukasten wahl={wahl} setWahl={setWahl} onPersonen={setPersonen} />
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(320px, 1fr) minmax(360px, 1.2fr)", alignItems: "start" }}>
+      <div>
+        <PromptBaukasten wahl={wahl} setWahl={setWahl} onPersonen={() => {}} />
       </div>
 
-      <div style={{ flex: "0 0 44%", position: "sticky", top: 12 }}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ ...KARTE, minHeight: 260, display: "grid", placeItems: "center", background: "#f4f4f6" }}>
+          {busy ? (
+            <span style={HILFE}>Läuft …</span>
+          ) : result?.image ? (
+            <img src={result.image} alt="Ergebnis" style={{ maxWidth: "100%", borderRadius: 8 }} />
+          ) : (
+            <span style={HILFE}>Noch kein Ergebnis.</span>
+          )}
+        </div>
+
+        {result?.image ? (
+          <div style={{ display: "flex", gap: 6 }}>
+            <Button type="button" size="sm" variant="outline" onClick={alsBasis}>Als Basisbild</Button>
+            <Button type="button" size="sm" variant="outline" onClick={herunterladen}>Herunterladen</Button>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div style={{ ...KARTE, borderColor: "#e0b4b4", color: "#8a2b2b", fontSize: 12 }}>
+            {error.error}
+            {error.status ? ` (${error.status})` : ""}
+          </div>
+        ) : null}
+
         <div style={KARTE}>
-          <div style={{ ...LABEL, marginBottom: 4 }}>Modell</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {MODELLE.map((m) => (
-              <button key={m.id} type="button" onClick={() => setModell(m.id)} style={PILLE(modell === m.id)}>
-                {m.label}
-              </button>
-            ))}
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+            <div style={LABEL}>Bilder aus der Bibliothek</div>
+            <label style={{ ...HILFE, marginLeft: "auto", display: "flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
+              <input type="checkbox" checked={nurIhre} onChange={(e) => setNurIhre(e.target.checked)} />
+              nur ihre
+            </label>
           </div>
-
-          <div style={{ ...LABEL, marginBottom: 4 }}>Auflösung</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {AUFLOESUNG.map((a) => (
-              <button key={a.id} type="button" onClick={() => setAufloesung(a.id)} style={PILLE(aufloesung === a.id)}>
-                {a.label}
-              </button>
-            ))}
+          <div style={HILFE}>Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {auswahl.map((b) => {
+              const stelle = bilder.findIndex((x) => x.id === b.id);
+              return (
+                <div key={b.id} style={{ position: "relative", width: 66 }}>
+                  <button
+                    type="button"
+                    onClick={() => umschalten(b)}
+                    style={{
+                      padding: 0, width: 66, height: 66, borderRadius: 8, overflow: "hidden", cursor: "pointer",
+                      border: stelle === 0 ? "2px solid #8a2b2b" : stelle > 0 ? "2px solid #2b2b31" : "1px solid #d8d8dd",
+                      background: "#fff",
+                    }}
+                  >
+                    <SignedImage image={b} className="h-full w-full object-cover" />
+                  </button>
+                  {stelle >= 0 ? (
+                    <span style={{ position: "absolute", top: -6, left: -6, width: 18, height: 18, borderRadius: 9, background: "#2b2b31", color: "#fff", fontSize: 10, lineHeight: "18px", textAlign: "center" }}>
+                      {stelle + 1}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
+            {!auswahl.length ? <span style={HILFE}>Keine Bilder gefunden.</span> : null}
           </div>
+          {seine.length ? (
+            <div style={{ ...HILFE, marginTop: 8 }}>
+              Deine {seine.length} Bild(er) laufen automatisch als Referenz mit.
+            </div>
+          ) : null}
+        </div>
 
-          <div style={{ ...LABEL, marginBottom: 4 }}>Format</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {FORMATE.map((f) => (
-              <button key={f.id} type="button" onClick={() => setFormat(f.id)} style={PILLE(format === f.id)}>
-                {f.label}
-              </button>
-            ))}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label style={{ flex: 1, minWidth: 160 }}>
+            <div style={LABEL}>Modell</div>
+            <select value={model} onChange={(e) => setModel(e.target.value)} style={{ width: "100%", fontSize: 12, padding: "5px 7px", borderRadius: 8, border: "1px solid #d8d8dd", background: "#fff" }}>
+              {VENICE_EDIT_MODEL_OPTIONS.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ width: 130 }}>
+            <div style={LABEL}>Auflösung</div>
+            <select value={resolution} onChange={(e) => setResolution(e.target.value)} style={{ width: "100%", fontSize: 12, padding: "5px 7px", borderRadius: 8, border: "1px solid #d8d8dd", background: "#fff" }}>
+              {AUFLOESUNGEN.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div style={KARTE}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+            <div style={LABEL}>Prompt</div>
+            <div style={{ ...LABEL, marginLeft: "auto", color: prompt.length > GRENZE ? "#8a2b2b" : "#8a8a90" }}>
+              {prompt.length} / {GRENZE}
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setMeldung(pruefe(wahl, prompt, negative))}>prüfen</Button>
           </div>
-
-          <div style={{ ...LABEL, marginBottom: 8 }}>
-            Referenzen: {refs.length} · Prompt {prompt.length} / {GRENZE} · Negative {negativ.length} / {NEG_MAX}
+          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={7} className="mt-1 font-mono text-[12px]" />
+          <div style={{ ...LABEL, marginTop: 8 }}>Negative</div>
+          <Textarea value={negative} onChange={(e) => setNegative(e.target.value)} rows={3} className="mt-1 font-mono text-[12px]" />
+          <div style={{ ...HILFE, textAlign: "right", color: negative.length > NEG_MAX ? "#8a2b2b" : "#8a8a90" }}>
+            {negative.length} / {NEG_MAX}
           </div>
+          {meldung ? (
+            <div style={{ fontSize: 11, marginTop: 6, color: "#8a2b2b" }}>
+              {meldung.ergaenzt.length ? `Ergänzt: ${meldung.ergaenzt.join(", ")}` : "Nichts ergänzt."}
+              {meldung.hinweis ? ` ${meldung.hinweis}` : ""}
+            </div>
+          ) : null}
+          {fehlt.length ? <div style={{ fontSize: 11, marginTop: 6, color: "#8a2b2b" }}>Es fehlt noch: {fehlt.join(", ")}</div> : null}
+        </div>
 
-          <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-            <button type="button" onClick={schaetzen} style={{ ...PILLE(false), flex: 1 }}>
-              schätzen{kosten !== null ? ` (${kosten})` : ""}
-            </button>
-            <button
-              type="button"
-              onClick={senden}
-              disabled={!bereit || laeuft}
-              style={{ ...PILLE(true), flex: 2, opacity: bereit && !laeuft ? 1 : 0.45 }}
-            >
-              {laeuft ? "läuft …" : "senden"}
-            </button>
-          </div>
-
-          {fehlt.length ? <div style={{ fontSize: 12, color: "#8a2b2b", marginBottom: 8 }}>Es fehlt noch: {fehlt.join(", ")}</div> : null}
-          {status ? <div style={{ fontSize: 11, color: "#8a8a90", marginBottom: 8 }}>{status}</div> : null}
-          {personen.allein ? <div style={{ fontSize: 11, color: "#8a8a90", marginBottom: 8 }}>Nur sie im Bild.</div> : null}
-
-          <div style={{ marginTop: 10, borderRadius: 10, overflow: "hidden", background: "#efeff2", aspectRatio: format.replace(":", " / ") }}>
-            {bild ? (
-              <SignedImage image={bild} className="h-full w-full object-contain" />
-            ) : (
-              <div style={{ display: "grid", placeItems: "center", height: "100%", fontSize: 12, color: "#8a8a90" }}>
-                noch kein Bild
-              </div>
-            )}
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Button type="button" onClick={run} disabled={busy}>
+            {busy ? "Läuft …" : "Senden"}
+          </Button>
+          <span style={HILFE}>
+            {cost ? `ca. ${cost.credits ?? "?"} Credits für ${plan} Bild(er)` : `${plan} Bild(er)`}
+          </span>
         </div>
       </div>
     </div>
