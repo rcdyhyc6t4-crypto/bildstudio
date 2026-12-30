@@ -8,7 +8,7 @@ import {
   GRENZE, NEG_MAX,
 } from "../../lib/promptNeu.js";
 import {
-  buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds,
+  buildPrompt, buildNeg, vorschauText, fehltListe, pruefe,
 } from "../../lib/promptNeu.js";
 import { pruefePrompt } from "./PromptPruefer.js";
 
@@ -131,6 +131,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
       if (!schluessel) {
         throw new Error("Kein Venice-Schlüssel hinterlegt. Oben rechts auf „Schlüssel fehlt“ klicken und eintragen.");
       }
+      // Nur Parameter, die der Endpunkt kennt: kein reference_images.
       const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${schluessel}` },
@@ -144,7 +145,6 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           cfg_scale: Number(cfg) || 3.5,
           format: "png",
           hide_watermark: true,
-          reference_images: refIds(wahl).map((id) => ({ id })),
         }),
       });
       if (!antwort.ok) {
@@ -157,7 +157,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
                   : antwort.status === 400 ? "Anfrage abgelehnt"
                     : "";
         throw new Error(
-          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · ${modell} ${groesse.width}×${groesse.height}${roh ? ` · ${roh.slice(0, 160)}` : ""}`
+          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · ${modell} ${groesse.width}×${groesse.height}${roh ? ` · ${roh.slice(0, 200)}` : ""}`
         );
       }
       const daten = await antwort.json();
