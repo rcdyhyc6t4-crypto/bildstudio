@@ -29,19 +29,14 @@ const bild = (b) => ({
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
-// Zweiter Weg, falls am Set keine ids hängen: über den Namen.
-const NAMENSFELDER = ["person", "person_name", "name_person", "identity_name", "set_name"];
+// Der Name steht als Wort im Bildnamen, z. B. "Referenz Lea · Ganzkörper 1".
 const passtZuName = (b, name) => {
   const person = norm(name);
   if (!person) return false;
-  return NAMENSFELDER.some((feld) => {
-    const wert = b[feld];
-    if (Array.isArray(wert)) return wert.map(norm).includes(person);
-    return norm(wert) === person;
-  });
+  const woerter = norm(b.name).split(/[^a-zäöüß0-9]+/i);
+  return woerter.includes(person);
 };
 
-// Lädt eine Liste von ids als Bilder, einzeln und fehlertolerant.
 const holeBilder = async (ids) => {
   const raus = [];
   for (const id of ids) {
@@ -126,11 +121,11 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
     queryFn: () => holeBilder(ihreIds),
   });
 
-  // Erst über die ids am Set, sonst über den Namen.
+  // Erst über die ids am Set, sonst über den Namen im Bildnamen.
   const sieBilder = useMemo(() => {
     if (!wahl?.sieSet) return [];
     const direkt = (ihreDaten ?? []).filter((b) => b.file_uri);
-    const quelle = direkt.length ? direkt : alleBilder.filter((b) => passtZuName(b, wahl.sieSet.name) && b.file_uri);
+    const quelle = direkt.length ? direkt : alleBilder.filter((b) => b.file_uri && passtZuName(b, wahl.sieSet.name));
     const markiert = quelle.filter((b) => b.ref === true);
     return markiert.length ? markiert : quelle;
   }, [ihreDaten, alleBilder, wahl?.sieSet]);
