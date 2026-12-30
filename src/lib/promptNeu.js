@@ -34,8 +34,24 @@ export const NEGEINZEL = [
   "exactly one man and one woman",
 ];
 
+export const NEGALLEIN = [
+  "no second man",
+  "no man in frame",
+  "no penis in frame",
+  "no male body at the edge",
+  "exactly one woman in frame",
+];
+
 export const NEGKOPF = ["no second head", "no second woman", "exactly two heads in frame"];
 export const NEGKUSS = ["no kissing mouths", "no face to face kiss", "no mouth on her mouth"];
+
+export const NEGMUND = [
+  "no penis outside her mouth",
+  "no glans only at the lips",
+  "no tongue only on the tip",
+  "no shaft in front of her face instead of in her mouth",
+  "no closed lips over the glans",
+];
 
 export const NEGEINFUHR = [
   "no shaft lying flat on her belly",
@@ -135,7 +151,7 @@ const LOCH = { v: "her vagina", a: "her anus", m: "her mouth" };
 export const einfuhrSatz = (tiefe, loch = "v") => {
   const l = LOCH[loch] || LOCH.v;
   const t = Number(tiefe) || 0;
-  if (loch === "m") return "lips behind the glans, shaft halfway in her mouth, her hand at the base of the shaft";
+  if (loch === "m") return "lips sealed behind the glans, shaft halfway inside her mouth, her hand at the base of the shaft";
   if (t === 0) return `glans resting at the entrance of ${l}, nothing inside`;
   if (t === 1) return `glans and front half inside ${l}, back half outside, no gap between pelvis and body`;
   if (t === 2) return `shaft inside ${l} to the base, his pelvis flat against her, only the testicles outside, no gap`;
@@ -184,15 +200,20 @@ export const fingerSatz = ({ wer, hand, loch, anzahl }) => {
 };
 
 // ---------------------------------------------------------------- Haende
-export const haendeText = ({ fingerAktiv = false, quelle = 2, sieHand = null }) => {
+export const haendeText = ({ fingerAktiv = false, quelle = 2, sieHand = null, allein = false }) => {
   const teile = [];
   if (fingerAktiv) {
     const frei = sieHand === "l" ? "right" : "left";
     teile.push(`her fingering hand stays between the legs, her ${frei} hand rests on her thigh`);
+  } else if (allein) {
+    teile.push("her left hand braced, her right hand on her thigh");
   } else {
     teile.push("her left hand braced, her right hand on her thigh");
   }
-  if (quelle === 1) teile.push("his left hand holds the phone, his right hand on her hip");
+  if (allein) {
+    if (quelle === 1) teile.push("his left hand holds the phone, his right hand out of frame");
+    else teile.push("her free hand stays on her body, no man's hand in frame");
+  } else if (quelle === 1) teile.push("his left hand holds the phone, his right hand on her hip");
   else if (quelle === 3) teile.push("her free hand holds the phone, his right hand on her hip");
   else teile.push("his right hand on her hip, his left hand braced");
   teile.push("no hand unused");
@@ -316,8 +337,8 @@ export const squirtSatz = (id) => SQUIRT.find((s) => s.id === id)?.text || "";
 
 // ---------------------------------------------------------------- Handlungen
 export const AKTE = [
-  { id: "blasen", label: "Sie kniet vor dir, Penis im Mund", k: ["kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: "sie", loch: "m", tiefe: true,
-    text: "she has his penis in her mouth, lips behind the glans, shaft wet, tongue on the underside, her hand at the base of the shaft" },
+  { id: "blasen", label: "Sie kniet vor dir, Penis im Mund", k: ["kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: "sie", loch: "m", tiefe: false,
+    text: "her mouth around his shaft, lips sealed behind the glans, shaft inside her mouth, tongue pressed to the underside, her hand at the base of the shaft" },
   { id: "lecken", label: "Du leckst sie", k: ["lie", "kante", "sitz_hoch"], hand: null, mund: "er", loch: null, tiefe: false,
     text: "his mouth on her vulva, lips around the clitoris, tongue flat over it" },
   { id: "neunundsechzig", label: "69, sie liegt verkehrt herum über dir", k: ["lie"], nurHaltung: "neunundsechzig", hand: null, mund: "beide", loch: null, tiefe: false,
@@ -393,6 +414,15 @@ export const quellenFuer = (wahl) => {
   if (!a || a.mund !== "sie") raus.push(3);
   return raus;
 };
+
+// ---------------------------------------------------------------- Allein oder mit ihm
+// Nur Handlungen, die sie mit der eigenen Hand macht, gehen auch ohne ihn im Bild.
+export const ALLEIN_FUER = ["fingern_v", "fingern_a", "masturbiert", "solo"];
+
+export const spielartenFuer = (aktId) =>
+  aktId && ALLEIN_FUER.includes(aktId)
+    ? [{ id: "paar", label: "mit mir im Bild" }, { id: "allein", label: "sie allein" }]
+    : [];
 
 // ---------------------------------------------------------------- Sichtbarkeit
 export const SICHTBAR = {
@@ -523,7 +553,7 @@ export const machbarkeit = (aktId, ortId, haltungId) => {
 // ---------------------------------------------------------------- Auswahl und Satzbau
 export const leereWahl = () => ({
   ort: null, haltung: null, akt: null, tiefe: 1, loch: "v", cam: "ich_koerper",
-  quelle: 1, hand: "r", anzahl: 2, toy: null,
+  quelle: 1, hand: "r", anzahl: 2, toy: null, spielart: "paar",
   ausdruck: null, sperma: null, squirt: null,
   bilder: [], meine: [], sieSet: null,
 });
@@ -533,20 +563,20 @@ export const refIds = (wahl) => {
   return [...new Set(ids)].filter(Boolean);
 };
 
+const allein = (wahl) => wahl?.spielart === "allein";
+
 export const refsText = (wahl) => {
-  const teile = [
-    "bodies and skin only from the picked reference images",
-    "one woman and one man",
-    "nobody else behind her",
-    "both shaved smooth",
-  ];
-  if (wahl?.akt === "solo") teile.push("he is only the camera");
+  const teile = ["bodies and skin only from the picked reference images"];
+  if (allein(wahl)) teile.push("one woman only", "nobody else in frame");
+  else teile.push("one woman and one man", "nobody else behind her");
+  teile.push("both shaved smooth");
   return teile.join(", ");
 };
 
 export const personenText = (wahl) => {
   const teile = ["both naked", "skin with pores"];
-  if (wahl?.akt === "solo") teile.push("he is not in frame");
+  if (allein(wahl)) teile.push("he is not in frame", "no man visible", "no penis visible");
+  else if (wahl?.akt === "solo") teile.push("he is not in frame");
   return teile.join(", ");
 };
 
@@ -559,6 +589,7 @@ const kontaktSatz = (wahl) => {
     teile.push(einfuhrSatz(wahl.akt === "anreiben" ? 0 : wahl.tiefe, loch));
   } else if (wahl.akt === "blasen") {
     teile.push(einfuhrSatz(1, "m"));
+    teile.push("mouth full, cheeks slightly hollowed");
   } else if (wahl.akt === "toy_v" || wahl.akt === "toy_a") {
     teile.push(toySatz(wahl.toy));
     if (wahl.tiefe) teile.push(TIEFE_ANKER[wahl.tiefe] || "");
@@ -589,7 +620,7 @@ export const buildPrompt = (wahl) => {
   }
 
   const fingerAktiv = !!wahl?.akt && (wahl.akt.startsWith("fingern") || wahl.akt.startsWith("er_fingert") || wahl.akt === "masturbiert");
-  teile.push(haendeText({ fingerAktiv, quelle: wahl?.quelle, sieHand: wahl.hand }));
+  teile.push(haendeText({ fingerAktiv, quelle: wahl?.quelle, sieHand: wahl.hand, allein: allein(wahl) }));
 
   teile.push(refsText(wahl));
   teile.push(personenText(wahl));
@@ -601,14 +632,15 @@ export const buildPrompt = (wahl) => {
 
 export const buildNeg = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
-  const liste = [...NEGEINZEL];
+  const liste = [...(allein(wahl) ? NEGALLEIN : NEGEINZEL)];
 
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
+  if (wahl?.akt === "blasen") liste.push(...NEGMUND);
   if (a?.tiefe && wahl?.akt !== "anreiben") liste.push(...NEGEINFUHR);
   if (a && (a.id.startsWith("fingern") || a.id.startsWith("er_fingert") || a.id === "masturbiert")) liste.push(...NEGFINGER);
   if (["neunundsechzig", "blasen", "lecken", "sie_an_ihm"].includes(wahl?.akt)) liste.push(...NEGKUSS);
   if (wahl?.akt === "toy_v" || wahl?.akt === "toy_a") liste.push(...NEGTOY, ...NEGDILDO);
-  if (wahl?.akt !== "solo") liste.push(...NEGPENIS);
+  if (wahl?.akt !== "solo" && !allein(wahl)) liste.push(...NEGPENIS);
   liste.push(...NEGACHSE, ...NEGARM);
 
   if (!wahl?.sperma && wahl?.akt !== "masturbiert" && wahl?.akt !== "solo") liste.push(...NEGSPERMA);
@@ -632,8 +664,9 @@ export const vorschauText = (wahl) => {
   const akt = AKTE.find((a) => a.id === wahl?.akt);
   const zeilen = [];
   zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
-  zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr, ${(wahl?.meine || []).length} von dir`);
+  zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr, ${allein(wahl) ? "kein Mann im Bild" : `${(wahl?.meine || []).length} von dir`}`);
   zeilen.push(`Handlung: ${akt?.label || "offen"}`);
+  if (akt && ALLEIN_FUER.includes(akt.id)) zeilen.push(`Personen: ${allein(wahl) ? "sie allein" : "mit dir"}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
   zeilen.push(`Stellung: ${haltung?.label || "offen"}`);
   if (akt?.tiefe && wahl?.akt !== "anreiben") zeilen.push(`Tiefe: ${TIEFE_TEXT[wahl?.tiefe] || "halb"}`);
@@ -653,9 +686,9 @@ export const vorschauText = (wahl) => {
 export const fehltListe = (wahl) => {
   const fehlt = [];
   if (!(wahl?.bilder || []).length) fehlt.push("Bild von ihr");
-  if (!(wahl?.meine || []).length) fehlt.push("dein Bild");
-  if (!wahl?.akt) fehlt.push("Handlung");
+  if (!allein(wahl) && !(wahl?.meine || []).length) fehlt.push("dein Bild");
   if (!wahl?.ort) fehlt.push("Ort");
+  if (!wahl?.akt) fehlt.push("Handlung");
   if (!wahl?.haltung) fehlt.push("Stellung");
   if (wahl?.akt === "toy_v" || wahl?.akt === "toy_a") {
     if (!wahl?.toy) fehlt.push("Toy");
@@ -677,6 +710,7 @@ export const nachziehen = (wahl) => {
     if (!h) neu.haltung = null;
     else if (!HALTUNG_AKTE[h.id]) neu.haltung = null;
   }
+  if (neu.spielart === "allein" && !ALLEIN_FUER.includes(neu.akt)) neu.spielart = "paar";
   if (neu.akt) neu.cam = kameraNach(neu.akt, neu.cam, CAMS);
   const q = quellenFuer(neu);
   if (!q.includes(neu.quelle)) neu.quelle = q[0];
@@ -687,8 +721,9 @@ export const nachziehen = (wahl) => {
 export const BLOECKE = [
   { id: "bilder", label: "Ihr Bild" },
   { id: "meine", label: "Dein Bild" },
-  { id: "art", label: "Handlung" },
   { id: "ort", label: "Ort" },
+  { id: "art", label: "Handlung" },
+  { id: "spielart", label: "Allein oder mit mir" },
   { id: "haltung", label: "Stellung" },
   { id: "tiefe", label: "Tiefe" },
   { id: "ausdruck", label: "Ausdruck" },
@@ -712,8 +747,8 @@ export const ANSCHNITT = [
 
 export const ANSCHNITT_TEXT = { ganz: "ganze Figur im Bild", halb: "halber Koerper im Bild", stelle: "nur die Stelle im Bild" };
 export const BILD = { ganz: "ganze Figur", halb: "halber Koerper", stelle: "nur die Stelle" };
-export const SPIELART = [{ id: "paar", label: "mit ihm" }, { id: "solo", label: "sie allein" }];
-export const SPIELART_TEXT = { paar: "mit ihm", solo: "sie allein" };
+export const SPIELART = [{ id: "paar", label: "mit ihm" }, { id: "allein", label: "sie allein" }];
+export const SPIELART_TEXT = { paar: "mit ihm", allein: "sie allein" };
 export const WINKEL = CAMS;
 
 export const ACHSE = [
