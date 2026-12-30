@@ -133,12 +133,8 @@ export default function PromptStudio() {
           {personen.allein ? <div style={{ fontSize: 11, color: "#8a8a90" }}>Sie allein, kein Mann.</div> : null}
 
           <div style={{ marginTop: 10, borderRadius: 10, overflow: "hidden", background: "#efeff2", aspectRatio: format.replace(":", " / ") }}>
-            {ergebnis?.file_url || ergebnis?.url ? (
-              <SignedImage
-                src={ergebnis.file_url || ergebnis.url}
-                alt=""
-                style={{ width: "100%", height: "100%", objectFit: "contain" }}
-              />
+            {ergebnis ? (
+              <SignedImage asset={ergebnis} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
             ) : (
               <div style={{ display: "grid", placeItems: "center", height: "100%", fontSize: 12, color: "#8a8a90" }}>
                 noch kein Bild
