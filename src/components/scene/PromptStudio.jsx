@@ -146,12 +146,22 @@ export default function PromptStudio() {
   const fehlt = wahl ? fehltListe(wahl) : [];
 
   return (
-    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(320px, 1fr) minmax(360px, 1.2fr)", alignItems: "start" }}>
-      <div>
+    <div
+      style={{
+        display: "grid",
+        gap: 14,
+        gridTemplateColumns: "minmax(320px, 1fr) minmax(360px, 1.2fr)",
+        alignItems: "stretch",
+        height: "100%",
+        minHeight: "calc(100vh - 130px)",
+        minWidth: 0,
+      }}
+    >
+      <div style={{ minHeight: 0, overflowY: "auto", paddingRight: 6, paddingBottom: 28 }}>
         <PromptBaukasten wahl={wahl} setWahl={setWahl} onPersonen={() => {}} />
       </div>
 
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: "auto", paddingRight: 6, paddingBottom: 28 }}>
         <div style={{ ...KARTE, minHeight: 260, display: "grid", placeItems: "center", background: "#f4f4f6" }}>
           {busy ? (
             <span style={HILFE}>Läuft …</span>
