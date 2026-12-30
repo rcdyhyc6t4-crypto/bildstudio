@@ -26,12 +26,14 @@ const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, back
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90" };
 
-const verknuepft = (b, set) =>
+const gehoert = (b, set) =>
   (set?.ref_ids ?? []).includes(b.id) ||
   (set?.asset_ids ?? []).includes(b.id) ||
   b.set_id === set?.id ||
   b.identity_set_id === set?.id ||
-  b.identity_set === set?.id;
+  b.identity_set === set?.id ||
+  b.set === set?.id ||
+  b.person === set?.name;
 
 const bild = (b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url });
 
@@ -54,9 +56,10 @@ export default function PromptStudio() {
   useEffect(() => { setPrompt(wahl ? buildPrompt(wahl) : ""); }, [wahl]);
   useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
 
-  const { data: bildData } = useQuery({
-    queryKey: ["image-assets"],
+  const { data: bildData, isLoading } = useQuery({
+    queryKey: ["image-assets", 200],
     queryFn: () => base44.entities.ImageAsset.list({ limit: 200 }),
+    staleTime: 120_000,
   });
 
   const alle = useMemo(() => {
@@ -64,16 +67,22 @@ export default function PromptStudio() {
     return liste.sort((a, b) => String(b.created_date ?? "").localeCompare(String(a.created_date ?? "")));
   }, [bildData]);
 
-  const auswahl = useMemo(() => {
-    if (!nurIhre || !wahl?.sieSet) return alle;
-    return alle.filter((b) => verknuepft(b, wahl.sieSet));
-  }, [alle, nurIhre, wahl?.sieSet]);
+  // Nur was in der Bibliothek von Hand als Referenz markiert wurde.
+  const markiert = useMemo(() => alle.filter((b) => b.ref === true), [alle]);
+
+  const ihre = useMemo(() => {
+    if (!wahl?.sieSet) return [];
+    return markiert.filter((b) => gehoert(b, wahl.sieSet));
+  }, [markiert, wahl?.sieSet]);
+
+  const ohneTreffer = Boolean(nurIhre && wahl?.sieSet && !ihre.length);
+  const auswahl = nurIhre && ihre.length ? ihre : markiert;
 
   const seine = useMemo(() => {
     if (wahl?.spielart === "paar") return [];
     const ids = wahl?.erSet?.ref_ids ?? [];
-    return alle.filter((b) => ids.includes(b.id)).slice(0, 2);
-  }, [alle, wahl?.spielart, wahl?.erSet]);
+    return markiert.filter((b) => ids.includes(b.id)).slice(0, 2);
+  }, [markiert, wahl?.spielart, wahl?.erSet]);
 
   const plan = bilder.length + (wahl?.spielart === "paar" ? 0 : seine.length);
 
@@ -162,11 +171,13 @@ export default function PromptStudio() {
       </div>
 
       <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: "auto", paddingRight: 6, paddingBottom: 28 }}>
-        <div style={{ ...KARTE, minHeight: 260, display: "grid", placeItems: "center", background: "#f4f4f6" }}>
+        <div style={{ ...KARTE, height: "46vh", minHeight: 240, display: "grid", placeItems: "center", background: "#f4f4f6", overflow: "hidden", padding: 6 }}>
           {busy ? (
             <span style={HILFE}>Läuft …</span>
           ) : result?.image ? (
-            <img src={result.image} alt="Ergebnis" style={{ maxWidth: "100%", borderRadius: 8 }} />
+            <a href={result.image} target="_blank" rel="noreferrer" style={{ display: "grid", placeItems: "center", width: "100%", height: "100%" }}>
+              <img src={result.image} alt="Ergebnis" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 6 }} />
+            </a>
           ) : (
             <span style={HILFE}>Noch kein Ergebnis.</span>
           )}
@@ -188,13 +199,18 @@ export default function PromptStudio() {
 
         <div style={KARTE}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-            <div style={LABEL}>Bilder aus der Bibliothek</div>
+            <div style={LABEL}>Referenzbilder aus der Bibliothek</div>
             <label style={{ ...HILFE, marginLeft: "auto", display: "flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
               <input type="checkbox" checked={nurIhre} onChange={(e) => setNurIhre(e.target.checked)} />
               nur ihre
             </label>
           </div>
-          <div style={HILFE}>Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.</div>
+          <div style={HILFE}>Nur Bilder mit gesetztem Referenz-Haken. Das erste angetippte ist die Basis, die nächsten drei sind Referenzen.</div>
+          {ohneTreffer ? (
+            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>
+              Bei dieser Frau ist nichts markiert, es werden alle markierten Bilder gezeigt.
+            </div>
+          ) : null}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
             {auswahl.map((b) => {
               const stelle = bilder.findIndex((x) => x.id === b.id);
@@ -219,11 +235,12 @@ export default function PromptStudio() {
                 </div>
               );
             })}
-            {!auswahl.length ? <span style={HILFE}>Keine Bilder gefunden.</span> : null}
+            {isLoading ? <span style={HILFE}>Bilder werden geladen …</span> : null}
+            {!isLoading && !auswahl.length ? <span style={HILFE}>Keine Bilder mit Referenz-Haken gefunden.</span> : null}
           </div>
           {seine.length ? (
             <div style={{ ...HILFE, marginTop: 8 }}>
-              Deine {seine.length} Bild(er) laufen automatisch als Referenz mit.
+              Deine {seine.length} markierte(s) Bild(er) laufen automatisch als Referenz mit.
             </div>
           ) : null}
         </div>
