@@ -27,6 +27,8 @@ const ANATOMIE = [
   "six fingers", "missing fingers", "extra penis", "two penises", "duplicate torso",
 ];
 
+const NAMENSFELDER = ["person", "person_name", "name_person", "identity_name", "set_name"];
+
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90" };
@@ -34,25 +36,14 @@ const GRUPPE = { ...LABEL, marginTop: 8, marginBottom: 4 };
 
 const norm = (v) => String(v ?? "").trim().toLowerCase();
 
-// Zuordnung: erst über den Namen, dann über ids.
-const gehoert = (b, set) => {
-  const person = norm(set?.name);
-  if (person) {
-    const felder = [b.person, b.person_name, b.identity_name, b.name_person, b.set_name, b.name];
-    const treffer = felder.some((f) =>
-      Array.isArray(f) ? f.map(norm).includes(person) : norm(f) === person
-    );
-    if (treffer) return true;
-  }
-  return (
-    (set?.ref_ids ?? []).includes(b.id) ||
-    (set?.asset_ids ?? []).includes(b.id) ||
-    b.set_id === set?.id ||
-    b.identity_set_id === set?.id ||
-    b.identity_set === set?.id ||
-    b.set === set?.id
-  );
-};
+const namenVon = (b) =>
+  NAMENSFELDER.flatMap((feld) => {
+    const wert = b[feld];
+    if (Array.isArray(wert)) return wert.map(norm);
+    return [norm(wert)];
+  }).filter(Boolean);
+
+const passtZu = (b, person) => namenVon(b).includes(person);
 
 const bild = (b) => ({
   ...b,
@@ -66,6 +57,7 @@ export default function PromptStudio() {
   const queryClient = useQueryClient();
   const [wahl, setWahl] = useState(START);
   const [bilder, setBilder] = useState([]);
+  const [ichName, setIchName] = useState("");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [prompt, setPrompt] = useState("");
@@ -87,16 +79,40 @@ export default function PromptStudio() {
 
   const alle = useMemo(() => zeilen(bildData).map(bild).filter((b) => b.file_uri), [bildData]);
 
-  // Nur zugeordnete Bilder benannter Personen, markierte zuerst.
-  const vonPerson = (set) => {
-    if (!set || !norm(set.name)) return [];
-    const zu = alle.filter((b) => gehoert(b, set));
+  // Alle Personennamen, die in der Bibliothek vergeben sind.
+  const namenBild = useMemo(() => {
+    const sammlung = new Set();
+    for (const b of alle) {
+      for (const feld of NAMENSFELDER) {
+        const wert = b[feld];
+        const liste = Array.isArray(wert) ? wert : [wert];
+        for (const n of liste) {
+          const sauber = String(n ?? "").trim();
+          if (sauber) sammlung.add(sauber);
+        }
+      }
+    }
+    return [...sammlung].sort((a, b) => a.localeCompare(b, "de"));
+  }, [alle]);
+
+  // Er schlägt sich selbst vor, sobald etwas passt.
+  useEffect(() => {
+    if (ichName) return;
+    const kandidat =
+      wahl?.erSet?.name || namenBild.find((n) => norm(n) !== norm(wahl?.sieSet?.name));
+    if (kandidat) setIchName(kandidat);
+  }, [wahl?.erSet, wahl?.sieSet, namenBild, ichName]);
+
+  // Nur zugeordnete Bilder, markierte zuerst.
+  const bilderVon = (person) => {
+    if (!person) return [];
+    const zu = alle.filter((b) => passtZu(b, norm(person)));
     const markiert = zu.filter((b) => b.ref === true);
     return markiert.length ? markiert : zu;
   };
 
-  const ihreBilder = useMemo(() => vonPerson(wahl?.sieSet), [alle, wahl?.sieSet]);
-  const seineBilder = useMemo(() => vonPerson(wahl?.erSet), [alle, wahl?.erSet]);
+  const ihreBilder = useMemo(() => bilderVon(wahl?.sieSet?.name), [alle, wahl?.sieSet]);
+  const seineBilder = useMemo(() => bilderVon(ichName), [alle, ichName]);
 
   const seineGewaehlt = useMemo(
     () => bilder.some((b) => seineBilder.some((s) => s.id === b.id)),
@@ -279,11 +295,23 @@ export default function PromptStudio() {
             <div style={HILFE}>{wahl?.sieSet ? "Keine zugeordneten Bilder." : "Erst eine Frau wählen."}</div>
           )}
 
-          <div style={GRUPPE}>{wahl?.erSet ? `Du · ${wahl.erSet.name}` : "Du"}</div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+            <div style={GRUPPE}>Du</div>
+            <select
+              value={ichName}
+              onChange={(e) => setIchName(e.target.value)}
+              style={{ marginLeft: "auto", fontSize: 11, padding: "3px 5px", borderRadius: 6, border: "1px solid #d8d8dd", background: "#fff" }}
+            >
+              <option value="">— wählen —</option>
+              {namenBild.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
           {seineBilder.length ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(seineBilder)}</div>
           ) : (
-            <div style={HILFE}>{wahl?.erSet ? "Keine zugeordneten Bilder." : "Kein Mann hinterlegt."}</div>
+            <div style={HILFE}>{ichName ? "Zu diesem Namen ist kein Bild zugeordnet." : "Namen wählen."}</div>
           )}
           {ohneIhn ? (
             <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 6 }}>
