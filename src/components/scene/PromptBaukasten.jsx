@@ -1,4 +1,5 @@
 import { Component, useEffect, useMemo, useState } from "react";
+import { base44 } from "@/api/base44Client";
 import {
   ORTE, HALTUNGEN, AKTE, CAMS, QUELLEN,
   akteFuer, haltungenFuer, kamerasFuer, kamerasSortiert, istEdge,
@@ -9,7 +10,7 @@ import {
   leereWahl, buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds, nachziehen,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v45";
+const SPEICHER = "baukasten_wahl_v47";
 const TEXT = "#1d1d1f";
 const LEISE = "#6b6b70";
 const RAND = "#e2e2e6";
@@ -26,11 +27,7 @@ const lese = (s, ...felder) => {
 const istFrau = (s) => ["frau", "weiblich", "woman", "female", "f", "sie"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
 const istMann = (s) => ["mann", "männlich", "maennlich", "man", "male", "m", "er"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
 const name = (s) => s?.label || s?.name || s?.titel || "Person";
-
-const alsSatz = (p) => {
-  const ids = Array.isArray(p?.ref_ids) && p.ref_ids.length ? p.ref_ids : p?.url ? [p.id] : [];
-  return { id: p.id, label: name(p), ref_ids: ids, url: p?.url || null };
-};
+const url = (b) => b?.file_url || b?.url || null;
 
 const laden = () => {
   try {
@@ -68,6 +65,27 @@ const Feld = ({ titel, hinweis, children }) => (
     {hinweis ? <div style={{ fontSize: 12, color: "#9a9aa0", marginBottom: 8 }}>{hinweis}</div> : null}
     <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>{children}</div>
   </section>
+);
+
+const Bild = ({ b, aktiv, onClick, gesperrt }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={gesperrt}
+    style={{
+      padding: 0,
+      width: 60,
+      border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
+      borderRadius: 8,
+      overflow: "hidden",
+      background: "#f5f5f7",
+      cursor: gesperrt ? "default" : "pointer",
+      position: "relative",
+      opacity: gesperrt ? 0.7 : 1,
+    }}
+  >
+    <img src={url(b)} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} />
+  </button>
 );
 
 const KameraBild = ({ klasse }) => {
@@ -167,11 +185,34 @@ class Schutz extends Component {
   }
 }
 
-function Baukasten({ personen = [], saetze = [], onSend }) {
+function Baukasten({ saetze = [], onSend }) {
   const [wahl, setWahl] = useState(laden);
   const [offen, setOffen] = useState(false);
+  const [personen, setPersonen] = useState([]);
+  const [ladeFehler, setLadeFehler] = useState(null);
+  const [sieBilder, setSieBilder] = useState([]);
+  const [mannBild, setMannBild] = useState(null);
 
-  const alle = useMemo(() => [...(personen || []), ...(saetze || [])].filter(Boolean), [personen, saetze]);
+  useEffect(() => {
+    let weg = false;
+    (async () => {
+      try {
+        const liste = await base44.entities.IdentitySet.list();
+        if (!weg) setPersonen(Array.isArray(liste) ? liste : []);
+      } catch (e) {
+        if (!weg) {
+          setPersonen(saetze || []);
+          setLadeFehler(String(e?.message || e));
+        }
+      }
+    })();
+    return () => {
+      weg = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const alle = useMemo(() => personen.filter(Boolean), [personen]);
   const maenner = useMemo(() => alle.filter(istMann), [alle]);
   const frauen = useMemo(() => {
     const f = alle.filter(istFrau);
@@ -179,14 +220,59 @@ function Baukasten({ personen = [], saetze = [], onSend }) {
   }, [alle]);
 
   const standard = useMemo(() => frauen.find((p) => p.is_default) || frauen[0] || null, [frauen]);
-  const erBild = useMemo(() => {
-    const m = maenner.find((p) => p.is_default) || maenner[0];
-    return m?.ref_ids?.[0] || m?.url ? m?.ref_ids?.[0] || m?.id || null : null;
-  }, [maenner]);
+  const mann = useMemo(() => maenner.find((p) => p.is_default) || maenner[0] || null, [maenner]);
 
   useEffect(() => {
-    setWahl((w) => nachziehen({ ...w, erBild, sieSet: w.sieSet || (standard ? alsSatz(standard) : null) }));
-  }, [standard, erBild]);
+    setWahl((w) => nachziehen({ ...w, sieSet: w.sieSet || standard || null }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [standard?.id]);
+
+  useEffect(() => {
+    const id = mann?.ref_ids?.[0];
+    if (!id) return;
+    setWahl((w) => (w.erBild ? w : nachziehen({ ...w, erBild: id })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mann?.id]);
+
+  useEffect(() => {
+    let weg = false;
+    const ids = (mann?.ref_ids || []).slice(0, 1);
+    if (!ids.length) {
+      setMannBild(null);
+      return;
+    }
+    (async () => {
+      try {
+        const b = await base44.entities.ImageAsset.get(ids[0]);
+        if (!weg) setMannBild(b || null);
+      } catch {
+        if (!weg) setMannBild(null);
+      }
+    })();
+    return () => {
+      weg = true;
+    };
+  }, [mann?.id]);
+
+  useEffect(() => {
+    let weg = false;
+    const ids = wahl.sieSet?.ref_ids || [];
+    if (!ids.length) {
+      setSieBilder([]);
+      return;
+    }
+    (async () => {
+      try {
+        const roh = await Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)));
+        if (!weg) setSieBilder(roh.filter(Boolean));
+      } catch {
+        if (!weg) setSieBilder([]);
+      }
+    })();
+    return () => {
+      weg = true;
+    };
+  }, [wahl.sieSet?.id, (wahl.sieSet?.ref_ids || []).join(",")]);
 
   useEffect(() => {
     try {
@@ -197,6 +283,10 @@ function Baukasten({ personen = [], saetze = [], onSend }) {
   }, [wahl]);
 
   const setze = (patch) => setWahl((w) => nachziehen({ ...w, ...patch }));
+
+  const waehleFrau = (p) => setWahl((w) => nachziehen({ ...w, sieSet: { ...p, ref_ids: p.ref_ids || [] } }));
+  const nurDiesesBild = (b) => setWahl((w) => nachziehen({ ...w, sieSet: { ...w.sieSet, ref_ids: [b.id] } }));
+  const alleBilder = (p) => setWahl((w) => nachziehen({ ...w, sieSet: { ...w.sieSet, ref_ids: p.ref_ids || [] } }));
 
   const setOrt = (id) => setWahl((w) => nachziehen({ ...w, ort: id, haltung: null, akt: null }));
   const setHaltung = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null }));
@@ -244,41 +334,39 @@ function Baukasten({ personen = [], saetze = [], onSend }) {
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <Feld titel="Personen" hinweis={frauen.length ? null : "Keine Personen in den Referenzen gefunden."}>
-        {frauen.map((p) => {
-          const aktiv = wahl.sieSet?.id === p.id;
-          const bild = p.url || null;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setze({ sieSet: alsSatz(p) })}
-              style={{
-                padding: bild ? 0 : "7px 11px",
-                width: bild ? 64 : "auto",
-                borderRadius: 8,
-                border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
-                background: aktiv ? "#fff1e8" : "#f5f5f7",
-                color: TEXT,
-                fontSize: 13,
-                cursor: "pointer",
-                overflow: "hidden",
-                position: "relative",
-                textAlign: "left",
-              }}
-            >
-              {bild ? <img src={bild} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} /> : name(p)}
-              {aktiv ? (
-                <span style={{ position: "absolute", left: 3, bottom: 3, fontSize: 9, background: AKZENT, color: "#fff", borderRadius: 4, padding: "1px 3px" }}>
-                  aktiv
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-        <div style={{ fontSize: 12.5, color: erBild ? "#2f7a4a" : "#a56a20", width: "100%", marginTop: 4 }}>
-          {erBild ? "Dein Bild: automatisch, einmal" : "Keine eigene Person in den Referenzen gefunden"}
-        </div>
+      <Feld titel="Frau" hinweis={frauen.length ? null : ladeFehler ? `Laden fehlgeschlagen: ${ladeFehler}` : "Keine Frau in den Referenzen gefunden."}>
+        {frauen.map((p) => (
+          <Knopf key={p.id} aktiv={wahl.sieSet?.id === p.id} onClick={() => waehleFrau(p)}>
+            {name(p)}
+          </Knopf>
+        ))}
+      </Feld>
+
+      {sieBilder.length ? (
+        <Feld titel="Ihre Referenzen" hinweis="Ein Klick nimmt nur dieses Bild.">
+          {sieBilder.map((b) => (
+            <Bild
+              key={b.id}
+              b={b}
+              aktiv={(wahl.sieSet?.ref_ids || []).length === 1 && (wahl.sieSet?.ref_ids || [])[0] === b.id}
+              onClick={() => nurDiesesBild(b)}
+            />
+          ))}
+          {(wahl.sieSet?.ref_ids || []).length < (wahl.sieSet?.asset_ids || []).length ? (
+            <Knopf onClick={() => alleBilder(wahl.sieSet)}>alle</Knopf>
+          ) : null}
+        </Feld>
+      ) : wahl.sieSet ? (
+        <Feld titel="Ihre Referenzen">
+          <span style={{ fontSize: 12.5, color: "#a56a20" }}>An diesem Satz ist kein Bild als Referenz markiert.</span>
+        </Feld>
+      ) : null}
+
+      <Feld titel="Deine Referenz">
+        {mannBild ? <Bild b={mannBild} aktiv gesperrt /> : null}
+        <span style={{ fontSize: 12.5, color: mannBild ? "#6b6b70" : "#a56a20", width: "100%" }}>
+          {mann ? `${name(mann)} · automatisch, einmal` : "Keine eigene Person in den Referenzen gefunden."}
+        </span>
       </Feld>
 
       <Feld titel="Ort">
