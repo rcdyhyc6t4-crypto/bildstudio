@@ -9,7 +9,7 @@ import {
   leereWahl, buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds, nachziehen,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v43";
+const SPEICHER = "baukasten_wahl_v45";
 const TEXT = "#1d1d1f";
 const LEISE = "#6b6b70";
 const RAND = "#e2e2e6";
@@ -25,7 +25,12 @@ const lese = (s, ...felder) => {
 
 const istFrau = (s) => ["frau", "weiblich", "woman", "female", "f", "sie"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
 const istMann = (s) => ["mann", "männlich", "maennlich", "man", "male", "m", "er"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
-const name = (s) => s?.label || s?.name || s?.titel || "Satz";
+const name = (s) => s?.label || s?.name || s?.titel || "Person";
+
+const alsSatz = (p) => {
+  const ids = Array.isArray(p?.ref_ids) && p.ref_ids.length ? p.ref_ids : p?.url ? [p.id] : [];
+  return { id: p.id, label: name(p), ref_ids: ids, url: p?.url || null };
+};
 
 const laden = () => {
   try {
@@ -162,29 +167,26 @@ class Schutz extends Component {
   }
 }
 
-function Baukasten({ saetze = [], onSend }) {
+function Baukasten({ personen = [], saetze = [], onSend }) {
   const [wahl, setWahl] = useState(laden);
   const [offen, setOffen] = useState(false);
 
-  const alle = useMemo(() => (saetze || []).filter(Boolean), [saetze]);
+  const alle = useMemo(() => [...(personen || []), ...(saetze || [])].filter(Boolean), [personen, saetze]);
+  const maenner = useMemo(() => alle.filter(istMann), [alle]);
   const frauen = useMemo(() => {
     const f = alle.filter(istFrau);
-    return f.length ? f : alle;
+    return f.length ? f : alle.filter((p) => !istMann(p));
   }, [alle]);
-  const maenner = useMemo(() => alle.filter(istMann), [alle]);
 
-  const standard = useMemo(() => frauen.find((s) => s.is_default) || frauen[0] || null, [frauen]);
+  const standard = useMemo(() => frauen.find((p) => p.is_default) || frauen[0] || null, [frauen]);
   const erBild = useMemo(() => {
-    const m = maenner.find((s) => s.is_default) || maenner[0];
-    return m?.ref_ids?.[0] || m?.asset_ids?.[0] || null;
+    const m = maenner.find((p) => p.is_default) || maenner[0];
+    return m?.ref_ids?.[0] || m?.url ? m?.ref_ids?.[0] || m?.id || null : null;
   }, [maenner]);
 
   useEffect(() => {
-    setWahl((w) => {
-      const gewaehlt = frauen.some((s) => s.id === w?.sieSet?.id);
-      return nachziehen({ ...w, erBild, sieSet: gewaehlt ? w.sieSet : standard });
-    });
-  }, [frauen, standard, erBild]);
+    setWahl((w) => nachziehen({ ...w, erBild, sieSet: w.sieSet || (standard ? alsSatz(standard) : null) }));
+  }, [standard, erBild]);
 
   useEffect(() => {
     try {
@@ -242,18 +244,40 @@ function Baukasten({ saetze = [], onSend }) {
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <Feld titel="Personen">
-        {frauen.length ? (
-          frauen.map((s) => (
-            <Knopf key={s.id} aktiv={wahl.sieSet?.id === s.id} onClick={() => setze({ sieSet: s })}>
-              {name(s)}
-            </Knopf>
-          ))
-        ) : (
-          <div style={{ fontSize: 12.5, color: "#a56a20" }}>Keine Sätze übergeben.</div>
-        )}
+      <Feld titel="Personen" hinweis={frauen.length ? null : "Keine Personen in den Referenzen gefunden."}>
+        {frauen.map((p) => {
+          const aktiv = wahl.sieSet?.id === p.id;
+          const bild = p.url || null;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setze({ sieSet: alsSatz(p) })}
+              style={{
+                padding: bild ? 0 : "7px 11px",
+                width: bild ? 64 : "auto",
+                borderRadius: 8,
+                border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
+                background: aktiv ? "#fff1e8" : "#f5f5f7",
+                color: TEXT,
+                fontSize: 13,
+                cursor: "pointer",
+                overflow: "hidden",
+                position: "relative",
+                textAlign: "left",
+              }}
+            >
+              {bild ? <img src={bild} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} /> : name(p)}
+              {aktiv ? (
+                <span style={{ position: "absolute", left: 3, bottom: 3, fontSize: 9, background: AKZENT, color: "#fff", borderRadius: 4, padding: "1px 3px" }}>
+                  aktiv
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
         <div style={{ fontSize: 12.5, color: erBild ? "#2f7a4a" : "#a56a20", width: "100%", marginTop: 4 }}>
-          {erBild ? "Dein Bild: automatisch, einmal" : "Kein eigenes Männerbild gefunden"}
+          {erBild ? "Dein Bild: automatisch, einmal" : "Keine eigene Person in den Referenzen gefunden"}
         </div>
       </Feld>
 
