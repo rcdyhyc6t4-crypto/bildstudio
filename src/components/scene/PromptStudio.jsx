@@ -2,10 +2,13 @@
 import { useEffect, useMemo, useState } from "react";
 import PromptBaukasten from "./PromptBaukasten.jsx";
 import ResultPersons from "./ResultPersons.jsx";
+import { base44 } from "@/api/base44Client";
+import { signedUrl } from "@/lib/signedUrl";
+import { downloadImage } from "@/lib/editorUtils";
 import {
   CAMS, AKTE, ORTE, HALTUNGEN,
   formatFuer, FORMAT, gesichtLage,
-  GRENZE, NEG_MAX,
+  GRENZE, NEG_MAX, refIds,
 } from "../../lib/promptNeu.js";
 import {
   buildPrompt, buildNeg, vorschauText, fehltListe, pruefe,
@@ -55,12 +58,13 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState(null);
   const [bilder, setBilder] = useState([]);
-  const [letzterPrompt, setLetzterPrompt] = useState("");
+  const [aktiv, setAktiv] = useState(0);
   const [modell, setModell] = useState("seedream-v5-5");
   const [stufe, setStufe] = useState("1");
   const [schritte, setSchritte] = useState(28);
   const [cfg, setCfg] = useState(3.5);
   const [modelle, setModelle] = useState([]);
+  const [kann, setKann] = useState({});
   const [modellHinweis, setModellHinweis] = useState("");
 
   const generiert = useMemo(() => (wahl ? buildPrompt(wahl) : ""), [wahl]);
@@ -69,7 +73,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const prompt = manuell ? eigenerText : generiert;
   const neg = manuell ? eigenesNeg : generiertNeg;
 
-  const fehlt = wahl ? fehltListe(wahl) : ["Ort", "Stellung", "Handlung"];
+  const fehlt = wahl ? fehltListe(wahl) : ["Handlung", "Ort", "Stellung"];
   const ok = wahl ? pruefe(wahl).ok : false;
   const format = wahl ? formatFuer(wahl.cam) : "9:16";
   const groesse = masse(format, stufe);
@@ -82,35 +86,44 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   }, [generiert, generiertNeg, manuell]);
 
   useEffect(() => {
-    let aktiv = true;
+    let lebt = true;
     const schluessel = (localStorage.getItem("venice_key") || "").trim();
     if (!schluessel) {
       setModelle([]);
+      setKann({});
       setModellHinweis("kein Schlüssel, Ersatzliste");
-      return () => { aktiv = false; };
+      return () => { lebt = false; };
     }
     fetch("https://api.venice.ai/api/v1/models?type=image", {
       headers: { Authorization: `Bearer ${schluessel}` },
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (!aktiv) return;
+        if (!lebt) return;
         if (!d) {
           setModellHinweis("Modellliste nicht abrufbar, Ersatzliste");
           return;
         }
         const roh = Array.isArray(d) ? d : d.data || d.models || [];
-        const ids = roh.map((m) => (typeof m === "string" ? m : m?.id)).filter(Boolean);
+        const ids = [];
+        const faehig = {};
+        roh.forEach((m) => {
+          const id = typeof m === "string" ? m : m?.id;
+          if (!id) return;
+          ids.push(id);
+          faehig[id] = typeof m === "string" ? {} : (m?.model_spec?.constraints || m?.constraints || {});
+        });
         setModelle(ids);
+        setKann(faehig);
         if (ids.length) {
           setModell(vorwahl(ids));
           setModellHinweis(ids.some((m) => m.toLowerCase().includes("seedream")) ? "" : "kein Seedream im Konto freigeschaltet");
         }
       })
       .catch(() => {
-        if (aktiv) setModellHinweis("Modellliste nicht abrufbar, Ersatzliste");
+        if (lebt) setModellHinweis("Modellliste nicht abrufbar, Ersatzliste");
       });
-    return () => { aktiv = false; };
+    return () => { lebt = false; };
   }, []);
 
   const pruefung = useMemo(() => {
@@ -121,31 +134,50 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
     return [...new Set(h)];
   }, [prompt, neg, wahl]);
 
+  const referenzenSenden = async (aktuelleWahl, kapazitaet) => {
+    const max = Number(kapazitaet?.maxStyleReferences) || 0;
+    const ids = refIds(aktuelleWahl).slice(0, max || 3);
+    if (!ids.length) return [];
+    const dateien = await Promise.all(
+      ids.map((id) => Promise.resolve(base44.entities.ImageAsset.get(id)).then((a) => a?.file_url).catch(() => null))
+    );
+    const urls = await Promise.all(
+      dateien.filter(Boolean).map((uri) => signedUrl(uri).catch(() => null))
+    );
+    return urls.filter(Boolean).map((image) => ({ image, strength: 0.5 }));
+  };
+
   const senden = async () => {
     if (!ok || !prompt || laeuft) return;
     setLaeuft(true);
     setFehler(null);
-    setLetzterPrompt(prompt);
     try {
       const schluessel = (localStorage.getItem("venice_key") || "").trim().replace(/^["']|["']$/g, "");
       if (!schluessel) {
-        throw new Error("Kein Venice-Schlüssel hinterlegt. Oben rechts auf „Schlüssel fehlt“ klicken und eintragen.");
+        throw new Error("Kein Venice-Schlüssel hinterlegt. Oben auf „Schlüssel fehlt“ klicken und eintragen.");
       }
-      // Nur Parameter, die der Endpunkt kennt: kein reference_images.
+      const kapazitaet = kann[modell] || {};
+      const koerper = {
+        model: modell,
+        prompt,
+        negative_prompt: neg,
+        width: groesse.width,
+        height: groesse.height,
+        steps: Number(schritte) || 28,
+        cfg_scale: Number(cfg) || 3.5,
+        format: "png",
+        hide_watermark: true,
+        safe_mode: false,
+      };
+      if (kapazitaet.supportsStyleReferences && refIds(wahl).length) {
+        const refs = await referenzenSenden(wahl, kapazitaet);
+        if (refs.length) koerper.style_references = refs;
+      }
+
       const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${schluessel}` },
-        body: JSON.stringify({
-          model: modell,
-          prompt,
-          negative_prompt: neg,
-          width: groesse.width,
-          height: groesse.height,
-          steps: Number(schritte) || 28,
-          cfg_scale: Number(cfg) || 3.5,
-          format: "png",
-          hide_watermark: true,
-        }),
+        body: JSON.stringify(koerper),
       });
       if (!antwort.ok) {
         const roh = await antwort.text().catch(() => "");
@@ -161,8 +193,17 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         );
       }
       const daten = await antwort.json();
-      const neu = (daten.images || []).map((b) => `data:image/png;base64,${b}`);
+      const neu = (daten.images || []).map((b) => ({
+        src: `data:image/png;base64,${b}`,
+        prompt,
+        modell,
+        format,
+        groesse: `${groesse.width}×${groesse.height}`,
+        wahl,
+      }));
+      if (!neu.length) throw new Error("Antwort ohne Bild");
       setBilder((alt) => [...neu, ...alt]);
+      setAktiv(0);
     } catch (e) {
       setFehler(String(e.message || e));
     } finally {
@@ -175,6 +216,8 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const ortLabel = wahl?.ort ? ORTE.find((o) => o.id === wahl.ort)?.label : null;
   const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
   const modellListe = modelle.length ? modelle : FALLBACK_MODELLE;
+  const bild = bilder[aktiv] || null;
+  const kannRefs = Boolean(kann[modell]?.supportsStyleReferences);
 
   return (
     <div
@@ -289,6 +332,11 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           <div style={{ fontSize: 11.5, color: "#8a8a90", marginBottom: 4 }}>
             {modell} · {groesse.width}×{groesse.height} px · {FORMAT[format]}
           </div>
+          <div style={{ fontSize: 11.5, color: kannRefs ? "#0f766e" : "#a56a20", marginBottom: 4 }}>
+            {kannRefs
+              ? `Referenzen gehen als style_references mit (${refIds(wahl || {}).length} Bild(er))`
+              : "Dieses Modell nimmt keine Referenzbilder"}
+          </div>
           {modellHinweis ? <div style={{ fontSize: 11.5, color: "#a56a20", marginBottom: 8 }}>{modellHinweis}</div> : <div style={{ marginBottom: 8 }} />}
 
           {fehlt.length ? <div style={{ fontSize: 12.5, color: "#a56a20", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
@@ -314,18 +362,87 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           {fehler ? <div style={{ marginTop: 8, fontSize: 12.5, color: "#a03030" }}>{fehler}</div> : null}
         </div>
 
-        {bilder.length ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10, paddingBottom: 20 }}>
-            {bilder.map((src, i) => (
-              <figure key={`${i}-${src.slice(-16)}`} style={{ margin: 0 }}>
-                <img src={src} alt="" style={{ width: "100%", borderRadius: 8, display: "block" }} />
-                <figcaption style={{ fontSize: 11, color: "#8a8a90", marginTop: 4 }}>
-                  {camLabel || "—"} · {format} · {letzterPrompt.slice(0, 60)}…
-                </figcaption>
-              </figure>
-            ))}
+        {bild ? (
+          <div style={{ ...KARTE, background: "#fff", paddingBottom: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: "#6b6b70" }}>Ergebnis {aktiv + 1} von {bilder.length}</span>
+              <span style={{ fontSize: 11, color: "#8a8a90" }}>{bild.modell} · {bild.groesse} · {bild.format}</span>
+            </div>
+
+            <img
+              src={bild.src}
+              alt=""
+              style={{ display: "block", width: "100%", maxHeight: "64vh", objectFit: "contain", borderRadius: 8, background: "#0f0f10" }}
+            />
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+              <button
+                type="button"
+                disabled={aktiv === 0}
+                onClick={() => setAktiv((i) => Math.max(0, i - 1))}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13, color: aktiv === 0 ? "#b5b5ba" : "#1d1d1f" }}
+              >
+                zurück
+              </button>
+              <button
+                type="button"
+                disabled={aktiv >= bilder.length - 1}
+                onClick={() => setAktiv((i) => Math.min(bilder.length - 1, i + 1))}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13, color: aktiv >= bilder.length - 1 ? "#b5b5ba" : "#1d1d1f" }}
+              >
+                weiter
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadImage(bild.src, `bild-${Date.now()}.png`)}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #c2410c", background: "#fff", color: "#c2410c", fontSize: 13 }}
+              >
+                Herunterladen
+              </button>
+              <button
+                type="button"
+                onClick={() => setBilder((alt) => alt.filter((_, i) => i !== aktiv))}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}
+              >
+                entfernen
+              </button>
+            </div>
+
+            {bilder.length > 1 && (
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", marginTop: 10, paddingBottom: 4 }}>
+                {bilder.map((b, i) => (
+                  <button
+                    key={`${i}-${b.src.slice(-12)}`}
+                    type="button"
+                    onClick={() => setAktiv(i)}
+                    style={{
+                      flex: "0 0 auto",
+                      width: 54,
+                      height: 68,
+                      padding: 0,
+                      borderRadius: 6,
+                      overflow: "hidden",
+                      border: i === aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6",
+                      background: "#ececf0",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <img src={b.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ marginTop: 10 }}>
+              {bild.wahl ? <ResultPersons wahl={bild.wahl} /> : null}
+            </div>
+            <div style={{ marginTop: 8, fontSize: 11, color: "#8a8a90", lineHeight: 1.45 }}>{bild.prompt.slice(0, 240)}…</div>
           </div>
-        ) : null}
+        ) : (
+          <div style={{ ...KARTE, background: "#fff", fontSize: 12.5, color: "#8a8a90" }}>
+            Prompt wählen, Personen zuordnen und senden: das Bild erscheint hier groß.
+          </div>
+        )}
       </div>
     </div>
   );
