@@ -32,15 +32,27 @@ const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase"
 const HILFE = { fontSize: 11, color: "#8a8a90" };
 const GRUPPE = { ...LABEL, marginTop: 8, marginBottom: 4 };
 
-const gehoert = (b, set) =>
-  (set?.ref_ids ?? []).includes(b.id) ||
-  (set?.asset_ids ?? []).includes(b.id) ||
-  b.set_id === set?.id ||
-  b.identity_set_id === set?.id ||
-  b.identity_set === set?.id ||
-  b.set === set?.id ||
-  b.person === set?.name ||
-  b.identity_name === set?.name;
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+
+// Zuordnung: erst über den Namen, dann über ids.
+const gehoert = (b, set) => {
+  const person = norm(set?.name);
+  if (person) {
+    const felder = [b.person, b.person_name, b.identity_name, b.name_person, b.set_name, b.name];
+    const treffer = felder.some((f) =>
+      Array.isArray(f) ? f.map(norm).includes(person) : norm(f) === person
+    );
+    if (treffer) return true;
+  }
+  return (
+    (set?.ref_ids ?? []).includes(b.id) ||
+    (set?.asset_ids ?? []).includes(b.id) ||
+    b.set_id === set?.id ||
+    b.identity_set_id === set?.id ||
+    b.identity_set === set?.id ||
+    b.set === set?.id
+  );
+};
 
 const bild = (b) => ({
   ...b,
@@ -77,7 +89,7 @@ export default function PromptStudio() {
 
   // Nur zugeordnete Bilder benannter Personen, markierte zuerst.
   const vonPerson = (set) => {
-    if (!set || !String(set.name ?? "").trim()) return [];
+    if (!set || !norm(set.name)) return [];
     const zu = alle.filter((b) => gehoert(b, set));
     const markiert = zu.filter((b) => b.ref === true);
     return markiert.length ? markiert : zu;
