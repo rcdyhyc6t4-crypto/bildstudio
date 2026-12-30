@@ -22,34 +22,34 @@ const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
 const SATZ = { fontSize: 11, color: "#2b2b31", marginTop: 6, background: "#eef0f3", borderRadius: 6, padding: "5px 7px" };
 
 const norm = (v) => String(v ?? "").trim().toLowerCase();
-
-// Zuordnung: erst über den Namen, dann über ids.
-const gehoert = (b, set) => {
-  const person = norm(set?.name);
-  if (person) {
-    const felder = [b.person, b.person_name, b.identity_name, b.name_person, b.set_name, b.name];
-    const treffer = felder.some((f) =>
-      Array.isArray(f) ? f.map(norm).includes(person) : norm(f) === person
-    );
-    if (treffer) return true;
-  }
-  return (
-    (set?.ref_ids ?? []).includes(b.id) ||
-    (set?.asset_ids ?? []).includes(b.id) ||
-    b.set_id === set?.id ||
-    b.identity_set_id === set?.id ||
-    b.identity_set === set?.id ||
-    b.set === set?.id
-  );
-};
+const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
 
 const bild = (b) => ({
   ...b,
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
-// list() liefert je nach Fassung eine Liste oder { items }.
-const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
+// Zweiter Weg, falls am Set keine ids hängen: über den Namen.
+const NAMENSFELDER = ["person", "person_name", "name_person", "identity_name", "set_name"];
+const passtZuName = (b, name) => {
+  const person = norm(name);
+  if (!person) return false;
+  return NAMENSFELDER.some((feld) => {
+    const wert = b[feld];
+    if (Array.isArray(wert)) return wert.map(norm).includes(person);
+    return norm(wert) === person;
+  });
+};
+
+// Lädt eine Liste von ids als Bilder, einzeln und fehlertolerant.
+const holeBilder = async (ids) => {
+  const raus = [];
+  for (const id of ids) {
+    const b = await base44.entities.ImageAsset.get(id).catch(() => null);
+    if (b) raus.push(bild(b));
+  }
+  return raus;
+};
 
 function Chip({ eintrag, aktiv, zusatz, onClick }) {
   const o = alsOption(eintrag);
@@ -119,15 +119,21 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   });
   const alleBilder = useMemo(() => zeilen(bildData).map(bild), [bildData]);
 
-  const bilderVon = (set) => (set ? alleBilder.filter((b) => gehoert(b, set)) : []);
+  const ihreIds = useMemo(() => wahl?.sieSet?.ref_ids ?? [], [wahl?.sieSet]);
+  const { data: ihreDaten } = useQuery({
+    queryKey: ["set-bilder", wahl?.sieSet?.id, ihreIds.join(",")],
+    enabled: Boolean(wahl?.sieSet?.id) && ihreIds.length > 0,
+    queryFn: () => holeBilder(ihreIds),
+  });
 
+  // Erst über die ids am Set, sonst über den Namen.
   const sieBilder = useMemo(() => {
-    const set = wahl?.sieSet;
-    if (!set) return [];
-    const zugeordnet = bilderVon(set);
-    const markiert = zugeordnet.filter((b) => b.ref === true);
-    return markiert.length ? markiert : zugeordnet;
-  }, [wahl?.sieSet, alleBilder]);
+    if (!wahl?.sieSet) return [];
+    const direkt = (ihreDaten ?? []).filter((b) => b.file_uri);
+    const quelle = direkt.length ? direkt : alleBilder.filter((b) => passtZuName(b, wahl.sieSet.name) && b.file_uri);
+    const markiert = quelle.filter((b) => b.ref === true);
+    return markiert.length ? markiert : quelle;
+  }, [ihreDaten, alleBilder, wahl?.sieSet]);
 
   const allein = wahl?.spielart !== "paar";
   const akt = AKTE.find((a) => a.id === wahl?.akt) || null;
@@ -210,7 +216,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
             <Chip
               key={p.id}
               eintrag={{ id: p.id, label: p.name }}
-              zusatz={bilderVon(p).length || undefined}
+              zusatz={(p.ref_ids ?? []).length || undefined}
               aktiv={wahl?.sieSet?.id === p.id}
               onClick={() => waehleFrau(p)}
             />
@@ -223,7 +229,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         nummer={3}
         titel="Ihre Referenzbilder"
         offen
-        hinweis={wahl?.sieSet ? "Nur ihre zugeordneten Bilder. Antippen schaltet an oder aus, das × nimmt es dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
+        hinweis={wahl?.sieSet ? "Antippen schaltet an oder aus, das × nimmt es dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
       >
         {sieBilder.length ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -255,7 +261,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
           </div>
         ) : (
           <div style={HILFE}>
-            {wahl?.sieSet ? "Dieser Person sind keine Bilder zugeordnet." : "Noch keine Frau gewählt."}
+            {wahl?.sieSet ? `Keine Bilder gefunden (ref_ids: ${ihreIds.length}).` : "Noch keine Frau gewählt."}
           </div>
         )}
       </Feld>
