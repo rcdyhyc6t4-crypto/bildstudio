@@ -185,7 +185,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
                         borderRadius: 8, overflow: "hidden", background: "#fff", cursor: "pointer", width: 74, height: 74,
                       }}
                     >
-                      <SignedImage asset={b} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <SignedImage image={b} className="h-full w-full object-cover" />
                     </button>
                     <button
                       type="button"
