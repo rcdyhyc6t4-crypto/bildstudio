@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
-  AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT,
-  TIEFE_TEXT, akteFuer, buildNeg, buildPrompt, fehltListe,
+  AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT, TOYS,
+  TIEFE_TEXT, CAMS, akteFuer, buildNeg, buildPrompt, fehltListe,
   haltungSatz, haltungenFuer, kamerasFuer, kamerasSortiert, leereWahl,
   nachziehen, quellenFuer, refIds, vorschauText, toysFuer,
 } from "../../lib/promptNeu.js";
@@ -65,7 +65,6 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     return eigen.length ? eigen : geladen;
   }, [personen, geladen]);
 
-  // Nur Personen mit mindestens einer markierten Referenz.
   const liste = useMemo(() => alle.filter((p) => refsOf(p).length > 0), [alle]);
   const ohneRef = alle.length - liste.length;
 
@@ -178,6 +177,22 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
   const fertig = fehlt.length === 0;
 
+  // Kurzer Stand, damit ablesbar ist, was gerade gesetzt ist.
+  const stand = useMemo(() => {
+    const teile = [];
+    if (refIds(wahl).length) teile.push(`${refIds(wahl).length} Ref`);
+    if (wahl.ort) teile.push(ORTE.find((o) => o.id === wahl.ort)?.label);
+    if (wahl.haltung) teile.push(HALTUNGEN.find((h) => h.id === wahl.haltung)?.label);
+    if (wahl.akt) teile.push(AKTE.find((a) => a.id === wahl.akt)?.label);
+    if (wahl.toy) teile.push(TOYS.find((t) => t.id === wahl.toy)?.label);
+    if (wahl.tiefe !== 1 && akt?.tiefe) teile.push(TIEFE_TEXT[wahl.tiefe]);
+    if (wahl.ausdruck) teile.push(AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label);
+    if (wahl.squirt) teile.push(SQUIRT.find((s) => s.id === wahl.squirt)?.label);
+    if (wahl.sperma) teile.push(SPERMA.find((s) => s.id === wahl.sperma)?.label);
+    if (wahl.cam) teile.push(CAMS.find((c) => c.id === wahl.cam)?.label);
+    return teile.filter(Boolean);
+  }, [wahl, akt]);
+
   const reihe = (titel, personenListe, istEr) => (
     <div style={{ marginBottom: 8 }}>
       <div style={LABEL}>{titel} · {personenListe.length}</div>
@@ -236,14 +251,22 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   );
 
   return (
-    <div style={{ padding: 12 }}>
-      <button type="button" onClick={() => setOffen((o) => !o)} style={{ width: "100%", display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
-        <span>Baukasten</span>
-        <span>{offen ? "−" : "+"}</span>
-      </button>
+    <div style={{ display: "flex", flexDirection: "column", maxHeight: "calc(100vh - 120px)" }}>
+      <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid #eeeef1", background: "#fff" }}>
+        <button type="button" onClick={() => setOffen((o) => !o)} style={{ width: "100%", display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
+          <span>Baukasten</span>
+          <span>{offen ? "−" : "+"}</span>
+        </button>
+        <div style={{ marginTop: 4, fontSize: 11.5, color: stand.length ? "#3a3a3f" : "#8a8a90", lineHeight: 1.4 }}>
+          {stand.length ? stand.join(" · ") : "noch nichts gewählt"}
+        </div>
+        <div style={{ marginTop: 2, fontSize: 11, color: "#8a8a90" }}>
+          {prompt.length}/1000 · {neg.length}/600{fertig ? " · vollständig" : ""}
+        </div>
+      </div>
 
       {offen && (
-        <div style={{ marginTop: 10 }}>
+        <div style={{ overflowY: "auto", minHeight: 0, padding: 12 }}>
           <div style={KARTE}>
             {reihe("Ihr Bild", frauen, false)}
             {reihe("Dein Bild", maenner, true)}
@@ -379,10 +402,6 @@ export default function PromptBaukasten({ personen = [], onSend }) {
             <button type="button" onClick={() => { setWahl(leereWahl()); setDateien({}); }} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}>
               Zurücksetzen
             </button>
-          </div>
-
-          <div style={{ marginTop: 8, fontSize: 11.5, color: "#8a8a90" }}>
-            {prompt.length}/1000 · {neg.length}/600
           </div>
         </div>
       )}
