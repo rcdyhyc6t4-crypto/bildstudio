@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import SignedImage from "@/components/studio/SignedImage";
 import {
   AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT,
   TIEFE_TEXT, akteFuer, buildNeg, buildPrompt, fehltListe,
@@ -44,8 +45,8 @@ function Chips({ optionen, wert, bei }) {
 
 export default function PromptBaukasten({ personen = [], onSend }) {
   const [wahl, setWahl] = useState(leereWahl);
-  const [uris, setUris] = useState({});
-  const [personUris, setPersonUris] = useState({});
+  const [dateien, setDateien] = useState({});
+  const [personDateien, setPersonDateien] = useState({});
   const [offen, setOffen] = useState(true);
 
   const { data: setData, isPending } = useQuery({
@@ -75,7 +76,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     let aktiv = true;
     const paare = liste.map((p) => ({ id: p.id, assetId: refsOf(p)[0] })).filter((e) => e.assetId);
     if (!paare.length) {
-      setPersonUris({});
+      setPersonDateien({});
       return () => { aktiv = false; };
     }
     Promise.all(paare.map(({ id, assetId }) =>
@@ -86,14 +87,14 @@ export default function PromptBaukasten({ personen = [], onSend }) {
         if (!aktiv) return;
         const map = {};
         r.filter(Boolean).forEach(([id, uri]) => { if (uri) map[id] = uri; });
-        setPersonUris(map);
+        setPersonDateien(map);
       });
     return () => { aktiv = false; };
   }, [liste]);
 
   useEffect(() => {
     let aktiv = true;
-    const ids = refIds(wahl).filter((id) => !uris[id]);
+    const ids = refIds(wahl).filter((id) => !dateien[id]);
     if (!ids.length) return () => { aktiv = false; };
     Promise.all(ids.map((id) =>
       Promise.resolve(base44.entities.ImageAsset.get(id))
@@ -101,7 +102,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
         .catch(() => null)))
       .then((r) => {
         if (!aktiv) return;
-        setUris((alt) => {
+        setDateien((alt) => {
           const map = { ...alt };
           r.filter(Boolean).forEach(([id, uri]) => { if (uri) map[id] = uri; });
           return map;
@@ -195,19 +196,34 @@ export default function PromptBaukasten({ personen = [], onSend }) {
               type="button"
               onClick={() => waehlePerson(p, istEr)}
               title={`${p.name || "ohne Namen"} · ${refs.length} Referenz${refs.length === 1 ? "" : "en"}`}
-              style={{ border: "none", background: "none", padding: 0, cursor: "pointer", width: 56, flex: "0 0 auto", textAlign: "left" }}
+              style={{ border: "none", background: "none", padding: 0, cursor: "pointer", width: 62, flex: "0 0 auto", textAlign: "left" }}
             >
-              <span style={{ display: "block", borderRadius: 8, outline: aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6", overflow: "hidden", position: "relative" }}>
-                {personUris[p.id] ? (
-                  <img src={personUris[p.id]} alt={p.name || ""} style={{ width: 56, height: 70, objectFit: "cover", display: "block" }} />
+              <span
+                style={{
+                  display: "block",
+                  position: "relative",
+                  height: 78,
+                  borderRadius: 8,
+                  overflow: "hidden",
+                  outline: aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6",
+                  background: "#ececf0",
+                }}
+              >
+                {personDateien[p.id] ? (
+                  <SignedImage image={{ file_uri: personDateien[p.id] }} className="h-full w-full object-cover" />
                 ) : (
-                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 70, background: "#ececf0", fontSize: 12, color: "#8a8a90" }}>
+                  <span style={{ display: "flex", height: "100%", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#8a8a90" }}>
                     {String(p.name || "?").slice(0, 2)}
                   </span>
                 )}
                 <span style={{ position: "absolute", right: 0, top: 0, background: "#0f766e", color: "#fff", fontSize: 10, padding: "0 3px", borderBottomLeftRadius: 6 }}>
                   {refs.length}
                 </span>
+                {aktiv && (
+                  <span style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#c2410c", color: "#fff", fontSize: 9, textAlign: "center", padding: "1px 0" }}>
+                    gewählt
+                  </span>
+                )}
               </span>
               <span style={{ display: "block", fontSize: 10.5, color: "#5a5a60", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {p.name || "ohne Namen"}
@@ -239,12 +255,10 @@ export default function PromptBaukasten({ personen = [], onSend }) {
             {refIds(wahl).length > 0 && (
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                 {refIds(wahl).map((id) => (
-                  <span key={id} style={{ display: "block", border: "1px solid #e2e2e6", borderRadius: 6, overflow: "hidden" }}>
-                    {uris[id] ? (
-                      <img src={uris[id]} alt="" style={{ width: 34, height: 42, objectFit: "cover", display: "block" }} />
-                    ) : (
-                      <span style={{ display: "block", width: 34, height: 42, background: "#ececf0" }} />
-                    )}
+                  <span key={id} style={{ display: "block", width: 40, height: 50, border: "1px solid #e2e2e6", borderRadius: 6, overflow: "hidden", background: "#ececf0" }}>
+                    {dateien[id] ? (
+                      <SignedImage image={{ file_uri: dateien[id] }} className="h-full w-full object-cover" />
+                    ) : null}
                   </span>
                 ))}
               </div>
@@ -362,7 +376,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
             <button type="button" onClick={() => navigator.clipboard?.writeText(neg)} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}>
               Negativ
             </button>
-            <button type="button" onClick={() => { setWahl(leereWahl()); setUris({}); }} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}>
+            <button type="button" onClick={() => { setWahl(leereWahl()); setDateien({}); }} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}>
               Zurücksetzen
             </button>
           </div>
