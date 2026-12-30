@@ -39,6 +39,7 @@ export default function PromptStudio() {
   const [saved, setSaved] = useState(false);
   const [bauFehlt, setBauFehlt] = useState([]);
   const [gebaut, setGebaut] = useState(false);
+  const [allein, setAllein] = useState(false);
   const [autoEr, setAutoEr] = useState(null);
   const queryClient = useQueryClient();
   const autoGesetzt = useRef(false);
@@ -104,7 +105,7 @@ export default function PromptStudio() {
     });
   };
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect, allein: gebautAllein }) => {
     if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
@@ -113,6 +114,7 @@ export default function PromptStudio() {
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
     if (builtAspect) setAspect(builtAspect);
+    if (typeof gebautAllein === "boolean") setAllein(gebautAllein);
     setGebaut(true);
   };
 
@@ -161,7 +163,12 @@ export default function PromptStudio() {
   const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
   const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
   const requiredPerson = personIds.map(firstOfPerson).filter(Boolean);
-  const baseAsset = requiredPerson[0] ?? null;
+
+  // Sie allein: sein Bild reist nicht mit, sonst zieht es einen Mann ins Bild.
+  const nutzbar = personAssets.filter(
+    (asset) => !excluded.includes(asset.id) && !(allein && maenner.some((m) => m.id === asset.setId))
+  );
+  const baseAsset = nutzbar[0] ?? requiredPerson[0] ?? null;
 
   const imageItems = personAssets.map((asset) => ({
     key: asset.id,
@@ -169,7 +176,7 @@ export default function PromptStudio() {
     required: requiredPerson.some((entry) => entry.id === asset.id),
     image: { file_uri: asset.thumbnail_url || asset.file_url },
   }));
-  const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
+  const usableCount = nutzbar.length;
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
   const plannedImages = usableCount ? 1 + Math.min(3, usableCount - 1) : 0;
@@ -193,7 +200,7 @@ export default function PromptStudio() {
     setBusy(true);
     setError(null);
     try {
-      const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
+      const usable = nutzbar;
       if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
       const basisAsset = usable.find((asset) => asset.id === baseAsset?.id)
         ?? usable.find((asset) => (asset.coverage ?? []).includes("full"))
@@ -239,7 +246,7 @@ export default function PromptStudio() {
     }
   };
 
-  const vorschauBild = personAssets.find((asset) => !excluded.includes(asset.id));
+  const vorschauBild = nutzbar[0] ?? null;
 
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
@@ -285,7 +292,11 @@ export default function PromptStudio() {
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               <p className={`mb-2 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
                 {hatSie ? "Sie ist gesetzt." : "Es fehlt noch: sie."}
-                {hatIhn ? " Er läuft automatisch mit, du musst ihn nicht wählen." : " Kein Mann hinterlegt."}
+                {allein
+                  ? " Er ist nur die Kamera, sein Bild geht nicht mit."
+                  : hatIhn
+                    ? " Er läuft automatisch mit, du musst ihn nicht wählen."
+                    : " Kein Mann hinterlegt."}
               </p>
 
               <div className="space-y-3">
@@ -300,8 +311,8 @@ export default function PromptStudio() {
                   </div>
                 </div>
 
-                <div>
-                  <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? (autoEr ? " · automatisch" : "") : " · fehlt"}</p>
+                <div className={allein ? "opacity-60" : ""}>
+                  <p className="mb-1 text-[11px] text-muted-foreground">Mann{allein ? " · nur Kamera" : hatIhn ? (autoEr ? " · automatisch" : "") : " · fehlt"}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {maenner.map((set) => (
                       <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
@@ -313,7 +324,7 @@ export default function PromptStudio() {
               </div>
             </div>
 
-            {personIds.length > 0 && (
+            {personIds.length > 0 && !allein && (
               <p className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${ohneMarke.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40 text-muted-foreground"}`}>
                 {ohneMarke.length
                   ? `${ohneMarke.map((id) => nameOfSet(id)).join(" und ")} hat noch kein Referenzfoto. Solange gilt der ganze Ordner. Unter Referenzen die Fotos markieren, die mitgehen sollen.`
