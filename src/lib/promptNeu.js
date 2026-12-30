@@ -108,6 +108,8 @@ export const NEGAUSDRUCK = ["no smiling", "no neutral blank face", "no looking a
 export const PENIS_MASS =
   "his penis short and slim, about as long as a hand is wide, at most one and a half hand widths, glans proportionate to the shaft";
 
+export const PENIS_MASS_TEXT = "kurz und schmal, eine Handbreit, höchstens eineinhalb";
+
 export const MOTIV_FEST = [
   "amateur, real skin, phone photo, natural light, no studio look",
   "shaft, scrotum and vulva hairless",
@@ -763,6 +765,7 @@ export const vorschauText = (wahl) => {
   zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
   zeilen.push(`Personen: ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? (alleinPov(wahl) ? " allein, dein Becken am Rand" : " allein, kein Mann") : wahl?.spielart === "paar" ? ` und ${wahl?.erSet?.name || "du"}` : " und offen"}`);
   zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
+  zeilen.push(`Maß: ${allein(wahl) && !alleinPov(wahl) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
   zeilen.push(`Handlung: ${akt?.label || "offen"}`);
   zeilen.push(`Stellung: ${haltung?.label || "offen"}`);
