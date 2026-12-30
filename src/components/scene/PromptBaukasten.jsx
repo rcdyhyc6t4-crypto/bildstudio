@@ -27,7 +27,8 @@ const verknuepft = (b, set) =>
   b.identity_set_id === set?.id ||
   b.identity_set === set?.id ||
   b.set === set?.id ||
-  b.person === set?.name;
+  b.person === set?.name ||
+  b.identity_name === set?.name;
 
 function Chip({ eintrag, aktiv, onClick }) {
   const o = alsOption(eintrag);
@@ -97,13 +98,14 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   });
   const alleBilder = useMemo(() => bildData?.items ?? [], [bildData]);
 
-  // Nur Bilder, die in der Bibliothek von Hand als Referenz markiert wurden.
+  // Ihre Bilder: erst markiert, dann zugeordnet, sonst alle.
   const sieBilder = useMemo(() => {
     const set = wahl?.sieSet;
     if (!set) return [];
-    return alleBilder
-      .filter((b) => b.ref === true && verknuepft(b, set))
-      .map((b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url }));
+    const zugeordnet = alleBilder.filter((b) => verknuepft(b, set));
+    const markiert = zugeordnet.filter((b) => b.ref === true);
+    const quelle = markiert.length ? markiert : zugeordnet;
+    return quelle.map((b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url }));
   }, [wahl?.sieSet, alleBilder]);
 
   const allein = wahl?.spielart !== "paar";
@@ -228,7 +230,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
           </div>
         ) : (
           <div style={HILFE}>
-            {wahl?.sieSet ? "Keine markierten Bilder. In der Bibliothek den Referenz-Haken setzen." : "Noch keine Frau gewählt."}
+            {wahl?.sieSet ? "Keine Bilder gefunden. In der Bibliothek den Referenz-Haken setzen." : "Noch keine Frau gewählt."}
           </div>
         )}
       </Feld>
@@ -260,6 +262,9 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         ) : (
           <div style={HILFE}>Erst festlegen, was passiert.</div>
         )}
+        {wahl?.haltung ? (
+          <div style={HILFE}>Stellung sitzt: die Kameraauswahl darunter richtet sich danach.</div>
+        ) : null}
       </Feld>
 
       <Feld nummer={7} titel={akt?.werkzeug === "toy" ? "Toy und Länge" : "Tiefe"} offen={Boolean(tiefen.length)}>
