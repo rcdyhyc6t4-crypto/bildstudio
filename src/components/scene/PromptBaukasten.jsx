@@ -9,10 +9,11 @@ import {
   nachziehen, quellenFuer, refIds, vorschauText, toysFuer,
 } from "../../lib/promptNeu.js";
 
+const KEY_FELD = "venice_key";
+
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 
-// Kurznamen, damit man auf einen Blick sieht, was gesetzt ist.
 const KURZ_AKT = {
   blasen: "Blasen", lecken: "Lecken", neunundsechzig: "69",
   fingern_v: "Sie fingert", fingern_a: "Sie fingert Po",
@@ -39,7 +40,6 @@ const KURZ_CAM = {
 };
 
 const kurz = (map, id, ersatz = "") => (id ? map[id] || ersatz : "");
-
 const refsOf = (p) => (p?.ref_ids ?? []).filter(Boolean);
 
 function Chips({ optionen, wert, bei }) {
@@ -84,6 +84,40 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   const [dateien, setDateien] = useState({});
   const [personDateien, setPersonDateien] = useState({});
   const [offen, setOffen] = useState(true);
+  const [keyWert, setKeyWert] = useState("");
+  const [keyOffen, setKeyOffen] = useState(false);
+  const [keyStatus, setKeyStatus] = useState("");
+
+  useEffect(() => {
+    try {
+      setKeyWert(localStorage.getItem(KEY_FELD) || "");
+    } catch {
+      /* gesperrt */
+    }
+  }, []);
+
+  const speichereKey = (wert) => {
+    setKeyWert(wert);
+    setKeyStatus("");
+    try {
+      if (wert.trim()) localStorage.setItem(KEY_FELD, wert.trim());
+      else localStorage.removeItem(KEY_FELD);
+    } catch {
+      /* gesperrt */
+    }
+  };
+
+  const testeKey = async () => {
+    setKeyStatus("prüft …");
+    try {
+      const antwort = await fetch("https://api.venice.ai/api/v1/models?type=text", {
+        headers: { Authorization: `Bearer ${keyWert.trim()}` },
+      });
+      setKeyStatus(antwort.ok ? "gültig" : `abgelehnt (${antwort.status})`);
+    } catch {
+      setKeyStatus("nicht erreichbar");
+    }
+  };
 
   const { data: setData, isPending } = useQuery({
     queryKey: ["identity-sets"],
@@ -288,10 +322,49 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", maxHeight: "calc(100vh - 120px)" }}>
       <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid #eeeef1", background: "#fff" }}>
-        <button type="button" onClick={() => setOffen((o) => !o)} style={{ width: "100%", display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
-          <span>Baukasten</span>
-          <span>{offen ? "−" : "+"}</span>
-        </button>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <button type="button" onClick={() => setOffen((o) => !o)} style={{ flex: 1, display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
+            <span>Baukasten</span>
+            <span>{offen ? "−" : "+"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setKeyOffen((k) => !k)}
+            style={{
+              border: `1px solid ${keyWert ? "#0f766e" : "#c2410c"}`,
+              color: keyWert ? "#0f766e" : "#c2410c",
+              background: "#fff",
+              borderRadius: 6,
+              padding: "1px 6px",
+              fontSize: 10.5,
+              cursor: "pointer",
+            }}
+          >
+            {keyWert ? "Schlüssel" : "Schlüssel fehlt"}
+          </button>
+        </div>
+
+        {keyOffen && (
+          <div style={{ marginTop: 6, padding: 8, border: "1px solid #e2e2e6", borderRadius: 8, background: "#fbfbfc" }}>
+            <div style={{ fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Venice-Schlüssel, wird lokal gespeichert</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type="password"
+                value={keyWert}
+                onChange={(e) => speichereKey(e.target.value)}
+                placeholder="VENICE_…"
+                style={{ flex: 1, minWidth: 0, border: "1px solid #dcdce1", borderRadius: 6, padding: "5px 7px", fontSize: 12 }}
+              />
+              <button type="button" onClick={testeKey} style={{ border: "1px solid #dcdce1", background: "#fff", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}>
+                testen
+              </button>
+            </div>
+            <div style={{ fontSize: 11, marginTop: 4, color: keyStatus === "gültig" ? "#0f766e" : "#a56a20" }}>
+              {keyStatus || (keyWert ? "gesetzt" : "kein Schlüssel")}
+            </div>
+          </div>
+        )}
+
         <div style={{ marginTop: 4, fontSize: 12, color: stand.length ? "#1d1d1f" : "#8a8a90", lineHeight: 1.45 }}>
           {stand.length ? stand.join("  ›  ") : "noch nichts gewählt"}
         </div>
