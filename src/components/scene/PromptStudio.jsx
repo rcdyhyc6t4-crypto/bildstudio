@@ -1,3 +1,4 @@
+// src/components/scene/PromptStudio.jsx
 import { useEffect, useMemo, useState } from "react";
 import PromptBaukasten from "./PromptBaukasten.jsx";
 import ResultPersons from "./ResultPersons.jsx";
@@ -60,7 +61,11 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
     setFehler(null);
     setLetzterPrompt(prompt);
     try {
-      const schluessel = localStorage.getItem("venice_key") || "";
+      // Leerzeichen und mitkopierte Anführungszeichen raus, sonst ist der Header ungültig.
+      const schluessel = (localStorage.getItem("venice_key") || "").trim().replace(/^["']|["']$/g, "");
+      if (!schluessel) {
+        throw new Error("Kein Venice-Schlüssel hinterlegt. Oben rechts auf „Schlüssel fehlt“ klicken und eintragen.");
+      }
       const masse = GROESSE[format] || GROESSE["9:16"];
       const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
         method: "POST",
@@ -78,7 +83,18 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
           reference_images: refIds(wahl).map((id) => ({ id })),
         }),
       });
-      if (!antwort.ok) throw new Error(`Status ${antwort.status}`);
+      if (!antwort.ok) {
+        const roh = await antwort.text().catch(() => "");
+        const hinweis =
+          antwort.status === 401 ? "Schlüssel fehlt oder wird abgelehnt"
+            : antwort.status === 402 ? "Guthaben aufgebraucht"
+              : antwort.status === 429 ? "zu viele Anfragen"
+                : antwort.status === 400 ? "Anfrage abgelehnt"
+                  : "";
+        throw new Error(
+          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · Schlüssel ${schluessel.slice(0, 4)}…${schluessel.slice(-4)} (${schluessel.length} Zeichen)${roh ? ` · ${roh.slice(0, 140)}` : ""}`
+        );
+      }
       const daten = await antwort.json();
       const neu = (daten.images || []).map((b) => `data:image/png;base64,${b}`);
       setBilder((alt) => [...neu, ...alt]);
