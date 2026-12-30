@@ -325,8 +325,8 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", maxHeight: "calc(100vh - 120px)" }}>
-      <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid #eeeef1", background: "#fff" }}>
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 2, padding: "10px 12px 8px", borderBottom: "1px solid #eeeef1", background: "#fff" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
           <button type="button" onClick={() => setOffen((o) => !o)} style={{ flex: 1, display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
             <span>Baukasten</span>
@@ -379,7 +379,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
       </div>
 
       {offen && (
-        <div style={{ overflowY: "auto", minHeight: 0, padding: 12 }}>
+        <div style={{ padding: 12 }}>
           <div style={KARTE}>
             {reihe("Ihr Bild", frauen, false)}
             {reihe("Dein Bild", maenner, true)}
