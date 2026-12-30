@@ -5,9 +5,9 @@ import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
   AKTE, AUSDRUCK, HALTUNGEN, ORTE, SPERMA, SPIELARTEN, SQUIRT,
-  akteFuerOrt, alsOption, buildNeg, buildPrompt, fehltListe, haltungenFuer,
+  akteFuerOrt, alsOption, fehltListe, haltungenFuer,
   kamerasFuer, kamerasSortiert, nachziehen, ohneGleicheOeffnung, orteFuer,
-  quellenFuer, tiefenFuer, toysFuer, vorschauText, pruefe,
+  quellenFuer, tiefenFuer, toysFuer, vorschauText,
 } from "@/lib/promptNeu";
 
 const QUELLEN = [
@@ -19,8 +19,9 @@ const QUELLEN = [
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
+const SATZ = { fontSize: 11, color: "#2b2b31", marginTop: 6, background: "#eef0f3", borderRadius: 6, padding: "5px 7px" };
 
-const verknuepft = (b, set) =>
+const gehoert = (b, set) =>
   (set?.ref_ids ?? []).includes(b.id) ||
   (set?.asset_ids ?? []).includes(b.id) ||
   b.set_id === set?.id ||
@@ -30,7 +31,15 @@ const verknuepft = (b, set) =>
   b.person === set?.name ||
   b.identity_name === set?.name;
 
-function Chip({ eintrag, aktiv, onClick }) {
+const bild = (b) => ({
+  ...b,
+  file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
+});
+
+// list() liefert je nach Fassung eine Liste oder { items }.
+const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
+
+function Chip({ eintrag, aktiv, zusatz, onClick }) {
   const o = alsOption(eintrag);
   return (
     <button
@@ -44,6 +53,7 @@ function Chip({ eintrag, aktiv, onClick }) {
       }}
     >
       {o.text}
+      {zusatz ? <span style={{ opacity: 0.6 }}>{` · ${zusatz}`}</span> : null}
     </button>
   );
 }
@@ -68,8 +78,6 @@ function Feld({ nummer, titel, hinweis, offen, children }) {
 }
 
 export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
-  const [meldung, setMeldung] = useState(null);
-
   const setze = (patch) =>
     setWahl((alt) => {
       const roh = { ...(alt ?? {}), ...patch };
@@ -87,29 +95,34 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
-  const sets = useMemo(() => setData?.items ?? [], [setData]);
-  const frauen = useMemo(() => sets.filter((s) => s.kind !== "him"), [sets]);
-  const maenner = useMemo(() => sets.filter((s) => s.kind === "him"), [sets]);
+  const sets = useMemo(() => zeilen(setData), [setData]);
+  // Nur Personen mit Namen zählen.
+  const benannt = useMemo(() => sets.filter((s) => String(s.name ?? "").trim()), [sets]);
+  const frauen = useMemo(() => benannt.filter((s) => s.kind !== "him"), [benannt]);
+  const maenner = useMemo(() => benannt.filter((s) => s.kind === "him"), [benannt]);
 
   const { data: bildData } = useQuery({
-    queryKey: ["image-assets", 200],
-    queryFn: () => base44.entities.ImageAsset.list({ limit: 200 }),
+    queryKey: ["image-assets", 80],
+    queryFn: () => base44.entities.ImageAsset.list({ limit: 80 }),
     staleTime: 120_000,
   });
-  const alleBilder = useMemo(() => bildData?.items ?? [], [bildData]);
+  const alleBilder = useMemo(() => zeilen(bildData).map(bild), [bildData]);
 
-  // Ihre Bilder: erst markiert, dann zugeordnet, sonst alle.
+  const bilderVon = (set) => (set ? alleBilder.filter((b) => gehoert(b, set)) : []);
+
+  // Nur Bilder, die der benannten Person zugeordnet sind. Markierte zuerst.
   const sieBilder = useMemo(() => {
     const set = wahl?.sieSet;
     if (!set) return [];
-    const zugeordnet = alleBilder.filter((b) => verknuepft(b, set));
+    const zugeordnet = bilderVon(set);
     const markiert = zugeordnet.filter((b) => b.ref === true);
-    const quelle = markiert.length ? markiert : zugeordnet;
-    return quelle.map((b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url }));
+    return markiert.length ? markiert : zugeordnet;
   }, [wahl?.sieSet, alleBilder]);
 
   const allein = wahl?.spielart !== "paar";
   const akt = AKTE.find((a) => a.id === wahl?.akt) || null;
+  const stellung = HALTUNGEN.find((h) => h.id === wahl?.haltung) || null;
+  const stellungSatz = (stellung?.en || stellung?.text || stellung?.text_en || stellung?.satz || "").trim();
 
   useEffect(() => {
     if (!wahl || wahl.erSet || !maenner.length) return;
@@ -140,8 +153,6 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
 
   const vorschau = useMemo(() => (wahl ? vorschauText(wahl) : []), [wahl]);
   const fehlt = useMemo(() => (wahl ? fehltListe(wahl) : []), [wahl]);
-  const prompt = useMemo(() => (wahl ? buildPrompt(wahl) : ""), [wahl]);
-  const negativ = useMemo(() => (wahl ? buildNeg(wahl) : ""), [wahl]);
 
   const waehleFrau = (p) =>
     setWahl((alt) => nachziehen({ ...(alt ?? {}), sieSet: { ...p, label: p.name }, bilder: [...(p.ref_ids ?? [])] }));
@@ -162,8 +173,6 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
       bilder: (alt?.bilder ?? []).filter((x) => x !== id),
     }));
   };
-
-  const pruefen = () => setMeldung(pruefe(wahl, prompt, negativ));
 
   return (
     <div>
@@ -188,9 +197,15 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
       <Feld nummer={2} titel="Welche Frau" offen>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {frauen.map((p) => (
-            <Chip key={p.id} eintrag={{ id: p.id, label: p.name }} aktiv={wahl?.sieSet?.id === p.id} onClick={() => waehleFrau(p)} />
+            <Chip
+              key={p.id}
+              eintrag={{ id: p.id, label: p.name }}
+              zusatz={bilderVon(p).length || undefined}
+              aktiv={wahl?.sieSet?.id === p.id}
+              onClick={() => waehleFrau(p)}
+            />
           ))}
-          {!frauen.length ? <span style={HILFE}>Keine Frau hinterlegt.</span> : null}
+          {!frauen.length ? <span style={HILFE}>Keine benannte Frau hinterlegt.</span> : null}
         </div>
       </Feld>
 
@@ -198,7 +213,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         nummer={3}
         titel="Ihre Referenzbilder"
         offen
-        hinweis={wahl?.sieSet ? "Nur markierte Bilder. Antippen schaltet an oder aus, das × nimmt es dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
+        hinweis={wahl?.sieSet ? "Nur ihre zugeordneten Bilder. Antippen schaltet an oder aus, das × nimmt es dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
       >
         {sieBilder.length ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -230,7 +245,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
           </div>
         ) : (
           <div style={HILFE}>
-            {wahl?.sieSet ? "Keine Bilder gefunden. In der Bibliothek den Referenz-Haken setzen." : "Noch keine Frau gewählt."}
+            {wahl?.sieSet ? "Dieser Person sind keine Bilder zugeordnet." : "Noch keine Frau gewählt."}
           </div>
         )}
       </Feld>
@@ -263,7 +278,11 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
           <div style={HILFE}>Erst festlegen, was passiert.</div>
         )}
         {wahl?.haltung ? (
-          <div style={HILFE}>Stellung sitzt: die Kameraauswahl darunter richtet sich danach.</div>
+          stellungSatz ? (
+            <div style={SATZ}>{stellungSatz}</div>
+          ) : (
+            <div style={{ ...SATZ, color: "#8a2b2b" }}>Für diese Stellung fehlt der englische Satz.</div>
+          )
         ) : null}
       </Feld>
 
@@ -342,25 +361,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
           <div key={z} style={{ fontSize: 12, marginTop: 2 }}>{z}</div>
         ))}
         {fehlt.length ? <div style={{ fontSize: 12, marginTop: 6, color: "#8a2b2b" }}>Es fehlt noch: {fehlt.join(", ")}</div> : null}
-      </div>
-
-      <div style={KARTE}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-          <div style={LABEL}>Prompt</div>
-          <div style={{ ...LABEL, marginLeft: "auto" }}>{prompt.length} / 1000</div>
-          <button type="button" onClick={pruefen} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, border: "1px solid #d8d8dd", background: "#fff", cursor: "pointer" }}>
-            prüfen
-          </button>
-        </div>
-        <div style={{ fontSize: 12, whiteSpace: "pre-wrap", marginTop: 4 }}>{prompt}</div>
-        <div style={{ ...LABEL, marginTop: 8 }}>Negative</div>
-        <div style={{ fontSize: 12, whiteSpace: "pre-wrap", marginTop: 4 }}>{negativ}</div>
-        {meldung ? (
-          <div style={{ fontSize: 11, marginTop: 6, color: "#8a2b2b" }}>
-            {meldung.ergaenzt.length ? `Ergänzt: ${meldung.ergaenzt.join(", ")}` : "Nichts ergänzt."}
-            {meldung.hinweis ? ` ${meldung.hinweis}` : ""}
-          </div>
-        ) : null}
+        <div style={{ ...HILFE, marginTop: 6 }}>Prompt, Negative und die Bildauswahl stehen rechts.</div>
       </div>
     </div>
   );
