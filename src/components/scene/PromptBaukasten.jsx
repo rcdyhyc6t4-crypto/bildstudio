@@ -21,10 +21,13 @@ const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase"
 const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
 
 const verknuepft = (b, set) =>
+  (set?.ref_ids ?? []).includes(b.id) ||
   (set?.asset_ids ?? []).includes(b.id) ||
   b.set_id === set?.id ||
   b.identity_set_id === set?.id ||
-  b.identity_set === set?.id;
+  b.identity_set === set?.id ||
+  b.set === set?.id ||
+  b.person === set?.name;
 
 function Chip({ eintrag, aktiv, onClick }) {
   const o = alsOption(eintrag);
@@ -88,16 +91,18 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   const maenner = useMemo(() => sets.filter((s) => s.kind === "him"), [sets]);
 
   const { data: bildData } = useQuery({
-    queryKey: ["image-assets"],
+    queryKey: ["image-assets", 200],
     queryFn: () => base44.entities.ImageAsset.list({ limit: 200 }),
+    staleTime: 120_000,
   });
   const alleBilder = useMemo(() => bildData?.items ?? [], [bildData]);
 
+  // Nur Bilder, die in der Bibliothek von Hand als Referenz markiert wurden.
   const sieBilder = useMemo(() => {
     const set = wahl?.sieSet;
     if (!set) return [];
     return alleBilder
-      .filter((b) => verknuepft(b, set))
+      .filter((b) => b.ref === true && verknuepft(b, set))
       .map((b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url }));
   }, [wahl?.sieSet, alleBilder]);
 
@@ -191,7 +196,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         nummer={3}
         titel="Ihre Referenzbilder"
         offen
-        hinweis={wahl?.sieSet ? "Antippen schaltet die Referenz an oder aus. Das × nimmt sie dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
+        hinweis={wahl?.sieSet ? "Nur markierte Bilder. Antippen schaltet an oder aus, das × nimmt es dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
       >
         {sieBilder.length ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -222,7 +227,9 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
             })}
           </div>
         ) : (
-          <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder im Ordner gefunden." : "Noch keine Frau gewählt."}</div>
+          <div style={HILFE}>
+            {wahl?.sieSet ? "Keine markierten Bilder. In der Bibliothek den Referenz-Haken setzen." : "Noch keine Frau gewählt."}
+          </div>
         )}
       </Feld>
 
