@@ -11,7 +11,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import { GRENZE, NEG_MAX, buildNeg, buildPrompt, fehltListe, pruefe } from "@/lib/promptNeu";
+import { GRENZE, NEG_MAX, HALTUNGEN, buildNeg, buildPrompt, fehltListe, haltungenFuer, pruefe } from "@/lib/promptNeu";
 
 const START = {
   ort: null, haltung: null, akt: null, tiefe: 1, loch: "v", cam: "ich_koerper",
@@ -21,6 +21,12 @@ const START = {
 };
 
 const AUFLOESUNGEN = [["1K", "1K (Normal)"], ["2K", "2K (Hoch)"], ["4K", "4K (Sehr hoch)"]];
+
+// Zählt auf jedem Bild, unabhängig von der Stellung.
+const ANATOMIE = [
+  "three arms", "three legs", "extra limb", "two heads", "merged legs",
+  "six fingers", "missing fingers", "extra penis", "two penises", "duplicate torso",
+];
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
@@ -33,7 +39,8 @@ const gehoert = (b, set) =>
   b.identity_set_id === set?.id ||
   b.identity_set === set?.id ||
   b.set === set?.id ||
-  b.person === set?.name;
+  b.person === set?.name ||
+  b.identity_name === set?.name;
 
 const bild = (b) => ({ ...b, file_uri: b.file_uri || b.file_url || b.thumbnail_url });
 
@@ -41,7 +48,7 @@ export default function PromptStudio() {
   const queryClient = useQueryClient();
   const [wahl, setWahl] = useState(START);
   const [bilder, setBilder] = useState([]);
-  const [nurIhre, setNurIhre] = useState(true);
+  const [allesZeigen, setAllesZeigen] = useState(false);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [prompt, setPrompt] = useState("");
@@ -52,7 +59,6 @@ export default function PromptStudio() {
   const [result, setResult] = useState(null);
   const [cost, setCost] = useState(null);
 
-  // Der Baukasten schreibt den Text, hier steht er nur.
   useEffect(() => { setPrompt(wahl ? buildPrompt(wahl) : ""); }, [wahl]);
   useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
 
@@ -67,22 +73,26 @@ export default function PromptStudio() {
     return liste.sort((a, b) => String(b.created_date ?? "").localeCompare(String(a.created_date ?? "")));
   }, [bildData]);
 
-  // Nur was in der Bibliothek von Hand als Referenz markiert wurde.
-  const markiert = useMemo(() => alle.filter((b) => b.ref === true), [alle]);
+  // Ihre Bilder: erst markiert, dann zugeordnet, sonst alle.
+  const ihre = useMemo(() => (wahl?.sieSet ? alle.filter((b) => gehoert(b, wahl.sieSet)) : []), [alle, wahl?.sieSet]);
+  const ihreMarkiert = useMemo(() => ihre.filter((b) => b.ref === true), [ihre]);
+  const stufe = ihreMarkiert.length ? "markiert" : ihre.length ? "zugeordnet" : "alle";
+  const auswahl = allesZeigen ? alle : stufe === "markiert" ? ihreMarkiert : stufe === "zugeordnet" ? ihre : alle;
 
-  const ihre = useMemo(() => {
-    if (!wahl?.sieSet) return [];
-    return markiert.filter((b) => gehoert(b, wahl.sieSet));
-  }, [markiert, wahl?.sieSet]);
-
-  const ohneTreffer = Boolean(nurIhre && wahl?.sieSet && !ihre.length);
-  const auswahl = nurIhre && ihre.length ? ihre : markiert;
-
+  // Deine Bilder: gleiche Reihenfolge, aber nur zwei.
   const seine = useMemo(() => {
-    if (wahl?.spielart === "paar") return [];
-    const ids = wahl?.erSet?.ref_ids ?? [];
-    return markiert.filter((b) => ids.includes(b.id)).slice(0, 2);
-  }, [markiert, wahl?.spielart, wahl?.erSet]);
+    if (wahl?.spielart === "paar" || !wahl?.erSet) return [];
+    const ids = wahl.erSet.ref_ids ?? [];
+    const direkt = alle.filter((b) => ids.includes(b.id));
+    const zugeordnet = direkt.length ? direkt : alle.filter((b) => gehoert(b, wahl.erSet));
+    return zugeordnet.slice(0, 2);
+  }, [alle, wahl?.spielart, wahl?.erSet]);
+
+  // Die Stellung steht als englischer Satz bereit und wird beim Senden erzwungen.
+  const stellung = HALTUNGEN.find((h) => h.id === wahl?.haltung) ?? null;
+  const stellungSatz = (stellung?.en || stellung?.text_en || "").trim();
+  const stellungFehlt = Boolean(wahl?.haltung) && Boolean(stellungSatz) && !prompt.toLowerCase().includes(stellungSatz.toLowerCase());
+  const stellungNoetig = Boolean(wahl?.akt) && haltungenFuer(wahl?.ort, wahl?.akt).length > 0 && !wahl?.haltung;
 
   const plan = bilder.length + (wahl?.spielart === "paar" ? 0 : seine.length);
 
@@ -102,10 +112,24 @@ export default function PromptStudio() {
       return [...cur, b];
     });
 
+  // Stellung notfalls anhängen, Anatomie-Negative ergänzen.
+  const bauePrompt = () => {
+    const teile = [prompt.trim()];
+    if (stellungSatz && !prompt.toLowerCase().includes(stellungSatz.toLowerCase())) teile.push(stellungSatz);
+    return teile.filter(Boolean).join(" ").slice(0, GRENZE);
+  };
+
+  const baueNegativ = () => {
+    const da = negative.toLowerCase();
+    const fehlend = ANATOMIE.filter((n) => !da.includes(n));
+    return [negative.trim(), ...fehlend].filter(Boolean).join(", ").slice(0, NEG_MAX);
+  };
+
   const run = async () => {
     if (!wahl?.sieSet) return toast.error("Bitte erst eine Frau wählen.");
     if (!bilder.length) return toast.error("Bitte mindestens ein Bild als Basis antippen.");
     if (!prompt.trim()) return toast.error("Der Prompt ist leer.");
+    if (stellungNoetig) return toast.error("Bitte eine Stellung wählen.");
     if (prompt.length > GRENZE) return toast.error(`Der Prompt hat ${prompt.length} Zeichen, erlaubt sind ${GRENZE}.`);
     if (negative.length > NEG_MAX) return toast.error(`Die Negative haben ${negative.length} Zeichen, erlaubt sind ${NEG_MAX}.`);
     setBusy(true);
@@ -113,19 +137,21 @@ export default function PromptStudio() {
     setResult(null);
     setMeldung(null);
     try {
+      const promptFinal = bauePrompt();
+      const negFinal = baueNegativ();
       const [erstes, ...rest] = bilder;
       const base = await assetForEditor(erstes);
       const references = [];
       for (const b of rest.slice(0, 3)) references.push((await assetForEditor(b)).dataUrl);
       for (const b of seine) references.push((await assetForEditor(b)).dataUrl);
       const res = await editImage({
-        data: { model, prompt: prompt.trim(), base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: promptFinal, base: base.dataUrl, references, aspect: "auto", resolution, negative: negFinal },
       });
       if (res.error) return setError(res);
       const { width, height } = await imageSize(res.image);
       const asset = await uploadAsset({
         dataUrl: res.image, width, height, kind: "result",
-        extra: { prompt, negative, model, resolution },
+        extra: { prompt: promptFinal, negative: negFinal, model, resolution },
       });
       setResult({ image: res.image, assetId: asset.id });
       queryClient.invalidateQueries({ queryKey: ["image-assets"] });
@@ -199,18 +225,19 @@ export default function PromptStudio() {
 
         <div style={KARTE}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-            <div style={LABEL}>Referenzbilder aus der Bibliothek</div>
+            <div style={LABEL}>Bilder</div>
             <label style={{ ...HILFE, marginLeft: "auto", display: "flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
-              <input type="checkbox" checked={nurIhre} onChange={(e) => setNurIhre(e.target.checked)} />
-              nur ihre
+              <input type="checkbox" checked={allesZeigen} onChange={(e) => setAllesZeigen(e.target.checked)} />
+              alle zeigen
             </label>
           </div>
-          <div style={HILFE}>Nur Bilder mit gesetztem Referenz-Haken. Das erste angetippte ist die Basis, die nächsten drei sind Referenzen.</div>
-          {ohneTreffer ? (
-            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>
-              Bei dieser Frau ist nichts markiert, es werden alle markierten Bilder gezeigt.
-            </div>
-          ) : null}
+          <div style={HILFE}>
+            Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.
+          </div>
+          <div style={{ ...HILFE, marginTop: 4 }}>
+            {ihreMarkiert.length} markiert · {ihre.length} ihr zugeordnet · {alle.length} gesamt
+            {seine.length ? ` · ${seine.length} von dir` : ""}
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
             {auswahl.map((b) => {
               const stelle = bilder.findIndex((x) => x.id === b.id);
@@ -236,13 +263,8 @@ export default function PromptStudio() {
               );
             })}
             {isLoading ? <span style={HILFE}>Bilder werden geladen …</span> : null}
-            {!isLoading && !auswahl.length ? <span style={HILFE}>Keine Bilder mit Referenz-Haken gefunden.</span> : null}
+            {!isLoading && !auswahl.length ? <span style={HILFE}>Keine Bilder gefunden.</span> : null}
           </div>
-          {seine.length ? (
-            <div style={{ ...HILFE, marginTop: 8 }}>
-              Deine {seine.length} markierte(s) Bild(er) laufen automatisch als Referenz mit.
-            </div>
-          ) : null}
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -273,10 +295,19 @@ export default function PromptStudio() {
             <Button type="button" size="sm" variant="outline" onClick={() => setMeldung(pruefe(wahl, prompt, negative))}>prüfen</Button>
           </div>
           <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={7} className="mt-1 font-mono text-[12px]" />
+          {stellungFehlt ? (
+            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Die Stellung fehlt im Text und wird beim Senden angehängt.</div>
+          ) : null}
+          {stellungNoetig ? (
+            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Ohne Stellung wird nicht gesendet.</div>
+          ) : null}
           <div style={{ ...LABEL, marginTop: 8 }}>Negative</div>
           <Textarea value={negative} onChange={(e) => setNegative(e.target.value)} rows={3} className="mt-1 font-mono text-[12px]" />
           <div style={{ ...HILFE, textAlign: "right", color: negative.length > NEG_MAX ? "#8a2b2b" : "#8a8a90" }}>
             {negative.length} / {NEG_MAX}
+          </div>
+          <div style={{ ...HILFE, marginTop: 4 }}>
+            Gliedmaßen-Negative werden beim Senden automatisch ergänzt, falls sie fehlen.
           </div>
           {meldung ? (
             <div style={{ fontSize: 11, marginTop: 6, color: "#8a2b2b" }}>
