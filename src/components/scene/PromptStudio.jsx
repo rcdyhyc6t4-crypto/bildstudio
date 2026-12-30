@@ -51,8 +51,9 @@ export default function PromptStudio() {
 
   const schaetzen = async () => {
     try {
-      const r = await estimateRun({ model: modell, resolution: aufloesung, sources: refs.length });
+      const r = await estimateRun({ data: { model: modell, resolution: aufloesung, sources: refs.length } });
       setKosten(r?.cost ?? null);
+      setStatus(null);
     } catch (e) {
       setStatus(String(e?.message || e));
     }
@@ -64,12 +65,14 @@ export default function PromptStudio() {
     setStatus("läuft");
     try {
       const r = await editImage({
-        model: modell,
-        prompt,
-        negative: negativ,
-        resolution: aufloesung,
-        ratio: format,
-        sourceAssetIds: refs,
+        data: {
+          model: modell,
+          prompt,
+          negative: negativ,
+          resolution: aufloesung,
+          ratio: format,
+          sourceAssetIds: refs,
+        },
       });
       setErgebnis(r?.asset ?? r ?? null);
       setStatus("fertig");
@@ -80,6 +83,8 @@ export default function PromptStudio() {
     }
   };
 
+  const bild = ergebnis ? { ...ergebnis, file_uri: ergebnis.file_uri || ergebnis.file_url } : null;
+
   return (
     <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
       <div style={{ flex: "1 1 0", minWidth: 0, maxHeight: "calc(100vh - 120px)", overflowY: "auto", paddingRight: 4 }}>
@@ -88,6 +93,7 @@ export default function PromptStudio() {
 
       <div style={{ flex: "0 0 44%", position: "sticky", top: 12 }}>
         <div style={KARTE}>
+          <div style={{ ...LABEL, marginBottom: 4 }}>Modell</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             {MODELLE.map((m) => (
               <button key={m.id} type="button" onClick={() => setModell(m.id)} style={PILLE(modell === m.id)}>
@@ -95,6 +101,8 @@ export default function PromptStudio() {
               </button>
             ))}
           </div>
+
+          <div style={{ ...LABEL, marginBottom: 4 }}>Auflösung</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             {AUFLOESUNG.map((a) => (
               <button key={a.id} type="button" onClick={() => setAufloesung(a.id)} style={PILLE(aufloesung === a.id)}>
@@ -102,6 +110,8 @@ export default function PromptStudio() {
               </button>
             ))}
           </div>
+
+          <div style={{ ...LABEL, marginBottom: 4 }}>Format</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             {FORMATE.map((f) => (
               <button key={f.id} type="button" onClick={() => setFormat(f.id)} style={PILLE(format === f.id)}>
@@ -110,8 +120,8 @@ export default function PromptStudio() {
             ))}
           </div>
 
-          <div style={{ ...LABEL, marginBottom: 4 }}>
-            Referenzen: {refs.length} · Prompt {prompt.length} / {GRENZE} · Negativ {negativ.length} / {NEG_MAX}
+          <div style={{ ...LABEL, marginBottom: 8 }}>
+            Referenzen: {refs.length} · Prompt {prompt.length} / {GRENZE} · Negative {negativ.length} / {NEG_MAX}
           </div>
 
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -130,11 +140,11 @@ export default function PromptStudio() {
 
           {fehlt.length ? <div style={{ fontSize: 12, color: "#8a2b2b", marginBottom: 8 }}>Es fehlt noch: {fehlt.join(", ")}</div> : null}
           {status ? <div style={{ fontSize: 11, color: "#8a8a90", marginBottom: 8 }}>{status}</div> : null}
-          {personen.allein ? <div style={{ fontSize: 11, color: "#8a8a90" }}>Sie allein, kein Mann.</div> : null}
+          {personen.allein ? <div style={{ fontSize: 11, color: "#8a8a90", marginBottom: 8 }}>Nur sie im Bild.</div> : null}
 
           <div style={{ marginTop: 10, borderRadius: 10, overflow: "hidden", background: "#efeff2", aspectRatio: format.replace(":", " / ") }}>
-            {ergebnis ? (
-              <SignedImage image={ergebnis} className="h-full w-full object-contain" />
+            {bild ? (
+              <SignedImage image={bild} className="h-full w-full object-contain" />
             ) : (
               <div style={{ display: "grid", placeItems: "center", height: "100%", fontSize: 12, color: "#8a8a90" }}>
                 noch kein Bild
