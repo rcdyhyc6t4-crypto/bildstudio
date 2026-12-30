@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ClipboardCopy, RotateCcw, Wand2 } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import SignedImage from "@/components/studio/SignedImage";
 import {
   AKTE, AUSDRUCK, FINGER, FORMAT, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT, TOYS,
   GRENZE, NEG_MAX, TIEFE_TEXT,
   akteFuerOrt, buildNeg, buildPrompt, fehltListe, formatFuer, gesichtLage,
-  haltungSatz, haltungenFuer, haltungenFuerAkt, istEdge, kamerasFuer, kamerasSortiert,
-  leereWahl, nachziehen, orteFuer, quellenFuer, refIds, spielartenFuer, tiefenFuer, toysFuer,
-  vorschauText, werkzeugFuer,
+  haltungSatz, haltungenFuer, istEdge, kamerasFuer, kamerasSortiert,
+  leereWahl, nachziehen, quellenFuer, refIds, refsAusSet, spermaMoeglich,
+  spielarten, tiefenFuer, toysFuer, vorschauText, werkzeugFuer,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v54";
+const SPEICHER = "baukasten_wahl_v55";
 
 function Feld({ nr, titel, hinweis, children }) {
   return (
@@ -50,6 +53,58 @@ function Chips({ optionen, wert, bei, eng, duenn = () => false }) {
   );
 }
 
+function Kachel({ set, bild, refs, aktiv, auto, bei }) {
+  return (
+    <button
+      type="button"
+      onClick={bei}
+      title={refs ? `${set.name} · ${refs} Referenzfotos` : `${set.name} · kein Referenzfoto`}
+      style={{
+        padding: 0,
+        width: 58,
+        flex: "0 0 auto",
+        border: "none",
+        background: "none",
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <span
+        style={{
+          display: "block",
+          position: "relative",
+          height: 74,
+          borderRadius: 8,
+          overflow: "hidden",
+          outline: aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6",
+          background: "#ececf0",
+        }}
+      >
+        {bild ? (
+          <SignedImage image={{ file_uri: bild }} className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-xs text-neutral-400">
+            {String(set.name || "?").slice(0, 2)}
+          </span>
+        )}
+        {refs > 0 && (
+          <span style={{ position: "absolute", right: 0, top: 0, background: "#0f766e", color: "#fff", fontSize: 10, padding: "0 3px", borderBottomLeftRadius: 6 }}>
+            {refs}
+          </span>
+        )}
+        {aktiv && (
+          <span style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#c2410c", color: "#fff", fontSize: 9, textAlign: "center", padding: "1px 0" }}>
+            {auto ? "auto" : "gewählt"}
+          </span>
+        )}
+      </span>
+      <span style={{ display: "block", fontSize: 10.5, color: "#5a5a60", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {set.name || "ohne Namen"}
+      </span>
+    </button>
+  );
+}
+
 function leer() {
   let roh = null;
   try {
@@ -65,10 +120,27 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, onMissing, onClose }) {
+export default function PromptBaukasten({ onTake, onMissing, onClose }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
+  const [bilder, setBilder] = useState({});
+  const [autoEr, setAutoEr] = useState(null);
+
+  const { data: setData, isPending } = useQuery({
+    queryKey: ["identity-sets"],
+    queryFn: () => base44.entities.IdentitySet.list({ sort: "-created_date", limit: 50 }),
+    staleTime: 60 * 1000,
+  });
+
+  const alle = useMemo(() => {
+    const roh = setData?.items ?? setData;
+    return Array.isArray(roh) ? roh.filter(Boolean) : [];
+  }, [setData]);
+
+  const liste = useMemo(() => alle.filter((p) => refsAusSet(p).length > 0), [alle]);
+  const frauen = useMemo(() => liste.filter((p) => (p.kind ?? "her") !== "him"), [liste]);
+  const maenner = useMemo(() => liste.filter((p) => p.kind === "him"), [liste]);
 
   useEffect(() => {
     try {
@@ -78,24 +150,60 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
     }
   }, [wahl]);
 
+  useEffect(() => {
+    let aktiv = true;
+    const paare = liste
+      .map((p) => ({ id: p.id, assetId: refsAusSet(p)[0] }))
+      .filter((e) => e.assetId);
+    if (!paare.length) {
+      setBilder({});
+      return () => { aktiv = false; };
+    }
+    Promise.all(paare.map(({ id, assetId }) =>
+      Promise.resolve(base44.entities.ImageAsset.get(assetId))
+        .then((a) => [id, a?.thumbnail_url || a?.file_url])
+        .catch(() => null)))
+      .then((r) => {
+        if (!aktiv) return;
+        const map = {};
+        r.filter(Boolean).forEach(([id, uri]) => { if (uri) map[id] = uri; });
+        setBilder(map);
+      });
+    return () => { aktiv = false; };
+  }, [liste]);
+
+  // Du bist automatisch drin: erster Mann mit Referenz, sobald einer da ist.
+  useEffect(() => {
+    if (wahl.erSet || !maenner.length) return;
+    const erster = maenner[0];
+    setAutoEr(erster.id);
+    setWahl((alt) => (alt.erSet ? alt : { ...alt, erSet: erster }));
+  }, [maenner, wahl.erSet]);
+
   const allein = wahl.spielart === "allein";
 
   const effektiv = useMemo(
-    () => ({ ...wahl, bilder: sieRefs, meine: allein ? [] : meineRefs }),
-    [wahl, sieRefs, meineRefs, allein]
+    () => ({
+      ...wahl,
+      bilder: refsAusSet(wahl.sieSet),
+      meine: allein ? [] : refsAusSet(wahl.erSet),
+    }),
+    [wahl, allein]
   );
 
-  // Ort zuerst: er oeffnet die Handlungen, die dort gehen. Handlung schliesst
-  // die Stellungen auf, die dazu passen. Alles darunter haengt daran.
   const setze = (feld, wert) =>
     setWahl((alt) => {
       const roh = { ...alt, [feld]: wert };
+      if (feld === "spielart") {
+        roh.akt = null;
+        roh.haltung = null;
+        roh.sperma = null;
+      }
       if (feld === "ort") {
         roh.akt = null;
         roh.haltung = null;
         roh.toy = null;
         roh.tiefe = 1;
-        roh.spielart = "paar";
       }
       if (feld === "akt") {
         const a = AKTE.find((x) => x.id === wert);
@@ -103,7 +211,6 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
         roh.toy = null;
         roh.tiefe = 1;
         roh.loch = a?.loch || "v";
-        if (!spielartenFuer(wert).length) roh.spielart = "paar";
       }
       if (feld === "haltung") roh.cam = null;
       return nachziehen(roh);
@@ -113,15 +220,13 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
   const haltung = HALTUNGEN.find((h) => h.id === wahl.haltung) || null;
   const werkzeug = werkzeugFuer(wahl.akt);
 
-  const ortListe = ORTE;
-  const aktListe = useMemo(() => (wahl.ort ? akteFuerOrt(wahl.ort) : []), [wahl.ort]);
+  const aktListe = useMemo(() => (wahl.ort ? akteFuerOrt(wahl.ort, wahl.spielart) : []), [wahl.ort, wahl.spielart]);
   const haltungListe = useMemo(() => {
     if (!wahl.akt) return [];
-    if (wahl.ort) return haltungenFuer(wahl.ort, wahl.akt, wahl.quelle);
-    return haltungenFuerAkt(wahl.akt);
-  }, [wahl.ort, wahl.akt, wahl.quelle]);
-  const spielarten = useMemo(() => spielartenFuer(wahl.akt), [wahl.akt]);
-  const quelleListe = useMemo(() => quellenFuer(wahl), [wahl.akt, wahl.quelle]);
+    if (wahl.ort) return haltungenFuer(wahl.ort, wahl.akt, wahl.quelle, wahl.spielart);
+    return [];
+  }, [wahl.ort, wahl.akt, wahl.quelle, wahl.spielart]);
+  const quelleListe = useMemo(() => quellenFuer(wahl), [wahl.akt, wahl.spielart, wahl.quelle]);
   const camListe = useMemo(
     () => (wahl.akt ? kamerasSortiert(kamerasFuer(wahl.akt, wahl.ort, wahl.haltung, wahl.quelle), wahl.akt) : []),
     [wahl.akt, wahl.ort, wahl.haltung, wahl.quelle]
@@ -168,14 +273,66 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
       {offen && (
         <div className="flex flex-col gap-4">
           <div className="text-[11px] text-neutral-500">
-            {allein ? "sie allein im Bild" : `${refIds(effektiv).length} Referenzbild(er) verankert`} · {prompt.length}/{GRENZE} · Negativ {neg.length}/{NEG_MAX}
+            {refIds(effektiv).length} Referenzbild(er) verankert · {prompt.length}/{GRENZE} · Negativ {neg.length}/{NEG_MAX}
           </div>
 
-          <Feld nr={1} titel="Ort" hinweis="Der Ort öffnet, was dort überhaupt geht.">
-            <Chips eng wert={wahl.ort} optionen={ortListe.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
+          <Feld nr={1} titel="Was möchtest du sehen" hinweis={allein ? "Sie allein: dein Bild geht nicht mit, kein Mann im Bild." : null}>
+            <Chips eng wert={wahl.spielart} optionen={spielarten()} bei={(v) => setze("spielart", v)} />
+
+            <div className="mt-2 flex flex-col gap-1">
+              <span className="text-[11px] text-neutral-500">Frau{isPending ? " · lädt" : wahl.sieSet ? "" : " · fehlt"}</span>
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                {frauen.map((p) => (
+                  <Kachel
+                    key={p.id}
+                    set={p}
+                    bild={bilder[p.id]}
+                    refs={refsAusSet(p).length}
+                    aktiv={wahl.sieSet?.id === p.id}
+                    bei={() => setze("sieSet", wahl.sieSet?.id === p.id ? null : p)}
+                  />
+                ))}
+                {!frauen.length && !isPending && (
+                  <span className="text-xs text-neutral-400">Keine Frau mit markierter Referenz. Unter Referenzen anlegen.</span>
+                )}
+              </div>
+            </div>
+
+            <div className={`mt-2 flex flex-col gap-1 ${allein ? "opacity-60" : ""}`}>
+              <span className="text-[11px] text-neutral-500">
+                {allein ? "Du · nur Kamera" : `Du${wahl.erSet ? (autoEr === wahl.erSet.id ? " · automatisch" : "") : " · fehlt"}`}
+              </span>
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                {maenner.map((p) => (
+                  <Kachel
+                    key={p.id}
+                    set={p}
+                    bild={bilder[p.id]}
+                    refs={refsAusSet(p).length}
+                    aktiv={wahl.erSet?.id === p.id}
+                    auto={autoEr === p.id}
+                    bei={() => {
+                      setAutoEr(null);
+                      setWahl((alt) => ({ ...alt, erSet: alt.erSet?.id === p.id ? null : p }));
+                    }}
+                  />
+                ))}
+                {!maenner.length && !isPending && (
+                  <span className="text-xs text-neutral-400">Kein Mann mit markierter Referenz. Unter Referenzen anlegen.</span>
+                )}
+              </div>
+            </div>
           </Feld>
 
-          <Feld nr={2} titel="Was soll das Bild zeigen" hinweis={wahl.ort ? null : "Erst den Ort wählen."}>
+          <Feld nr={2} titel="Wo" hinweis={wahl.spielart ? null : "Erst wählen, was du sehen willst."}>
+            {wahl.spielart ? (
+              <Chips eng wert={wahl.ort} optionen={ORTE.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
+            ) : (
+              <p className="text-xs text-neutral-400">Erst wählen, was du sehen willst.</p>
+            )}
+          </Feld>
+
+          <Feld nr={3} titel="Handlung" hinweis={wahl.ort ? null : "Erst den Ort wählen."}>
             {wahl.ort && aktListe.length ? (
               <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
             ) : (
@@ -183,13 +340,7 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
             )}
           </Feld>
 
-          {spielarten.length > 0 && (
-            <Feld nr={3} titel="Allein oder mit mir" hinweis={allein ? "Sein Bild geht dann nicht mit." : null}>
-              <Chips eng wert={wahl.spielart} optionen={spielarten} bei={(v) => setze("spielart", v)} />
-            </Feld>
-          )}
-
-          <Feld nr={spielarten.length ? 4 : 3} titel="Stellung" hinweis={haltung ? haltungSatz(haltung.id) : null}>
+          <Feld nr={4} titel="Stellung" hinweis={haltung ? haltungSatz(haltung.id) : null}>
             {wahl.akt && haltungListe.length ? (
               <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: h.label }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
             ) : (
@@ -199,7 +350,7 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
 
           {zeigtEindringen && (
             <Feld
-              nr={spielarten.length ? 5 : 4}
+              nr={5}
               titel={werkzeug === "toy" ? "Toy und Tiefe" : werkzeug === "penis" ? "Tiefe, mit Penis" : werkzeug === "finger" ? "Finger" : werkzeug === "mund" ? "Im Mund" : "Eindringen"}
               hinweis={werkzeug === "reiben" ? "nur anreiben, nichts innen" : werkzeug === "mund" ? "Lippen hinter der Eichel, Schaft halb im Mund" : null}
             >
@@ -217,24 +368,26 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
             </Feld>
           )}
 
-          <Feld nr={spielarten.length ? 6 : 5} titel="Ausdruck">
+          <Feld nr={6} titel="Ausdruck">
             <Chips eng wert={wahl.ausdruck} optionen={AUSDRUCK.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("ausdruck", wahl.ausdruck === v ? null : v)} />
           </Feld>
 
-          <Feld nr={spielarten.length ? 7 : 6} titel="Squirt">
+          <Feld nr={7} titel="Squirt">
             <Chips eng wert={wahl.squirt} optionen={SQUIRT.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("squirt", wahl.squirt === v ? null : v)} />
           </Feld>
 
-          <Feld nr={spielarten.length ? 8 : 7} titel="Sperma">
-            <Chips eng wert={wahl.sperma} optionen={SPERMA.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("sperma", wahl.sperma === v ? null : v)} />
-          </Feld>
+          {spermaMoeglich(effektiv) && (
+            <Feld nr={8} titel="Sperma">
+              <Chips eng wert={wahl.sperma} optionen={SPERMA.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("sperma", wahl.sperma === v ? null : v)} />
+            </Feld>
+          )}
 
-          <Feld nr={spielarten.length ? 9 : 8} titel="Quelle">
+          <Feld nr={9} titel="Quelle">
             <Chips eng wert={wahl.quelle} optionen={QUELLEN.filter((q) => quelleListe.includes(q.id)).map((q) => ({ wert: q.id, text: q.label }))} bei={(v) => setze("quelle", v)} />
           </Feld>
 
           <Feld
-            nr={spielarten.length ? 10 : 9}
+            nr={10}
             titel="Kamera"
             hinweis={camListe.length ? `Format ${FORMAT[format] ?? format} · ${gesichtLage(effektiv)}` : "Erst Handlung und Stellung wählen."}
           >
@@ -256,7 +409,7 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
             )}
           </Feld>
 
-          <Feld nr={spielarten.length ? 11 : 10} titel="Vorschau">
+          <Feld nr={11} titel="Vorschau">
             <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
               {zeilen.length ? zeilen.map((z) => <div key={z}>{z}</div>) : "Noch nichts gewählt."}
             </div>
@@ -272,7 +425,7 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
             <button
               type="button"
               disabled={!fertig}
-              onClick={() => onTake?.({ prompt, negative: neg, aspect: format, allein })}
+              onClick={() => onTake?.({ prompt, negative: neg, aspect: format, allein, sieSet: wahl.sieSet, erSet: wahl.erSet })}
               className="rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
               <Wand2 className="mr-1 inline h-4 w-4" />
@@ -286,7 +439,7 @@ export default function PromptBaukasten({ sieRefs = [], meineRefs = [], onTake, 
               <ClipboardCopy className="mr-1 inline h-4 w-4" />
               {kopiert === "negativ" ? "kopiert" : "Negativ"}
             </button>
-            <button type="button" onClick={() => setWahl(leereWahl())} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+            <button type="button" onClick={() => { setWahl(leereWahl()); setAutoEr(null); }} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
               <RotateCcw className="mr-1 inline h-4 w-4" />
               Zurücksetzen
             </button>
