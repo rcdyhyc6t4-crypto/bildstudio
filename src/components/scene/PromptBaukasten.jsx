@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
-  AKTE, AUSDRUCK, CAMS, HALTUNGEN, ORTE, SPERMA, SPIELARTEN, SQUIRT, TOYS,
+  AKTE, AUSDRUCK, HALTUNGEN, ORTE, SPERMA, SPIELARTEN, SQUIRT,
   akteFuerOrt, alsOption, buildNeg, buildPrompt, fehltListe, haltungenFuer,
   kamerasFuer, kamerasSortiert, nachziehen, ohneGleicheOeffnung, orteFuer,
   quellenFuer, tiefenFuer, toysFuer, vorschauText, pruefe,
@@ -68,7 +68,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
 
   const setze = (patch) =>
     setWahl((alt) => {
-      const roh = { ...alt, ...patch };
+      const roh = { ...(alt ?? {}), ...patch };
       if (patch.akt) {
         const a = AKTE.find((x) => x.id === patch.akt);
         if (a && !a.solo) roh.spielart = "paar";
@@ -106,7 +106,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
 
   useEffect(() => {
     if (!wahl || wahl.erSet || !maenner.length) return;
-    setWahl((alt) => ({ ...alt, erSet: maenner[0] }));
+    setWahl((alt) => ({ ...(alt ?? {}), erSet: maenner[0] }));
   }, [maenner, wahl?.erSet]);
 
   useEffect(() => {
@@ -137,12 +137,12 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
   const negativ = useMemo(() => (wahl ? buildNeg(wahl) : ""), [wahl]);
 
   const waehleFrau = (p) =>
-    setWahl((alt) => nachziehen({ ...alt, sieSet: { ...p, label: p.name }, bilder: [...(p.ref_ids ?? [])] }));
+    setWahl((alt) => nachziehen({ ...(alt ?? {}), sieSet: { ...p, label: p.name }, bilder: [...(p.ref_ids ?? [])] }));
 
   const refUmschalten = (id) =>
     setWahl((alt) => {
-      const drin = (alt.bilder ?? []).includes(id);
-      return { ...alt, bilder: drin ? alt.bilder.filter((x) => x !== id) : [...(alt.bilder ?? []), id] };
+      const drin = (alt?.bilder ?? []).includes(id);
+      return { ...(alt ?? {}), bilder: drin ? (alt.bilder ?? []).filter((x) => x !== id) : [...(alt?.bilder ?? []), id] };
     });
 
   const refEntfernen = async (id) => {
@@ -150,20 +150,17 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
     const rest = (wahl.sieSet.ref_ids ?? []).filter((x) => x !== id);
     await base44.entities.IdentitySet.update(wahl.sieSet.id, { ref_ids: rest });
     setWahl((alt) => ({
-      ...alt,
+      ...(alt ?? {}),
       sieSet: { ...alt.sieSet, ref_ids: rest },
-      bilder: (alt.bilder ?? []).filter((x) => x !== id),
+      bilder: (alt?.bilder ?? []).filter((x) => x !== id),
     }));
   };
 
   const pruefen = () => setMeldung(pruefe(wahl, prompt, negativ));
 
-  let nr = 0;
-  const naechste = () => (nr += 1);
-
   return (
     <div>
-      <Feld nummer={naechste()} titel="Wer ist im Bild" offen>
+      <Feld nummer={1} titel="Wer ist im Bild" offen>
         <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
           {SPIELARTEN.map((s) => (
             <Chip
@@ -181,7 +178,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         </div>
       </Feld>
 
-      <Feld nummer={naechste()} titel="Welche Frau" offen>
+      <Feld nummer={2} titel="Welche Frau" offen>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {frauen.map((p) => (
             <Chip key={p.id} eintrag={{ id: p.id, label: p.name }} aktiv={wahl?.sieSet?.id === p.id} onClick={() => waehleFrau(p)} />
@@ -191,8 +188,8 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
       </Feld>
 
       <Feld
-        nummer={naechste()}
-        titel="Referenzbilder"
+        nummer={3}
+        titel="Ihre Referenzbilder"
         offen
         hinweis={wahl?.sieSet ? "Antippen schaltet die Referenz an oder aus. Das × nimmt sie dauerhaft aus dem Satz." : "Erst eine Frau wählen."}
       >
@@ -229,7 +226,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         )}
       </Feld>
 
-      <Feld nummer={naechste()} titel="Wo" offen>
+      <Feld nummer={4} titel="Wo" offen>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {ortListe.map((o) => (
             <Chip key={o.id} eintrag={o} aktiv={wahl?.ort === o.id} onClick={() => setze({ ort: wahl?.ort === o.id ? null : o.id })} />
@@ -237,7 +234,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         </div>
       </Feld>
 
-      <Feld nummer={naechste()} titel="Was passiert" offen>
+      <Feld nummer={5} titel="Was passiert" offen>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {aktListe.map((a) => (
             <Chip key={a.id} eintrag={a} aktiv={wahl?.akt === a.id} onClick={() => setze({ akt: wahl?.akt === a.id ? null : a.id })} />
@@ -246,7 +243,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         <div style={HILFE}>Handlungen mit Mann schalten automatisch auf „Ich beide".</div>
       </Feld>
 
-      <Feld nummer={naechste()} titel="Stellung" offen>
+      <Feld nummer={6} titel="Stellung" offen>
         {wahl?.akt ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {haltungListe.map((h) => (
@@ -258,25 +255,29 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         )}
       </Feld>
 
-      {tiefen.length ? (
-        <Feld nummer={naechste()} titel={akt?.werkzeug === "toy" ? "Toy und Länge" : "Tiefe"} offen>
-          {toys.length ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-              {toys.map((t) => (
-                <Chip key={t.id} eintrag={t} aktiv={wahl?.toy === t.id} onClick={() => setze({ toy: wahl?.toy === t.id ? null : t.id })} />
+      <Feld nummer={7} titel={akt?.werkzeug === "toy" ? "Toy und Länge" : "Tiefe"} offen={Boolean(tiefen.length)}>
+        {tiefen.length ? (
+          <>
+            {toys.length ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                {toys.map((t) => (
+                  <Chip key={t.id} eintrag={t} aktiv={wahl?.toy === t.id} onClick={() => setze({ toy: wahl?.toy === t.id ? null : t.id })} />
+                ))}
+              </div>
+            ) : null}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {tiefen.map((st, i) => (
+                <Chip key={st.id} eintrag={st} aktiv={wahl?.tiefe === i} onClick={() => setze({ tiefe: i })} />
               ))}
             </div>
-          ) : null}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {tiefen.map((st, i) => (
-              <Chip key={st.id} eintrag={st} aktiv={wahl?.tiefe === i} onClick={() => setze({ tiefe: i })} />
-            ))}
-          </div>
-        </Feld>
-      ) : null}
+          </>
+        ) : (
+          <div style={HILFE}>Erst Handlung und Stellung wählen.</div>
+        )}
+      </Feld>
 
-      <Feld nummer={naechste()} titel="Kamera">
-        {wahl?.haltung ? (
+      <Feld nummer={8} titel="Kamera" offen={Boolean(camListe.length)}>
+        {camListe.length ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {camListe.map((c) => (
               <Chip key={c.id} eintrag={c} aktiv={wahl?.cam === c.id} onClick={() => setze({ cam: c.id })} />
@@ -287,7 +288,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         )}
       </Feld>
 
-      <Feld nummer={naechste()} titel="Gesicht">
+      <Feld nummer={9} titel="Gesicht">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {AUSDRUCK.map((a) => (
             <Chip key={a.id} eintrag={a} aktiv={wahl?.ausdruck === a.id} onClick={() => setze({ ausdruck: wahl?.ausdruck === a.id ? null : a.id })} />
@@ -295,7 +296,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         </div>
       </Feld>
 
-      <Feld nummer={naechste()} titel="Squirt">
+      <Feld nummer={10} titel="Squirt">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {SQUIRT.map((s) => (
             <Chip key={s.id} eintrag={s} aktiv={wahl?.squirt === s.id} onClick={() => setze({ squirt: wahl?.squirt === s.id ? null : s.id })} />
@@ -303,17 +304,19 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
         </div>
       </Feld>
 
-      {!allein ? (
-        <Feld nummer={naechste()} titel="Sperma">
+      <Feld nummer={11} titel="Sperma">
+        {allein ? (
+          <div style={HILFE}>Bei „sie allein" nicht möglich.</div>
+        ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {SPERMA.map((s) => (
               <Chip key={s.id} eintrag={s} aktiv={wahl?.sperma === s.id} onClick={() => setze({ sperma: wahl?.sperma === s.id ? null : s.id })} />
             ))}
           </div>
-        </Feld>
-      ) : null}
+        )}
+      </Feld>
 
-      <Feld nummer={naechste()} titel="Wer nimmt auf">
+      <Feld nummer={12} titel="Wer nimmt auf">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {QUELLEN.filter((q) => quelleListe.includes(q.id)).map((q) => (
             <Chip key={q.id} eintrag={q} aktiv={wahl?.quelle === q.id} onClick={() => setze({ quelle: q.id })} />
