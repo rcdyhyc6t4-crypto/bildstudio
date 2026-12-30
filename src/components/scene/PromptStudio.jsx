@@ -33,7 +33,6 @@ const masse = (format, stufe) => {
   return { width: runde(b.width * f), height: runde(b.height * f) };
 };
 
-// Höchste Seedream-Version zuerst, sonst irgendein Seedream, sonst das erste Modell.
 const REIHE = ["seedream-v5-5", "seedream-v5", "seedream-5-5", "seedream-5", "seedream-v4", "seedream-v3"];
 
 const vorwahl = (liste) => {
@@ -186,10 +185,12 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         padding: 14,
         background: "#f5f5f7",
         color: "#1d1d1f",
-        alignItems: "start",
+        height: "100%",
+        minHeight: 0,
+        overflow: "hidden",
       }}
     >
-      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff", overflow: "hidden" }}>
+      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff", minHeight: 0, overflowY: "auto" }}>
         <PromptBaukasten
           personen={personen}
           saetze={saetze}
@@ -201,7 +202,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         />
       </div>
 
-      <div style={{ maxHeight: "calc(100vh - 88px)", overflowY: "auto", paddingRight: 2 }}>
+      <div style={{ minHeight: 0, overflowY: "auto", paddingRight: 2 }}>
         <div style={KARTE}>
           <div style={{ fontSize: 12, color: "#6b6b70", marginBottom: 8 }}>Vorschau</div>
           {wahl ? (
