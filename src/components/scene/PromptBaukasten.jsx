@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import {
-  AKTE, AUSDRUCK, CAMS, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT,
-  TIEFE_TEXT, TOYS, akteFuer, buildNeg, buildPrompt, fehltListe, formatFuer,
+  AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT,
+  TIEFE_TEXT, akteFuer, buildNeg, buildPrompt, fehltListe,
   haltungSatz, haltungenFuer, kamerasFuer, kamerasSortiert, leereWahl,
-  nachziehen, quellenFuer, refIds, vorschauText, toysFuer, werkzeugeFuer,
+  nachziehen, quellenFuer, refIds, vorschauText, toysFuer,
 } from "../../lib/promptNeu.js";
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90", marginBottom: 6 };
+
+// Nur markierte Referenzfotos, nie der ganze Ordner.
+const refsOf = (p) => (p?.ref_ids ?? []).filter(Boolean);
 
 function Chips({ optionen, wert, bei }) {
   return (
@@ -38,33 +42,35 @@ function Chips({ optionen, wert, bei }) {
   );
 }
 
-function Bild({ uri, name }) {
-  if (!uri) {
-    return (
-      <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 70, borderRadius: 8, background: "#ececf0", fontSize: 12, color: "#8a8a90" }}>
-        {String(name || "?").slice(0, 2)}
-      </span>
-    );
-  }
-  return <img src={uri} alt={name || ""} style={{ width: 56, height: 70, objectFit: "cover", borderRadius: 8, display: "block" }} />;
-}
-
 export default function PromptBaukasten({ personen = [], onSend }) {
   const [wahl, setWahl] = useState(leereWahl);
   const [uris, setUris] = useState({});
   const [personUris, setPersonUris] = useState({});
   const [offen, setOffen] = useState(true);
 
-  const liste = useMemo(() => (Array.isArray(personen) ? personen.filter(Boolean) : []), [personen]);
+  const { data: setData, isPending } = useQuery({
+    queryKey: ["identity-sets"],
+    queryFn: () => base44.entities.IdentitySet.list({ sort: "-created_date", limit: 50 }),
+    staleTime: 60 * 1000,
+  });
+
+  const geladen = useMemo(() => {
+    const roh = setData?.items ?? setData;
+    return Array.isArray(roh) ? roh.filter(Boolean) : [];
+  }, [setData]);
+
+  const alle = useMemo(() => {
+    const eigen = Array.isArray(personen) ? personen.filter(Boolean) : [];
+    return eigen.length ? eigen : geladen;
+  }, [personen, geladen]);
+
+  // Nur Personen mit mindestens einer markierten Referenz.
+  const liste = useMemo(() => alle.filter((p) => refsOf(p).length > 0), [alle]);
+  const ohneRef = alle.length - liste.length;
+
   const frauen = useMemo(() => liste.filter((p) => (p.kind ?? "her") !== "him"), [liste]);
   const maenner = useMemo(() => liste.filter((p) => p.kind === "him"), [liste]);
 
-  const refsOf = (p) => {
-    const r = (p?.ref_ids ?? []).filter(Boolean);
-    return r.length ? r : (p?.asset_ids ?? []).filter(Boolean);
-  };
-
-  // Vorschaubilder der Personen
   useEffect(() => {
     let aktiv = true;
     const paare = liste.map((p) => ({ id: p.id, assetId: refsOf(p)[0] })).filter((e) => e.assetId);
@@ -85,7 +91,6 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     return () => { aktiv = false; };
   }, [liste]);
 
-  // Vorschaubilder der gewählten Referenzen
   useEffect(() => {
     let aktiv = true;
     const ids = refIds(wahl).filter((id) => !uris[id]);
@@ -174,21 +179,35 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
   const reihe = (titel, personenListe, istEr) => (
     <div style={{ marginBottom: 8 }}>
-      <div style={LABEL}>{titel}</div>
-      {!personenListe.length && <div style={{ fontSize: 12, color: "#8a8a90" }}>Nichts hinterlegt.</div>}
+      <div style={LABEL}>{titel} · {personenListe.length}</div>
+      {!personenListe.length && (
+        <div style={{ fontSize: 12, color: "#8a8a90" }}>
+          {isPending ? "wird geladen …" : "Keine Person mit markierter Referenz."}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 }}>
         {personenListe.map((p) => {
-          const aktiv = istEr ? wahl.erBild && wahl.meine[0] === refsOf(p)[0] : wahl.sieSet?.id === p.id;
+          const refs = refsOf(p);
+          const aktiv = istEr ? Boolean(wahl.erBild) && wahl.meine[0] === refs[0] : wahl.sieSet?.id === p.id;
           return (
             <button
               key={p.id}
               type="button"
               onClick={() => waehlePerson(p, istEr)}
-              title={p.name}
+              title={`${p.name || "ohne Namen"} · ${refs.length} Referenz${refs.length === 1 ? "" : "en"}`}
               style={{ border: "none", background: "none", padding: 0, cursor: "pointer", width: 56, flex: "0 0 auto", textAlign: "left" }}
             >
-              <span style={{ display: "block", borderRadius: 8, outline: aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6" }}>
-                <Bild uri={personUris[p.id]} name={p.name} />
+              <span style={{ display: "block", borderRadius: 8, outline: aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6", overflow: "hidden", position: "relative" }}>
+                {personUris[p.id] ? (
+                  <img src={personUris[p.id]} alt={p.name || ""} style={{ width: 56, height: 70, objectFit: "cover", display: "block" }} />
+                ) : (
+                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 70, background: "#ececf0", fontSize: 12, color: "#8a8a90" }}>
+                    {String(p.name || "?").slice(0, 2)}
+                  </span>
+                )}
+                <span style={{ position: "absolute", right: 0, top: 0, background: "#0f766e", color: "#fff", fontSize: 10, padding: "0 3px", borderBottomLeftRadius: 6 }}>
+                  {refs.length}
+                </span>
               </span>
               <span style={{ display: "block", fontSize: 10.5, color: "#5a5a60", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {p.name || "ohne Namen"}
@@ -212,13 +231,24 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           <div style={KARTE}>
             {reihe("Ihr Bild", frauen, false)}
             {reihe("Dein Bild", maenner, true)}
-            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-              {refIds(wahl).map((id) => (
-                <span key={id} style={{ display: "block", border: "1px solid #e2e2e6", borderRadius: 6 }}>
-                  <img src={uris[id] || ""} alt="" style={{ width: 34, height: 42, objectFit: "cover", borderRadius: 6, display: "block" }} />
-                </span>
-              ))}
-            </div>
+            {ohneRef > 0 && (
+              <div style={{ fontSize: 11.5, color: "#8a8a90", marginBottom: 6 }}>
+                {ohneRef} Person{ohneRef === 1 ? "" : "en"} ohne markierte Referenz ausgeblendet.
+              </div>
+            )}
+            {refIds(wahl).length > 0 && (
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                {refIds(wahl).map((id) => (
+                  <span key={id} style={{ display: "block", border: "1px solid #e2e2e6", borderRadius: 6, overflow: "hidden" }}>
+                    {uris[id] ? (
+                      <img src={uris[id]} alt="" style={{ width: 34, height: 42, objectFit: "cover", display: "block" }} />
+                    ) : (
+                      <span style={{ display: "block", width: 34, height: 42, background: "#ececf0" }} />
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             <div style={{ fontSize: 11.5, color: "#8a8a90", marginTop: 6 }}>{refIds(wahl).length} Referenzbild(er) verankert</div>
           </div>
 
