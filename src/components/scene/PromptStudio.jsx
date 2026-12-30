@@ -18,7 +18,7 @@ const BASIS = {
   "16:9": { width: 1344, height: 768 },
 };
 
-const FALLBACK_MODELLE = ["seedream-v4", "seedream-v3", "flux-3-image", "flux-2-pro", "flux-2-max"];
+const FALLBACK_MODELLE = ["seedream-v5-5", "seedream-v5", "seedream-v4", "flux-3-image", "flux-2-pro"];
 
 const STUFEN = [
   { id: "1", label: "1×" },
@@ -33,8 +33,17 @@ const masse = (format, stufe) => {
   return { width: runde(b.width * f), height: runde(b.height * f) };
 };
 
-// Seedream zuerst, sonst das erste Modell der Liste.
-const vorwahl = (liste) => liste.find((m) => m.includes("seedream")) || liste[0] || "";
+// Höchste Seedream-Version zuerst, sonst irgendein Seedream, sonst das erste Modell.
+const REIHE = ["seedream-v5-5", "seedream-v5", "seedream-5-5", "seedream-5", "seedream-v4", "seedream-v3"];
+
+const vorwahl = (liste) => {
+  for (const wunsch of REIHE) {
+    const treffer = liste.find((m) => m.toLowerCase() === wunsch);
+    if (treffer) return treffer;
+  }
+  const irgendein = liste.find((m) => m.toLowerCase().includes("seedream"));
+  return irgendein || liste[0] || "";
+};
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 };
 const FELD = { width: "100%", boxSizing: "border-box", background: "#fff", color: "#1d1d1f", border: "1px solid #e2e2e6", borderRadius: 8, padding: "7px 8px", fontSize: 12 };
@@ -48,7 +57,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
   const [fehler, setFehler] = useState(null);
   const [bilder, setBilder] = useState([]);
   const [letzterPrompt, setLetzterPrompt] = useState("");
-  const [modell, setModell] = useState("seedream-v4");
+  const [modell, setModell] = useState("seedream-v5-5");
   const [stufe, setStufe] = useState("1");
   const [schritte, setSchritte] = useState(28);
   const [cfg, setCfg] = useState(3.5);
@@ -96,7 +105,7 @@ export default function PromptStudio({ personen = [], saetze = [] }) {
         setModelle(ids);
         if (ids.length) {
           setModell(vorwahl(ids));
-          setModellHinweis(ids.some((m) => m.includes("seedream")) ? "" : "kein Seedream im Konto freigeschaltet");
+          setModellHinweis(ids.some((m) => m.toLowerCase().includes("seedream")) ? "" : "kein Seedream im Konto freigeschaltet");
         }
       })
       .catch(() => {
