@@ -27,8 +27,6 @@ const ANATOMIE = [
   "six fingers", "missing fingers", "extra penis", "two penises", "duplicate torso",
 ];
 
-const NAMENSFELDER = ["person", "person_name", "name_person", "identity_name", "set_name"];
-
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 const HILFE = { fontSize: 11, color: "#8a8a90" };
@@ -42,14 +40,12 @@ const bild = (b) => ({
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
+// Der Name steht als Wort im Bildnamen, z. B. "Referenz Lea · Ganzkörper 1".
 const passtZuName = (b, name) => {
   const person = norm(name);
   if (!person) return false;
-  return NAMENSFELDER.some((feld) => {
-    const wert = b[feld];
-    if (Array.isArray(wert)) return wert.map(norm).includes(person);
-    return norm(wert) === person;
-  });
+  const woerter = norm(b.name).split(/[^a-zäöüß0-9]+/i);
+  return woerter.includes(person);
 };
 
 const holeBilder = async (ids) => {
