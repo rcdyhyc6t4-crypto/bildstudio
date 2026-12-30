@@ -10,9 +10,36 @@ import {
 } from "../../lib/promptNeu.js";
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
-const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90", marginBottom: 6 };
+const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
 
-// Nur markierte Referenzfotos, nie der ganze Ordner.
+// Kurznamen, damit man auf einen Blick sieht, was gesetzt ist.
+const KURZ_AKT = {
+  blasen: "Blasen", lecken: "Lecken", neunundsechzig: "69",
+  fingern_v: "Sie fingert", fingern_a: "Sie fingert Po",
+  er_fingert_v: "Fingern", er_fingert_a: "Fingern Po",
+  penis_v: "Vaginal", penis_a: "Anal",
+  toy_v: "Toy vaginal", toy_a: "Toy anal",
+  handjob: "Handjob", rimming: "Rimming", sie_an_ihm: "Sie leckt ihn",
+  anreiben: "Anreiben", masturbiert: "Masturbieren", solo: "Solo",
+};
+
+const KURZ_HALTUNG = {
+  ruecken: "Rückenlage", bauch: "Bauchlage", seitlich: "Seitlage",
+  neunundsechzig: "69", vier: "Doggy", kante_lieg: "Kopf über Kante",
+  kante_sitz: "Sitz auf Kante", kante_steht: "Vorgebeugt",
+  sitz_schoss: "Auf dem Schoß", sitz_reiten: "Reiten", hoch_sitz: "Erhöht",
+  steht_vorn: "Stehend vorn", steht_wand: "An der Wand",
+  steht_hinten: "Stehend von hinten", auto_sitz: "Im Auto",
+};
+
+const KURZ_CAM = {
+  ich_koerper: "Über meinen Körper", ich_nah: "Ganz nah", ich_oben: "Von oben",
+  handy_neben: "Handy neben", handy_vorn: "Handy vorn", handy_hinten: "Handy hinten",
+  sie_handy: "Sie hält",
+};
+
+const kurz = (map, id, ersatz = "") => (id ? map[id] || ersatz : "");
+
 const refsOf = (p) => (p?.ref_ids ?? []).filter(Boolean);
 
 function Chips({ optionen, wert, bei }) {
@@ -39,6 +66,15 @@ function Chips({ optionen, wert, bei }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+function Kopf({ titel, wert }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+      <span style={LABEL}>{titel}</span>
+      <span style={{ fontSize: 11.5, fontWeight: 600, color: wert ? "#c2410c" : "#c9c9ce" }}>{wert || "—"}</span>
     </div>
   );
 }
@@ -177,25 +213,24 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
   const fertig = fehlt.length === 0;
 
-  // Kurzer Stand, damit ablesbar ist, was gerade gesetzt ist.
   const stand = useMemo(() => {
     const teile = [];
     if (refIds(wahl).length) teile.push(`${refIds(wahl).length} Ref`);
     if (wahl.ort) teile.push(ORTE.find((o) => o.id === wahl.ort)?.label);
-    if (wahl.haltung) teile.push(HALTUNGEN.find((h) => h.id === wahl.haltung)?.label);
-    if (wahl.akt) teile.push(AKTE.find((a) => a.id === wahl.akt)?.label);
+    if (wahl.haltung) teile.push(kurz(KURZ_HALTUNG, wahl.haltung));
+    if (wahl.akt) teile.push(kurz(KURZ_AKT, wahl.akt));
     if (wahl.toy) teile.push(TOYS.find((t) => t.id === wahl.toy)?.label);
-    if (wahl.tiefe !== 1 && akt?.tiefe) teile.push(TIEFE_TEXT[wahl.tiefe]);
+    if (akt?.tiefe && wahl.tiefe !== 1) teile.push(TIEFE_TEXT[wahl.tiefe]);
     if (wahl.ausdruck) teile.push(AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label);
     if (wahl.squirt) teile.push(SQUIRT.find((s) => s.id === wahl.squirt)?.label);
     if (wahl.sperma) teile.push(SPERMA.find((s) => s.id === wahl.sperma)?.label);
-    if (wahl.cam) teile.push(CAMS.find((c) => c.id === wahl.cam)?.label);
+    if (wahl.cam) teile.push(kurz(KURZ_CAM, wahl.cam));
     return teile.filter(Boolean);
   }, [wahl, akt]);
 
   const reihe = (titel, personenListe, istEr) => (
     <div style={{ marginBottom: 8 }}>
-      <div style={LABEL}>{titel} · {personenListe.length}</div>
+      <Kopf titel={`${titel} · ${personenListe.length}`} wert={istEr ? (wahl.meine.length ? "gesetzt" : "") : wahl.sieSet?.name || ""} />
       {!personenListe.length && (
         <div style={{ fontSize: 12, color: "#8a8a90" }}>
           {isPending ? "wird geladen …" : "Keine Person mit markierter Referenz."}
@@ -257,8 +292,8 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           <span>Baukasten</span>
           <span>{offen ? "−" : "+"}</span>
         </button>
-        <div style={{ marginTop: 4, fontSize: 11.5, color: stand.length ? "#3a3a3f" : "#8a8a90", lineHeight: 1.4 }}>
-          {stand.length ? stand.join(" · ") : "noch nichts gewählt"}
+        <div style={{ marginTop: 4, fontSize: 12, color: stand.length ? "#1d1d1f" : "#8a8a90", lineHeight: 1.45 }}>
+          {stand.length ? stand.join("  ›  ") : "noch nichts gewählt"}
         </div>
         <div style={{ marginTop: 2, fontSize: 11, color: "#8a8a90" }}>
           {prompt.length}/1000 · {neg.length}/600{fertig ? " · vollständig" : ""}
@@ -290,14 +325,14 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Ort</div>
+            <Kopf titel="Ort" wert={ORTE.find((o) => o.id === wahl.ort)?.label} />
             <Chips wert={wahl.ort} optionen={ortListe.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Stellung</div>
+            <Kopf titel="Stellung" wert={kurz(KURZ_HALTUNG, wahl.haltung)} />
             {haltungListe.length ? (
-              <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: h.label }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
+              <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: kurz(KURZ_HALTUNG, h.id, h.label) }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst einen Ort wählen.</div>
             )}
@@ -305,9 +340,9 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Handlung</div>
+            <Kopf titel="Handlung" wert={kurz(KURZ_AKT, wahl.akt)} />
             {aktListe.length ? (
-              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
+              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: kurz(KURZ_AKT, a.id, a.label) }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Für diese Stellung gibt es keine Handlung.</div>
             )}
@@ -315,56 +350,56 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
           {toys.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Toy</div>
+              <Kopf titel="Toy" wert={TOYS.find((t) => t.id === wahl.toy)?.label} />
               <Chips wert={wahl.toy} optionen={toys.map((t) => ({ wert: t.id, text: t.label }))} bei={(v) => setze("toy", wahl.toy === v ? null : v)} />
             </div>
           )}
 
           {finger.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Finger</div>
+              <Kopf titel="Finger" wert={String(wahl.anzahl)} />
               <Chips wert={wahl.anzahl} optionen={finger.map((f) => ({ wert: f.max, text: f.label }))} bei={(v) => setze("anzahl", v)} />
             </div>
           )}
 
           {tiefen.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Tiefe</div>
+              <Kopf titel="Tiefe" wert={TIEFE_TEXT[wahl.tiefe]} />
               <Chips wert={wahl.tiefe} optionen={tiefen} bei={(v) => setze("tiefe", v)} />
             </div>
           )}
 
           <div style={KARTE}>
-            <div style={LABEL}>Ausdruck</div>
+            <Kopf titel="Ausdruck" wert={AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label} />
             <Chips wert={wahl.ausdruck} optionen={AUSDRUCK.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("ausdruck", wahl.ausdruck === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Squirt</div>
+            <Kopf titel="Squirt" wert={SQUIRT.find((s) => s.id === wahl.squirt)?.label} />
             <Chips wert={wahl.squirt} optionen={SQUIRT.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("squirt", wahl.squirt === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Sperma</div>
+            <Kopf titel="Sperma" wert={SPERMA.find((s) => s.id === wahl.sperma)?.label} />
             <Chips wert={wahl.sperma} optionen={SPERMA.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("sperma", wahl.sperma === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Quelle</div>
+            <Kopf titel="Quelle" wert={QUELLEN.find((q) => q.id === wahl.quelle)?.label} />
             <Chips wert={wahl.quelle} optionen={QUELLEN.filter((q) => quelleListe.includes(q.id)).map((q) => ({ wert: q.id, text: q.label }))} bei={(v) => setze("quelle", v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Kamera</div>
+            <Kopf titel="Kamera" wert={kurz(KURZ_CAM, wahl.cam)} />
             {camListe.length ? (
-              <Chips wert={wahl.cam} optionen={camListe.map((c) => ({ wert: c.id, text: c.label }))} bei={(v) => setWahl((a) => ({ ...a, cam: v }))} />
+              <Chips wert={wahl.cam} optionen={camListe.map((c) => ({ wert: c.id, text: kurz(KURZ_CAM, c.id, c.label) }))} bei={(v) => setWahl((a) => ({ ...a, cam: v }))} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst Handlung und Stellung wählen.</div>
             )}
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Vorschau</div>
+            <Kopf titel="Vorschau" />
             {zeilen.map((z) => (
               <div key={z} style={{ fontSize: 11.5, color: "#4a4a50", lineHeight: 1.5 }}>{z}</div>
             ))}
