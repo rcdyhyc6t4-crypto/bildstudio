@@ -134,7 +134,7 @@ export default function PromptStudio() {
 
           <div style={{ marginTop: 10, borderRadius: 10, overflow: "hidden", background: "#efeff2", aspectRatio: format.replace(":", " / ") }}>
             {ergebnis ? (
-              <SignedImage asset={ergebnis} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+              <SignedImage image={ergebnis} className="h-full w-full object-contain" />
             ) : (
               <div style={{ display: "grid", placeItems: "center", height: "100%", fontSize: 12, color: "#8a8a90" }}>
                 noch kein Bild
