@@ -17,7 +17,7 @@ const GROESSE = {
   "16:9": { width: 1344, height: 768 },
 };
 
-const KARTE = { border: "1px solid #333", borderRadius: 10, padding: 12, background: "#161616", marginBottom: 14 };
+const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 };
 
 export default function PromptStudio({ saetze = [] }) {
   const [wahl, setWahl] = useState(null);
@@ -95,20 +95,8 @@ export default function PromptStudio({ saetze = [] }) {
   const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(320px, 1fr) minmax(340px, 1fr)",
-        gap: 16,
-        padding: 14,
-        background: "#0d0d0d",
-        color: "#e8e8e8",
-        height: "100vh",
-        boxSizing: "border-box",
-        overflow: "hidden",
-      }}
-    >
-      <div style={{ border: "1px solid #2c2c2c", borderRadius: 12, overflow: "hidden", minHeight: 0 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(300px, 1fr) minmax(320px, 1fr)", gap: 16, padding: 14, background: "#f5f5f7", color: "#1d1d1f", alignItems: "start" }}>
+      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff" }}>
         <PromptBaukasten
           saetze={saetze}
           onSend={(d) => {
@@ -119,17 +107,17 @@ export default function PromptStudio({ saetze = [] }) {
         />
       </div>
 
-      <div style={{ overflowY: "auto", minHeight: 0, WebkitOverflowScrolling: "touch" }}>
+      <div>
         <div style={KARTE}>
-          <div style={{ fontSize: 12, color: "#9a9a9a", marginBottom: 8 }}>Vorschau</div>
+          <div style={{ fontSize: 12, color: "#6b6b70", marginBottom: 8 }}>Vorschau</div>
           {wahl ? (
-            <pre style={{ margin: 0, fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap", fontFamily: "inherit", color: "#cfcfcf" }}>
+            <pre style={{ margin: 0, fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap", fontFamily: "inherit", color: "#1d1d1f" }}>
               {vorschauText(wahl)}
             </pre>
           ) : (
-            <div style={{ fontSize: 12, color: "#8a8a8a" }}>Noch nichts gewählt.</div>
+            <div style={{ fontSize: 12, color: "#8a8a90" }}>Noch nichts gewählt.</div>
           )}
-          <div style={{ marginTop: 8, fontSize: 12, color: "#8a8a8a" }}>
+          <div style={{ marginTop: 8, fontSize: 12, color: "#8a8a90" }}>
             {FORMAT[format]} · {gesichtLage(wahl || {})}
           </div>
         </div>
@@ -142,8 +130,8 @@ export default function PromptStudio({ saetze = [] }) {
 
         <div style={KARTE}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12, color: "#9a9a9a" }}>Prompt {prompt.length}/{GRENZE}</span>
-            <button type="button" onClick={() => setManuell((m) => !m)} style={{ background: "none", border: "none", color: "#9a9a9a", fontSize: 12, cursor: "pointer" }}>
+            <span style={{ fontSize: 12, color: "#6b6b70" }}>Prompt {prompt.length}/{GRENZE}</span>
+            <button type="button" onClick={() => setManuell((m) => !m)} style={{ background: "none", border: "none", color: "#6b6b70", fontSize: 12, cursor: "pointer" }}>
               {manuell ? "zurücksetzen" : "bearbeiten"}
             </button>
           </div>
@@ -152,18 +140,18 @@ export default function PromptStudio({ saetze = [] }) {
             onChange={(e) => setEigenerText(e.target.value)}
             readOnly={!manuell}
             rows={7}
-            style={{ width: "100%", boxSizing: "border-box", background: "#101010", color: "#ddd", border: "1px solid #333", borderRadius: 8, padding: 8, fontSize: 12, lineHeight: 1.5, resize: "vertical" }}
+            style={{ width: "100%", boxSizing: "border-box", background: "#fff", color: "#1d1d1f", border: "1px solid #e2e2e6", borderRadius: 8, padding: 8, fontSize: 12, lineHeight: 1.5, resize: "vertical" }}
           />
-          <div style={{ fontSize: 12, color: "#9a9a9a", margin: "10px 0 6px" }}>Negativ {neg.length}/{NEG_MAX}</div>
+          <div style={{ fontSize: 12, color: "#6b6b70", margin: "10px 0 6px" }}>Negativ {neg.length}/{NEG_MAX}</div>
           <textarea
             value={neg}
             onChange={(e) => setEigenesNeg(e.target.value)}
             readOnly={!manuell}
             rows={4}
-            style={{ width: "100%", boxSizing: "border-box", background: "#101010", color: "#ddd", border: "1px solid #333", borderRadius: 8, padding: 8, fontSize: 12, lineHeight: 1.5, resize: "vertical" }}
+            style={{ width: "100%", boxSizing: "border-box", background: "#fff", color: "#1d1d1f", border: "1px solid #e2e2e6", borderRadius: 8, padding: 8, fontSize: 12, lineHeight: 1.5, resize: "vertical" }}
           />
           {pruefung.length ? (
-            <div style={{ marginTop: 8, fontSize: 12, color: "#b48a5a" }}>
+            <div style={{ marginTop: 8, fontSize: 12, color: "#a56a20" }}>
               {pruefung.map((p) => (
                 <div key={p}>– {p}</div>
               ))}
@@ -172,7 +160,7 @@ export default function PromptStudio({ saetze = [] }) {
         </div>
 
         <div style={KARTE}>
-          {fehlt.length ? <div style={{ fontSize: 12.5, color: "#b48a5a", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
+          {fehlt.length ? <div style={{ fontSize: 12.5, color: "#a56a20", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button
               type="button"
@@ -182,17 +170,17 @@ export default function PromptStudio({ saetze = [] }) {
                 padding: "9px 16px",
                 borderRadius: 8,
                 border: "1px solid #c2410c",
-                background: ok && !laeuft ? "#c2410c" : "#333",
-                color: "#fff",
+                background: ok && !laeuft ? "#c2410c" : "#e5e5ea",
+                color: ok && !laeuft ? "#fff" : "#8a8a90",
                 fontSize: 13.5,
                 cursor: ok && !laeuft ? "pointer" : "not-allowed",
               }}
             >
               {laeuft ? "läuft …" : "Bild erzeugen"}
             </button>
-            <span style={{ fontSize: 12, color: "#8a8a8a" }}>{[camLabel, ortLabel, haltLabel, aktLabel].filter(Boolean).join(" · ") || "—"}</span>
+            <span style={{ fontSize: 12, color: "#8a8a90" }}>{[camLabel, ortLabel, haltLabel, aktLabel].filter(Boolean).join(" · ") || "—"}</span>
           </div>
-          {fehler ? <div style={{ marginTop: 8, fontSize: 12.5, color: "#e0a0a0" }}>{fehler}</div> : null}
+          {fehler ? <div style={{ marginTop: 8, fontSize: 12.5, color: "#a03030" }}>{fehler}</div> : null}
         </div>
 
         {bilder.length ? (
@@ -200,7 +188,7 @@ export default function PromptStudio({ saetze = [] }) {
             {bilder.map((src, i) => (
               <figure key={`${i}-${src.slice(-16)}`} style={{ margin: 0 }}>
                 <img src={src} alt="" style={{ width: "100%", borderRadius: 8, display: "block" }} />
-                <figcaption style={{ fontSize: 11, color: "#7a7a7a", marginTop: 4 }}>
+                <figcaption style={{ fontSize: 11, color: "#8a8a90", marginTop: 4 }}>
                   {camLabel || "—"} · {format} · {letzterPrompt.slice(0, 60)}…
                 </figcaption>
               </figure>
