@@ -10,7 +10,7 @@ import {
   leereWahl, buildPrompt, buildNeg, vorschauText, fehltListe, pruefe, refIds, nachziehen,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v47";
+const SPEICHER = "baukasten_wahl_v48";
 const TEXT = "#1d1d1f";
 const LEISE = "#6b6b70";
 const RAND = "#e2e2e6";
@@ -24,10 +24,22 @@ const lese = (s, ...felder) => {
   return "";
 };
 
-const istFrau = (s) => ["frau", "weiblich", "woman", "female", "f", "sie"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
-const istMann = (s) => ["mann", "männlich", "maennlich", "man", "male", "m", "er"].includes(lese(s, "person", "geschlecht", "art", "typ", "rolle"));
+const istMann = (s) =>
+  ["mann", "männlich", "maennlich", "man", "male", "m", "er", "du", "ich", "mich", "self", "herr"].includes(
+    lese(s, "person", "geschlecht", "art", "typ", "rolle", "gender")
+  );
+
 const name = (s) => s?.label || s?.name || s?.titel || "Person";
-const url = (b) => b?.file_url || b?.url || null;
+
+const bildUrl = (b) => {
+  if (!b) return null;
+  if (typeof b === "string") return b;
+  const kandidaten = [
+    b.file_url, b.url, b.image_url, b.bild_url, b.src, b.thumbnail_url, b.thumb_url,
+    b.pfad, b.path, b.link, b.bild?.url, b.bild?.file_url, b.datei?.url, b.asset?.url,
+  ];
+  return kandidaten.find((x) => typeof x === "string" && x) || null;
+};
 
 const laden = () => {
   try {
@@ -67,26 +79,39 @@ const Feld = ({ titel, hinweis, children }) => (
   </section>
 );
 
-const Bild = ({ b, aktiv, onClick, gesperrt }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={gesperrt}
-    style={{
-      padding: 0,
-      width: 60,
-      border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
-      borderRadius: 8,
-      overflow: "hidden",
-      background: "#f5f5f7",
-      cursor: gesperrt ? "default" : "pointer",
-      position: "relative",
-      opacity: gesperrt ? 0.7 : 1,
-    }}
-  >
-    <img src={url(b)} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} />
-  </button>
-);
+const Bild = ({ b, aktiv, onClick, gesperrt }) => {
+  const u = bildUrl(b);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={gesperrt}
+      title={b?.id}
+      style={{
+        padding: 0,
+        width: 60,
+        height: 60,
+        border: aktiv ? `2px solid ${AKZENT}` : `1px solid ${RAND}`,
+        borderRadius: 8,
+        overflow: "hidden",
+        background: "#eeeef1",
+        cursor: gesperrt ? "default" : "pointer",
+        opacity: gesperrt ? 0.7 : 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: 10,
+        color: LEISE,
+      }}
+    >
+      {u ? (
+        <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      ) : (
+        "kein Bild"
+      )}
+    </button>
+  );
+};
 
 const KameraBild = ({ klasse }) => {
   const punkt = {
@@ -214,10 +239,7 @@ function Baukasten({ saetze = [], onSend }) {
 
   const alle = useMemo(() => personen.filter(Boolean), [personen]);
   const maenner = useMemo(() => alle.filter(istMann), [alle]);
-  const frauen = useMemo(() => {
-    const f = alle.filter(istFrau);
-    return f.length ? f : alle.filter((p) => !istMann(p));
-  }, [alle]);
+  const frauen = useMemo(() => alle.filter((p) => !istMann(p)), [alle]);
 
   const standard = useMemo(() => frauen.find((p) => p.is_default) || frauen[0] || null, [frauen]);
   const mann = useMemo(() => maenner.find((p) => p.is_default) || maenner[0] || null, [maenner]);
@@ -236,14 +258,14 @@ function Baukasten({ saetze = [], onSend }) {
 
   useEffect(() => {
     let weg = false;
-    const ids = (mann?.ref_ids || []).slice(0, 1);
-    if (!ids.length) {
+    const id = mann?.ref_ids?.[0];
+    if (!id) {
       setMannBild(null);
       return;
     }
     (async () => {
       try {
-        const b = await base44.entities.ImageAsset.get(ids[0]);
+        const b = await base44.entities.ImageAsset.get(id);
         if (!weg) setMannBild(b || null);
       } catch {
         if (!weg) setMannBild(null);
@@ -254,16 +276,18 @@ function Baukasten({ saetze = [], onSend }) {
     };
   }, [mann?.id]);
 
+  const sieRefs = wahl.sieSet?.ref_ids || [];
+  const sieRefKey = sieRefs.join(",");
+
   useEffect(() => {
     let weg = false;
-    const ids = wahl.sieSet?.ref_ids || [];
-    if (!ids.length) {
+    if (!sieRefs.length) {
       setSieBilder([]);
       return;
     }
     (async () => {
       try {
-        const roh = await Promise.all(ids.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)));
+        const roh = await Promise.all(sieRefs.map((id) => base44.entities.ImageAsset.get(id).catch(() => null)));
         if (!weg) setSieBilder(roh.filter(Boolean));
       } catch {
         if (!weg) setSieBilder([]);
@@ -272,7 +296,8 @@ function Baukasten({ saetze = [], onSend }) {
     return () => {
       weg = true;
     };
-  }, [wahl.sieSet?.id, (wahl.sieSet?.ref_ids || []).join(",")]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wahl.sieSet?.id, sieRefKey]);
 
   useEffect(() => {
     try {
@@ -334,7 +359,7 @@ function Baukasten({ saetze = [], onSend }) {
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <Feld titel="Frau" hinweis={frauen.length ? null : ladeFehler ? `Laden fehlgeschlagen: ${ladeFehler}` : "Keine Frau in den Referenzen gefunden."}>
+      <Feld titel="Frau" hinweis={frauen.length ? null : ladeFehler ? `Laden fehlgeschlagen: ${ladeFehler}` : "Keine Frau in den Referenzen."}>
         {frauen.map((p) => (
           <Knopf key={p.id} aktiv={wahl.sieSet?.id === p.id} onClick={() => waehleFrau(p)}>
             {name(p)}
@@ -342,30 +367,25 @@ function Baukasten({ saetze = [], onSend }) {
         ))}
       </Feld>
 
-      {sieBilder.length ? (
-        <Feld titel="Ihre Referenzen" hinweis="Ein Klick nimmt nur dieses Bild.">
+      {wahl.sieSet ? (
+        <Feld titel="Ihre Referenzen" hinweis={sieRefs.length > 1 ? "Ein Klick nimmt nur dieses Bild." : null}>
           {sieBilder.map((b) => (
             <Bild
               key={b.id}
               b={b}
-              aktiv={(wahl.sieSet?.ref_ids || []).length === 1 && (wahl.sieSet?.ref_ids || [])[0] === b.id}
+              aktiv={sieRefs.length === 1 && sieRefs[0] === b.id}
               onClick={() => nurDiesesBild(b)}
             />
           ))}
-          {(wahl.sieSet?.ref_ids || []).length < (wahl.sieSet?.asset_ids || []).length ? (
-            <Knopf onClick={() => alleBilder(wahl.sieSet)}>alle</Knopf>
-          ) : null}
-        </Feld>
-      ) : wahl.sieSet ? (
-        <Feld titel="Ihre Referenzen">
-          <span style={{ fontSize: 12.5, color: "#a56a20" }}>An diesem Satz ist kein Bild als Referenz markiert.</span>
+          {sieRefs.length > 1 ? <Knopf onClick={() => alleBilder(wahl.sieSet)}>alle</Knopf> : null}
+          {!sieRefs.length ? <span style={{ fontSize: 12.5, color: "#a56a20" }}>An diesem Satz ist kein Bild als Referenz markiert.</span> : null}
         </Feld>
       ) : null}
 
       <Feld titel="Deine Referenz">
         {mannBild ? <Bild b={mannBild} aktiv gesperrt /> : null}
         <span style={{ fontSize: 12.5, color: mannBild ? "#6b6b70" : "#a56a20", width: "100%" }}>
-          {mann ? `${name(mann)} · automatisch, einmal` : "Keine eigene Person in den Referenzen gefunden."}
+          {mann ? `${name(mann)} · automatisch, einmal` : "Keine eigene Person in den Referenzen."}
         </span>
       </Feld>
 
