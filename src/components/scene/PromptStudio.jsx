@@ -95,8 +95,20 @@ export default function PromptStudio({ saetze = [] }) {
   const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 1fr) minmax(340px, 1fr)", gap: 16, padding: 14, background: "#0d0d0d", color: "#e8e8e8", minHeight: "100%" }}>
-      <div style={{ border: "1px solid #2c2c2c", borderRadius: 12, overflow: "hidden" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(320px, 1fr) minmax(340px, 1fr)",
+        gap: 16,
+        padding: 14,
+        background: "#0d0d0d",
+        color: "#e8e8e8",
+        height: "100vh",
+        boxSizing: "border-box",
+        overflow: "hidden",
+      }}
+    >
+      <div style={{ border: "1px solid #2c2c2c", borderRadius: 12, overflow: "hidden", minHeight: 0 }}>
         <PromptBaukasten
           saetze={saetze}
           onSend={(d) => {
@@ -107,7 +119,7 @@ export default function PromptStudio({ saetze = [] }) {
         />
       </div>
 
-      <div>
+      <div style={{ overflowY: "auto", minHeight: 0, WebkitOverflowScrolling: "touch" }}>
         <div style={KARTE}>
           <div style={{ fontSize: 12, color: "#9a9a9a", marginBottom: 8 }}>Vorschau</div>
           {wahl ? (
@@ -184,7 +196,7 @@ export default function PromptStudio({ saetze = [] }) {
         </div>
 
         {bilder.length ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10, paddingBottom: 20 }}>
             {bilder.map((src, i) => (
               <figure key={`${i}-${src.slice(-16)}`} style={{ margin: 0 }}>
                 <img src={src} alt="" style={{ width: "100%", borderRadius: 8, display: "block" }} />
