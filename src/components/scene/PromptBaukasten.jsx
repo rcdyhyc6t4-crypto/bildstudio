@@ -21,15 +21,27 @@ const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase"
 const HILFE = { fontSize: 11, color: "#8a8a90", marginTop: 4 };
 const SATZ = { fontSize: 11, color: "#2b2b31", marginTop: 6, background: "#eef0f3", borderRadius: 6, padding: "5px 7px" };
 
-const gehoert = (b, set) =>
-  (set?.ref_ids ?? []).includes(b.id) ||
-  (set?.asset_ids ?? []).includes(b.id) ||
-  b.set_id === set?.id ||
-  b.identity_set_id === set?.id ||
-  b.identity_set === set?.id ||
-  b.set === set?.id ||
-  b.person === set?.name ||
-  b.identity_name === set?.name;
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+
+// Zuordnung: erst über den Namen, dann über ids.
+const gehoert = (b, set) => {
+  const person = norm(set?.name);
+  if (person) {
+    const felder = [b.person, b.person_name, b.identity_name, b.name_person, b.set_name, b.name];
+    const treffer = felder.some((f) =>
+      Array.isArray(f) ? f.map(norm).includes(person) : norm(f) === person
+    );
+    if (treffer) return true;
+  }
+  return (
+    (set?.ref_ids ?? []).includes(b.id) ||
+    (set?.asset_ids ?? []).includes(b.id) ||
+    b.set_id === set?.id ||
+    b.identity_set_id === set?.id ||
+    b.identity_set === set?.id ||
+    b.set === set?.id
+  );
+};
 
 const bild = (b) => ({
   ...b,
@@ -96,8 +108,7 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
   const sets = useMemo(() => zeilen(setData), [setData]);
-  // Nur Personen mit Namen zählen.
-  const benannt = useMemo(() => sets.filter((s) => String(s.name ?? "").trim()), [sets]);
+  const benannt = useMemo(() => sets.filter((s) => norm(s.name)), [sets]);
   const frauen = useMemo(() => benannt.filter((s) => s.kind !== "him"), [benannt]);
   const maenner = useMemo(() => benannt.filter((s) => s.kind === "him"), [benannt]);
 
@@ -110,7 +121,6 @@ export function PromptBaukasten({ wahl, setWahl, onPersonen }) {
 
   const bilderVon = (set) => (set ? alleBilder.filter((b) => gehoert(b, set)) : []);
 
-  // Nur Bilder, die der benannten Person zugeordnet sind. Markierte zuerst.
   const sieBilder = useMemo(() => {
     const set = wahl?.sieSet;
     if (!set) return [];
