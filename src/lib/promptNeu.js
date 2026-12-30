@@ -28,7 +28,7 @@ export const schneideListe = (liste, max) => {
 };
 
 export const alsOption = (e) =>
-  e && typeof e === "object" ? { wert: e.id, text: e.label, ...e } : { wert: e, text: String(e) };
+  e && typeof e === "object" ? { ...e, wert: e.id, text: e.label } : { wert: e, text: String(e) };
 
 export const kurz = (text, max = 90) => {
   const s = String(text || "");
@@ -50,7 +50,6 @@ export const QUELLEN = [
 ];
 
 export const allein = (wahl) => (wahl?.spielart || (wahl?.erSet ? "paar" : "allein")) === "allein";
-// Nur ein Allein-Fall: eine Frau, kein Mann, kein Penis.
 export const alleinPov = () => false;
 export const camId = (wahl) => wahl?.cam || wahl?.kamera || "ich_koerper";
 
@@ -368,29 +367,29 @@ export const refIds = (wahl) =>
 
 // ---------------------------------------------------------------- Handlungen
 export const AKTE = [
-  { id: "vaginal", label: "Vaginal", k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand", "auto"], loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
-  { id: "anal", label: "Anal", k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand"], loch: "a", werkzeug: "penis", tiefe: true, text: "his penis enters her anus" },
-  { id: "blasen", label: "Blasen", k: ["lie", "kante", "sitz", "sitz_hoch", "steh", "wand"], loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "she takes his penis in her mouth, lips sealed behind the glans" },
-  { id: "lecken", label: "Lecken", k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "mund", mund: "er", text: "his mouth on her vulva, tongue flat on the clitoris" },
-  { id: "lecken_fingern", label: "Lecken und Fingern", k: ["lie", "kante", "steh"], loch: "v", werkzeug: "mund", mund: "er", hand: "er", tiefe: true, text: "his tongue on her clitoris while two fingers are inside her" },
-  { id: "neunundsechzig", label: "69", k: ["lie", "kante"], loch: "v", werkzeug: "mund", mund: "beide", text: "she lies on top of him, his mouth at her vulva, her mouth at his shaft" },
-  { id: "handjob", label: "Handjob", k: ["lie", "kante", "sitz", "steh"], loch: "m", werkzeug: "hand", hand: "sie", text: "her fist closed around his shaft, slow strokes" },
-  { id: "fingern_v", label: "Er fingert sie", k: ["lie", "kante", "sitz", "steh", "wand", "vier"], loch: "v", werkzeug: "finger", hand: "er", tiefe: true, text: "his fingers inside her vagina" },
-  { id: "fingern_a", label: "Er fingert ihr Poloch", k: ["lie", "kante", "vier"], loch: "a", werkzeug: "finger", hand: "er", tiefe: true, text: "his index finger inside her anus" },
-  { id: "rimming", label: "Sie leckt deinen Arsch", k: ["kante", "steh", "wand", "vier", "lie", "sitz"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass" },
-  { id: "rimming_hand", label: "Sie leckt deinen Arsch und wichst", k: ["kante", "steh", "wand", "vier", "lie", "sitz"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while stroking him" },
-  { id: "rimming_selbst", label: "Sie rimmt, du wichst", k: ["kante", "steh", "vier", "lie"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while he strokes himself" },
-  { id: "gurt", label: "Umschnallgurt", k: ["lie", "kante", "vier", "sitz"], loch: "v", werkzeug: "toy", tiefe: true, text: "she wears the strap-on and enters her" },
-  { id: "toy_v", label: "Toy in der Vagina", k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh"], loch: "v", werkzeug: "toy", tiefe: true, text: "a toy inside her vagina" },
-  { id: "toy_a", label: "Toy im Po", k: ["lie", "kante", "vier", "sitz", "steh"], loch: "a", werkzeug: "toy", tiefe: true, text: "a toy inside her anus" },
-  { id: "selbst", label: "Selbstbefriedigung", k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "finger", hand: "sie", text: "she masturbates herself, fingers spreading her labia" },
-  { id: "present", label: "Sie präsentiert sich", k: ["sitz", "kante", "lie"], loch: "v", werkzeug: "keins", text: "she presents her vulva" },
-  { id: "plug", label: "Plug tragen", k: ["steh", "vier", "sitz"], loch: "a", werkzeug: "toy", text: "she wears a plug in her anus" },
-  { id: "sperma_mund", label: "Sperma in den Mund", k: ["lie", "kante", "steh"], loch: "m", werkzeug: "penis", text: "he comes into her mouth" },
-  { id: "sperma_bauch", label: "Sperma auf den Bauch", k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her belly" },
-  { id: "sperma_brust", label: "Sperma auf die Brust", k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her breasts" },
-  { id: "sperma_gesicht", label: "Sperma ins Gesicht", k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her face" },
-  { id: "creampie", label: "Creampie", k: ["lie", "kante", "sitz"], loch: "v", werkzeug: "penis", text: "his cum runs out of her" },
+  { id: "vaginal", label: "Vaginal", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand", "auto"], loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
+  { id: "anal", label: "Anal", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand"], loch: "a", werkzeug: "penis", tiefe: true, text: "his penis enters her anus" },
+  { id: "blasen", label: "Blasen", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "steh", "wand"], loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "she takes his penis in her mouth, lips sealed behind the glans" },
+  { id: "lecken", label: "Lecken", solo: false, k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "mund", mund: "er", text: "his mouth on her vulva, tongue flat on the clitoris" },
+  { id: "lecken_fingern", label: "Lecken und Fingern", solo: false, k: ["lie", "kante", "steh"], loch: "v", werkzeug: "mund", mund: "er", hand: "er", tiefe: true, text: "his tongue on her clitoris while two fingers are inside her" },
+  { id: "neunundsechzig", label: "69", solo: false, k: ["lie", "kante"], loch: "v", werkzeug: "mund", mund: "beide", text: "she lies on top of him, his mouth at her vulva, her mouth at his shaft" },
+  { id: "handjob", label: "Handjob", solo: false, k: ["lie", "kante", "sitz", "steh"], loch: "m", werkzeug: "hand", hand: "sie", text: "her fist closed around his shaft, slow strokes" },
+  { id: "fingern_v", label: "Er fingert sie", solo: false, k: ["lie", "kante", "sitz", "steh", "wand", "vier"], loch: "v", werkzeug: "finger", hand: "er", tiefe: true, text: "his fingers inside her vagina" },
+  { id: "fingern_a", label: "Er fingert ihr Poloch", solo: false, k: ["lie", "kante", "vier"], loch: "a", werkzeug: "finger", hand: "er", tiefe: true, text: "his index finger inside her anus" },
+  { id: "rimming", label: "Sie leckt deinen Arsch", solo: false, k: ["kante", "steh", "wand", "vier", "lie", "sitz"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass" },
+  { id: "rimming_hand", label: "Sie leckt deinen Arsch und wichst", solo: false, k: ["kante", "steh", "wand", "vier", "lie", "sitz"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while stroking him" },
+  { id: "rimming_selbst", label: "Sie rimmt, du wichst", solo: false, k: ["kante", "steh", "vier", "lie"], loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while he strokes himself" },
+  { id: "gurt", label: "Umschnallgurt", solo: false, k: ["lie", "kante", "vier", "sitz"], loch: "v", werkzeug: "toy", tiefe: true, text: "she wears the strap-on and enters her" },
+  { id: "toy_v", label: "Toy in der Vagina", solo: true, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh"], loch: "v", werkzeug: "toy", tiefe: true, text: "a toy inside her vagina" },
+  { id: "toy_a", label: "Toy im Po", solo: true, k: ["lie", "kante", "vier", "sitz", "steh"], loch: "a", werkzeug: "toy", tiefe: true, text: "a toy inside her anus" },
+  { id: "selbst", label: "Selbstbefriedigung", solo: true, k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "finger", hand: "sie", text: "she masturbates herself, fingers spreading her labia" },
+  { id: "present", label: "Sie präsentiert sich", solo: true, k: ["sitz", "kante", "lie"], loch: "v", werkzeug: "keins", text: "she presents her vulva" },
+  { id: "plug", label: "Plug tragen", solo: true, k: ["steh", "vier", "sitz"], loch: "a", werkzeug: "toy", text: "she wears a plug in her anus" },
+  { id: "sperma_mund", label: "Sperma in den Mund", solo: false, k: ["lie", "kante", "steh"], loch: "m", werkzeug: "penis", text: "he comes into her mouth" },
+  { id: "sperma_bauch", label: "Sperma auf den Bauch", solo: false, k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her belly" },
+  { id: "sperma_brust", label: "Sperma auf die Brust", solo: false, k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her breasts" },
+  { id: "sperma_gesicht", label: "Sperma ins Gesicht", solo: false, k: ["lie", "kante", "sitz"], loch: "m", werkzeug: "penis", text: "he comes on her face" },
+  { id: "creampie", label: "Creampie", solo: false, k: ["lie", "kante", "sitz"], loch: "v", werkzeug: "penis", text: "his cum runs out of her" },
 ];
 
 export const aktSatz = (id) => AKTE.find((a) => a.id === id)?.text || "";
@@ -604,15 +603,18 @@ export const kamerasSortiert = (liste, haltung) => {
 // ---------------------------------------------------------------- Texte
 export const gesichtLage = (wahl) => {
   const h = haltungVon(wahl?.haltung);
+  if (!h) return "Gesicht frei";
+  if (h.gesicht === "pflicht") return "Gesicht im Bild, Blick in die Linse";
+  if (h.gesicht === "frei") return "Gesicht frei";
+  return "Gesicht außerhalb des Bildes";
+};
+
+const gesichtsEnglisch = (wahl) => {
+  const h = haltungVon(wahl?.haltung);
   if (!h) return "face free, natural";
   if (h.gesicht === "pflicht") return "her face in frame and in the lens";
   if (h.gesicht === "frei") return "her face free, natural";
   return "her face out of frame, head turned naturally";
-};
-
-const gesichtsEnglisch = (wahl) => {
-  const lage = gesichtLage(wahl);
-  return allein(wahl) ? lage : `${lage}, both calm`;
 };
 
 const einfuhrSatz = (wahl) => {
