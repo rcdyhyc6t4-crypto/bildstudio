@@ -95,8 +95,18 @@ export default function PromptStudio({ saetze = [] }) {
   const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(300px, 1fr) minmax(320px, 1fr)", gap: 16, padding: 14, background: "#f5f5f7", color: "#1d1d1f", alignItems: "start" }}>
-      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(300px, 1fr) minmax(320px, 1fr)",
+        gap: 16,
+        padding: 14,
+        background: "#f5f5f7",
+        color: "#1d1d1f",
+        alignItems: "start",
+      }}
+    >
+      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff", overflow: "hidden" }}>
         <PromptBaukasten
           saetze={saetze}
           onSend={(d) => {
@@ -107,7 +117,7 @@ export default function PromptStudio({ saetze = [] }) {
         />
       </div>
 
-      <div>
+      <div style={{ maxHeight: "calc(100vh - 88px)", overflowY: "auto", paddingRight: 2 }}>
         <div style={KARTE}>
           <div style={{ fontSize: 12, color: "#6b6b70", marginBottom: 8 }}>Vorschau</div>
           {wahl ? (
