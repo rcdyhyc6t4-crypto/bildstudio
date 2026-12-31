@@ -1,5 +1,6 @@
 // src/components/scene/PromptStudio.jsx
-// Rechts die Ausgabe, links der Baukasten. Ergebnis geht automatisch in die Bibliothek.
+// Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
+// Standard: Seedream 5.5 in 4K.
 
 import { useMemo, useState } from "react";
 
@@ -27,9 +28,21 @@ import {
 
 } from "@/lib/promptNeu";
 
+// Name der Funktion, die das Guthaben liefert. Hier anpassen, falls sie anders heisst.
+
+const GUTHABEN_FN = "guthaben";
+
 const alsPaar = (e) =>
 
   Array.isArray(e) ? { id: e[0], label: String(e[1] ?? e[0]) } : { id: e?.id ?? e?.value ?? "", label: String(e?.label ?? e?.id ?? "") };
+
+const MODELLE = (Array.isArray(VENICE_EDIT_MODEL_OPTIONS) ? VENICE_EDIT_MODEL_OPTIONS : []).map(alsPaar);
+
+const STUFEN = (Array.isArray(RESOLUTION_TIERS) ? RESOLUTION_TIERS : ["1K", "2K", "4K"]).map(alsPaar).filter((s) => s.id);
+
+const START_MODELL = MODELLE.find((m) => /seedream\s*5[.,]?5/i.test(m.label))?.id ?? DEFAULT_EDIT_MODEL;
+
+const START_STUFE = STUFEN.find((s) => /^4K/i.test(s.id))?.id ?? "4K";
 
 const ASPEKT = { hoch: "9:16", quer: "4:3", quadrat: "1:1" };
 
@@ -49,9 +62,9 @@ export default function PromptStudio() {
 
   const [format, setFormat] = useState("9:16");
 
-  const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
+  const [model, setModel] = useState(START_MODELL);
 
-  const [resolution, setResolution] = useState("2K");
+  const [resolution, setResolution] = useState(START_STUFE);
 
   const [mitNegativ, setMitNegativ] = useState(true);
 
@@ -73,16 +86,6 @@ export default function PromptStudio() {
 
   const [camOffen, setCamOffen] = useState(false);
 
-  const modelle = useMemo(() => (Array.isArray(VENICE_EDIT_MODEL_OPTIONS) ? VENICE_EDIT_MODEL_OPTIONS : []).map(alsPaar), []);
-
-  const stufen = useMemo(() => {
-
-    const roh = Array.isArray(RESOLUTION_TIERS) ? RESOLUTION_TIERS : ["1K", "2K", "4K"];
-
-    return roh.map(alsPaar).filter((s) => s.id);
-
-  }, []);
-
   const { data: setDaten } = useQuery({
 
     queryKey: ["identity-sets"],
@@ -99,6 +102,24 @@ export default function PromptStudio() {
 
   const sets = (setDaten ?? []).filter((s) => s?.name);
 
+  const { data: guthaben } = useQuery({
+
+    queryKey: ["guthaben"],
+
+    queryFn: async () => {
+
+      const r = await base44.functions.invoke(GUTHABEN_FN, { data: {} });
+
+      const wert = r?.credits ?? r?.balance ?? r?.remaining ?? r?.guthaben ?? null;
+
+      return typeof wert === "number" ? wert : null;
+
+    },
+
+    refetchInterval: 60000,
+
+  });
+
   const seite = ASPEKT[formatFuer(camId(wahl))] || format;
 
   const bildAnzahl = (baseId ? 1 : 0) + refIds.length;
@@ -114,6 +135,8 @@ export default function PromptStudio() {
   });
 
   const preis = kosten?.credits ?? kosten?.credits_estimate ?? kosten?.estimate ?? kosten?.usd ?? null;
+
+  const knapp = typeof preis === "number" && typeof guthaben === "number" && preis > guthaben;
 
   const cam = CAMS.find((c) => c.id === camId(wahl));
 
@@ -230,6 +253,8 @@ export default function PromptStudio() {
       if (antwort?.error) return setFehler(typeof antwort.error === "string" ? antwort.error : JSON.stringify(antwort.error));
 
       if (!antwort?.image) return setFehler("Die Antwort enthielt kein Bild.");
+
+      qc.invalidateQueries({ queryKey: ["guthaben"] });
 
       const { width, height } = await imageSize(antwort.image);
 
@@ -365,7 +390,7 @@ export default function PromptStudio() {
 
               <select value={model} onChange={(e) => setModel(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
 
-                {modelle.length ? modelle.map((m) => <option key={m.id} value={m.id}>{m.label}</option>) : <option value={DEFAULT_EDIT_MODEL}>{DEFAULT_EDIT_MODEL}</option>}
+                {MODELLE.length ? MODELLE.map((m) => <option key={m.id} value={m.id}>{m.label}</option>) : <option value={DEFAULT_EDIT_MODEL}>{DEFAULT_EDIT_MODEL}</option>}
 
               </select>
 
@@ -377,7 +402,7 @@ export default function PromptStudio() {
 
               <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
 
-                {stufen.length ? stufen.map((s) => <option key={s.id} value={s.id}>{s.label}</option>) : ["1K", "2K", "4K"].map((s) => <option key={s} value={s}>{s}</option>)}
+                {STUFEN.length ? STUFEN.map((s) => <option key={s.id} value={s.id}>{s.label}</option>) : ["1K", "2K", "4K"].map((s) => <option key={s} value={s}>{s}</option>)}
 
               </select>
 
@@ -403,7 +428,19 @@ export default function PromptStudio() {
 
               <span>{seite}</span>
 
-              {preis != null ? <><span>·</span><span className="text-slate-600">ca. {String(preis)}</span></> : null}
+              {preis != null ? <><span>·</span><span className={knapp ? "text-rose-600" : "text-slate-600"}>ca. {String(preis)} Credits</span></> : null}
+
+              {typeof guthaben === "number" ? (
+
+                <>
+
+                  <span>·</span>
+
+                  <span className={knapp ? "text-rose-600" : "text-slate-500"}>{guthaben} verfügbar</span>
+
+                </>
+
+              ) : null}
 
             </div>
 
