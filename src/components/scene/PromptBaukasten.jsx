@@ -1,710 +1,787 @@
 // src/components/scene/PromptBaukasten.jsx
-// Reihenfolge: Wer, was passiert, wo, Stellung, Tiefe, Aufnahme, Standpunkt,
-// Bildinhalt, Referenzen, Prompt. Es erscheint nur, was zur Handlung passt.
+// Aufbau in Schritten. Jede Auswahl filtert die naechste.
+// Winkel sind aufklappbar: Beschreibung plus Beispielbild.
 
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+
+import { useQuery } from "@tanstack/react-query";
+
 import { base44 } from "@/api/base44Client";
-import SignedImage from "@/components/studio/SignedImage";
+
 import {
-  AKTE, AUSDRUCK, CAMS, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
-  allein as istAllein, buildNeg, buildPrompt, camId, fehltListe, formatFuer, haltungenFuer,
-  kamerasFuer, kamerasSortiert, leereWahl, nachziehen, orteFuer, pruefe, quellenFuer,
-  refPlan, tiefenFuer, toysFuer, werkzeugArt,
+
+  AKTE, AUSDRUCK, CAMS, GRENZE, KAMERA_TEXT, KOPF, NEG_MAX, ORTE, QUELLEN,
+
+  RIM_HAND_KAMERA, RIM_KAMERA, SPERMA, SPIELARTEN, SQUIRT,
+
+  aktLabel, akteFuerOrt, allein, buildNeg, buildPrompt, camId, fehltListe, formatFuer,
+
+  gesichtLage, haltungLabel, haltungenFuer, kamerasFuer, kamerasSortiert, nachziehen,
+
+  quellenFuer, refPlan, spermaMoeglich, tiefenFuer, toyVon, toysFuer, vorschauText,
+
 } from "@/lib/promptNeu";
 
-const MAX_HALTUNG = 18;
+const KARTE = "rounded-xl border border-slate-200 bg-white shadow-sm";
 
-const norm = (v) => String(v ?? "").trim().toLowerCase();
-const zeilen = (daten) => (Array.isArray(daten) ? daten : daten?.items ?? []);
-const bild = (b) => ({
-  ...b,
-  file_uri: b?.file_uri || b?.file_url || b?.thumbnail_url || b?.thumb_url || b?.url || b?.signed_url,
-});
+const KOPF_ZEILE = "flex items-center gap-2 px-3 pt-3";
 
-const NAMENSFELDER = ["person", "person_name", "name_person", "identity_name", "set_name"];
-const passtZuName = (b, name) => {
-  const person = norm(name);
-  if (!person) return false;
-  if (norm(b?.name).includes(person)) return true;
-  return NAMENSFELDER.some((feld) => {
-    const wert = b?.[feld];
-    if (Array.isArray(wert)) return wert.map(norm).includes(person);
-    return norm(wert) === person;
-  });
-};
+const NR = "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-white";
 
-const holeBilder = async (ids) => {
-  const raus = [];
-  for (const id of ids) {
-    const b = await base44.entities.ImageAsset.get(id).catch(() => null);
-    if (b) raus.push(bild(b));
-  }
-  return raus;
-};
+const TITEL = "text-[12px] font-semibold text-slate-800";
 
-const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const BEHALTEN = ["ausdruck", "sperma", "squirt", "bilder", "meine", "sieSet", "erSet"];
-const passtSpielart = (a, allein) => (allein ? a.solo === true : a.solo !== true);
-const GRUPPEN_ORDNUNG = [...new Set(CAMS.map((c) => c.gruppe))];
+const HILFE = "px-3 pb-1 text-[11px] leading-snug text-slate-400";
 
-function Feld({ nummer, titel, hinweis, children }) {
+const KOERPER = "flex flex-col gap-2 px-3 pb-3";
+
+const FELD = "w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[13px] text-slate-800";
+
+const KLEIN = "rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-600";
+
+const DETAIL = "mt-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px] leading-snug text-slate-500";
+
+const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
+
+const gehoert = (b, set) =>
+
+  (set?.ref_ids ?? []).includes(b.id) || b.set_id === set?.id || b.person === set?.name;
+
+function Schritt({ nr, titel, hilfe, fertig, gesperrt, children }) {
+
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-2.5">
-      <div className="mb-1.5 flex items-baseline gap-2">
-        <span className="text-[11px] tabular-nums text-slate-400">{nummer}</span>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{titel}</h3>
+
+    <div className={`${KARTE} ${gesperrt ? "opacity-50" : ""}`}>
+
+      <div className={KOPF_ZEILE}>
+
+        <span className={NR}>{fertig ? "✓" : nr}</span>
+
+        <span className={TITEL}>{titel}</span>
+
       </div>
-      {hinweis ? <p className="mb-1.5 text-[11px] leading-snug text-slate-400">{hinweis}</p> : null}
-      {children}
-    </section>
-  );
-}
 
-function Chip({ aktiv, children, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "rounded-md border px-2 py-1 text-[11px] leading-snug text-left transition",
-        aktiv
-          ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100",
-      ].join(" ")}
-    >
-      {children}
-    </button>
-  );
-}
+      <div className={HILFE}>{hilfe}</div>
 
-function Kachel({ b, gewaehlt, auto, onWaehlen, onGross }) {
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={onWaehlen}
-        title={auto ? "geht automatisch als Referenz mit" : "wählen"}
-        className={[
-          "block h-16 w-16 overflow-hidden rounded border",
-          gewaehlt
-            ? "border-emerald-500 ring-1 ring-emerald-500/50"
-            : auto
-              ? "border-amber-400 ring-1 ring-amber-400/60"
-              : "border-slate-200",
-        ].join(" ")}
-      >
-        <SignedImage image={b} className="h-16 w-16 object-cover" />
-      </button>
-      <button
-        type="button"
-        onClick={onGross}
-        title="groß ansehen"
-        className="absolute -right-1 -top-1 rounded-full border border-slate-300 bg-white px-1 text-[10px] text-slate-600 shadow"
-      >
-        +
-      </button>
-      {auto ? (
-        <span className="absolute -left-1 -bottom-1 rounded bg-amber-500 px-1 text-[9px] font-semibold text-white">
-          ref
-        </span>
-      ) : null}
+      <div className={KOERPER}>{children}</div>
+
     </div>
+
   );
+
 }
 
-export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAussen, onBuild }) {
-  const qc = useQueryClient();
-  const [intern, setIntern] = useState(leereWahl);
-  const [gross, setGross] = useState(null);
-  const [alleHaltungen, setAlleHaltungen] = useState(false);
+function Winkel({ cam, aktiv, bei }) {
 
-  const wahl = wahlAussen ?? intern;
-  const setWahl = (updater) => {
-    const next = typeof updater === "function" ? updater(wahl) : updater;
-    if (setWahlAussen) setWahlAussen(next);
-    else setIntern(next);
-  };
-  const setz = (teil) => setWahl((w) => ({ ...w, ...teil }));
+  const [offen, setOffen] = useState(false);
 
-  const allein = istAllein(wahl);
-  const akt = AKTE.find((a) => a.id === wahl.akt) || null;
-  const werkzeug = werkzeugArt(wahl);
+  const text = cam.text;
 
-  // ---------- Listen ----------
-  const akte = useMemo(() => AKTE.filter((a) => passtSpielart(a, allein)), [allein]);
-  const orte = useMemo(() => orteFuer(wahl.akt), [wahl.akt]);
-  const haltungen = useMemo(
-    () => (wahl.akt ? haltungenFuer(wahl.ort, wahl.akt) : []),
-    [wahl.ort, wahl.akt]
+  return (
+
+    <div className={`rounded-lg border ${aktiv ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-white"}`}>
+
+      <div className="flex items-start gap-1">
+
+        <button type="button" onClick={bei} className="flex-1 px-2 py-1.5 text-left text-[12px] text-slate-700">
+
+          {cam.label}
+
+        </button>
+
+        <button
+
+          type="button"
+
+          onClick={() => setOffen((o) => !o)}
+
+          className="px-2 py-1.5 text-[11px] text-slate-400"
+
+          aria-label="Was zeigt dieser Winkel"
+
+        >
+
+          {offen ? "−" : "?"}
+
+        </button>
+
+      </div>
+
+      {offen ? (
+
+        <div className={DETAIL}>
+
+          <div>{text}</div>
+
+          <img
+
+            src={`/cams/${cam.id}.jpg`}
+
+            alt={cam.label}
+
+            className="mt-1 w-full rounded-md border border-slate-200 object-cover"
+
+            onError={(e) => {
+
+              e.currentTarget.style.display = "none";
+
+            }}
+
+          />
+
+        </div>
+
+      ) : null}
+
+    </div>
+
   );
-  const tiefen = useMemo(() => (akt?.tiefe ? tiefenFuer(wahl.akt, wahl.toy) : []), [wahl.akt, wahl.toy, akt?.tiefe]);
-  const toys = useMemo(() => (werkzeug === "toy" ? toysFuer(akt?.loch) : []), [werkzeug, akt?.loch]);
 
-  const quellen = useMemo(() => {
-    const erlaubt = quellenFuer(wahl);
-    return QUELLEN.filter((q) => erlaubt.includes(q.id));
-  }, [wahl.akt, wahl.spielart]);
+}
 
-  const quelleAktuell = QUELLEN.find((q) => q.id === Number(wahl.quelle));
+export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
 
-  const cams = useMemo(
-    () =>
-      wahl.akt
-        ? kamerasSortiert(
-            kamerasFuer(wahl.akt, wahl.ort, wahl.haltung, wahl.kopf, wahl.quelle, allein),
-            wahl.haltung
-          )
-        : [],
-    [wahl.akt, wahl.ort, wahl.haltung, wahl.kopf, wahl.quelle, allein]
-  );
-  const gruppen = useMemo(
-    () => GRUPPEN_ORDNUNG.filter((g) => cams.some((c) => c.gruppe === g)),
-    [cams]
-  );
-  const sichtbar = alleHaltungen ? haltungen : haltungen.slice(0, MAX_HALTUNG);
-  const kopfMoeglich = !allein && Number(wahl.quelle) !== 1;
+  const abgeleitet = useMemo(() => nachziehen(wahl), [wahl]);
 
-  // ---------- Personen ----------
+  const plan = useMemo(() => refPlan(abgeleitet), [abgeleitet]);
+
+  const fehlt = useMemo(() => fehltListe(abgeleitet), [abgeleitet]);
+
   const { data: setDaten } = useQuery({
-    queryKey: ["identity-sets"],
-    queryFn: async () => zeilen(await base44.entities.IdentitySet.list()),
-  });
-  const sets = useMemo(() => (setDaten ?? []).filter((s) => norm(s?.name)), [setDaten]);
-  const frauen = useMemo(() => sets.filter((s) => norm(s.kind) !== "him"), [sets]);
-  const maenner = useMemo(() => sets.filter((s) => norm(s.kind) === "him"), [sets]);
 
-  const { data: alleDaten } = useQuery({
-    queryKey: ["bibliothek-bilder"],
-    queryFn: async () => zeilen(await base44.entities.ImageAsset.list({ limit: 1000, sort: "created_date" })),
-  });
-  const alleBilder = useMemo(() => (alleDaten ?? []).map(bild).filter((b) => b.file_uri), [alleDaten]);
+    queryKey: ["identitySets"],
 
-  const sieIds = useMemo(() => wahl?.sieSet?.ref_ids ?? [], [wahl?.sieSet]);
-  const { data: sieDaten } = useQuery({
-    queryKey: ["set-bilder", wahl?.sieSet?.id, sieIds.join(",")],
-    enabled: Boolean(wahl?.sieSet?.id) && sieIds.length > 0,
-    queryFn: () => holeBilder(sieIds),
-  });
-  const seineIds = useMemo(() => wahl?.erSet?.ref_ids ?? [], [wahl?.erSet]);
-  const { data: seineDaten } = useQuery({
-    queryKey: ["set-bilder", wahl?.erSet?.id, seineIds.join(",")],
-    enabled: Boolean(wahl?.erSet?.id) && seineIds.length > 0,
-    queryFn: () => holeBilder(seineIds),
+    queryFn: () => base44.entities.IdentitySet.list(),
+
   });
 
-  const zugeordnet = (daten, set) => {
-    if (!set) return [];
-    const direkt = (daten ?? []).filter((b) => b.file_uri);
-    const quelle = direkt.length ? direkt : alleBilder.filter((b) => passtZuName(b, set.name));
-    const markiert = quelle.filter((b) => b.ref === true);
-    return markiert.length ? markiert : quelle;
-  };
+  const { data: bildDaten } = useQuery({
 
-  const sieBilder = useMemo(() => zugeordnet(sieDaten, wahl?.sieSet), [sieDaten, alleBilder, wahl?.sieSet]);
-  const seineBilder = useMemo(() => zugeordnet(seineDaten, wahl?.erSet), [seineDaten, alleBilder, wahl?.erSet]);
+    queryKey: ["assets"],
 
-  // Weitere Bilder der Person, die nur fuer diesen Lauf waehlbar sind.
-  const sieWeitere = useMemo(
-    () =>
-      wahl?.sieSet
-        ? alleBilder.filter((b) => passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id))
-        : [],
-    [alleBilder, sieBilder, wahl?.sieSet]
-  );
-  const seineWeitere = useMemo(
-    () =>
-      wahl?.erSet
-        ? alleBilder.filter((b) => passtZuName(b, wahl.erSet.name) && !seineBilder.some((x) => x.id === b.id))
-        : [],
-    [alleBilder, seineBilder, wahl?.erSet]
-  );
+    queryFn: () => base44.entities.ImageAsset.list("-created_at", 300),
 
-  const waehlen = (feld, id) =>
-    setWahl((w) => {
-      const liste = new Set(w?.[feld] ?? []);
-      if (liste.has(id)) liste.delete(id);
-      else liste.add(id);
-      return { ...w, [feld]: [...liste] };
+  });
+
+  const sets = zeilen(setDaten).filter((s) => s?.name);
+
+  const frauen = sets.filter((s) => s.kind !== "him");
+
+  const maenner = sets.filter((s) => s.kind === "him");
+
+  const bilder = zeilen(bildDaten);
+
+  const setze = (teil) => setWahl((w) => ({ ...w, ...teil }));
+
+  const akt = AKTE.find((a) => a.id === abgeleitet.akt);
+
+  const mitMann = !allein(abgeleitet) && abgeleitet.akt !== "gurt";
+
+  const akte = akteFuerOrt(abgeleitet.ort);
+
+  const orte = ORTE.filter((o) => !abgeleitet.akt || akte.some((a) => a.id === abgeleitet.akt));
+
+  const haltungen = abgeleitet.akt ? haltungenFuer(abgeleitet.ort, abgeleitet.akt) : [];
+
+  const tiefen = akt?.tiefe ? tiefenFuer(abgeleitet.akt, abgeleitet.toy) : [];
+
+  const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch) : [];
+
+  const quellen = quellenFuer(abgeleitet);
+
+  const cams = kamerasSortiert(
+
+    kamerasFuer(abgeleitet.akt, abgeleitet.ort, abgeleitet.haltung, abgeleitet.kopf, abgeleitet.quelle, allein(abgeleitet)),
+
+    abgeleitet.haltung
+
+  ).map((c) => ({
+
+    ...c,
+
+    text:
+
+      abgeleitet.akt === "rimming_hand" ? RIM_HAND_KAMERA[c.id]
+
+        : akt?.loch === "r" ? RIM_KAMERA[c.id]
+
+          : KAMERA_TEXT[c.id] || "",
+
+  }));
+
+  const ihreBilder = abgeleitet.sieSet ? bilder.filter((b) => gehoert(b, abgeleitet.sieSet)) : [];
+
+  const seineBilder = abgeleitet.erSet ? bilder.filter((b) => gehoert(b, abgeleitet.erSet)) : [];
+
+  const fertig = [
+
+    Boolean(abgeleitet.sieSet),
+
+    !mitMann || Boolean(abgeleitet.erSet),
+
+    Boolean(abgeleitet.ort),
+
+    Boolean(abgeleitet.akt),
+
+    Boolean(abgeleitet.haltung),
+
+    Boolean(abgeleitet.cam),
+
+  ].filter(Boolean).length;
+
+  const bauen = () => {
+
+    if (fehlt.length) return;
+
+    const p = buildPrompt(abgeleitet);
+
+    const n = buildNeg(abgeleitet);
+
+    onBuild({
+
+      prompt: p,
+
+      negativ: n,
+
+      base: plan.base,
+
+      refs: plan.refs,
+
+      format: formatFuer(camId(abgeleitet)) === "quer" ? "4:3" : "9:16",
+
     });
 
-  const merken = async (set, id) => {
-    if (!set?.id) return;
-    const alt = new Set(set.ref_ids ?? []);
-    alt.add(id);
-    await base44.entities.IdentitySet.update(set.id, { ref_ids: [...alt] }).catch(() => null);
-    qc.invalidateQueries({ queryKey: ["identity-sets"] });
-    qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
   };
 
-  // ---------- Aufräumen: alles in nachziehen ----------
-  useEffect(() => {
-    setWahl((w) => {
-      const next = nachziehen(w);
-      for (const feld of BEHALTEN) if (w[feld] !== undefined) next[feld] = w[feld];
-      return gleich(next, w) ? w : next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wahl.akt, wahl.ort, wahl.quelle, wahl.toy, wahl.haltung, wahl.kopf, wahl.spielart, wahl.tiefe, wahl.anzahl, wahl.cam]);
+  const gruppe = (titel, liste) =>
 
-  // ---------- Ergebnis ----------
-  const roh = useMemo(() => buildPrompt(wahl), [wahl]);
-  const rohNeg = useMemo(() => buildNeg(wahl), [wahl]);
-  const geprueft = useMemo(() => pruefe(wahl, roh, rohNeg), [wahl, roh, rohNeg]);
-  const prompt = geprueft.prompt || "";
-  const negativ = geprueft.negative || "";
-  const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
-  const format = formatFuer(camId(wahl)) === "quer" ? "4:3" : "9:16";
-  const plan = useMemo(() => refPlan(wahl), [wahl]);
+    liste.length ? (
 
-  const wechsleSpielart = (id) => {
-    setWahl((w) => {
-      const next = { ...w, spielart: id };
-      const a = AKTE.find((x) => x.id === w.akt);
-      if (a && !passtSpielart(a, id === "allein")) next.akt = null;
-      return next;
-    });
-    setAlleHaltungen(false);
-  };
+      <>
 
-  const uebernehmen = () =>
-    onBuild?.({ prompt, negativ, base: plan.base, refs: plan.refs, format, wahl });
+        <div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{titel}</div>
+
+        {liste.map((a) => (
+
+          <button
+
+            key={a.id}
+
+            type="button"
+
+            onClick={() => setWahl((w) => ({ ...w, akt: a.id, haltung: null }))}
+
+            className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
+
+              abgeleitet.akt === a.id ? "border-emerald-500 bg-emerald-50 text-slate-800" : "border-slate-200 bg-white text-slate-700"
+
+            }`}
+
+          >
+
+            {a.label}
+
+          </button>
+
+        ))}
+
+      </>
+
+    ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 overflow-y-auto pr-1">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-700">Baukasten</h2>
-        <button
-          type="button"
-          onClick={() => setWahl(leereWahl())}
-          className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
-        >
-          zurücksetzen
-        </button>
+
+    <div className="flex h-full flex-col">
+
+      <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
+
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(fertig / 6) * 100}%` }} />
+
+        </div>
+
+        <span className="text-[11px] text-slate-500">{fertig}/6</span>
+
       </div>
 
-      <Feld nummer="1" titel="Wer ist im Bild">
-        <div className="flex flex-wrap gap-1.5">
-          {SPIELARTEN.map((e) => (
-            <Chip key={e.id} aktiv={wahl.spielart === e.id} onClick={() => wechsleSpielart(e.id)}>
-              {e.label}
-            </Chip>
-          ))}
-        </div>
-      </Feld>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
 
-      <Feld nummer="2" titel="Was passiert">
-        <div className="flex flex-wrap gap-1.5">
-          {akte.map((a) => (
-            <Chip
-              key={a.id}
-              aktiv={wahl.akt === a.id}
-              onClick={() => {
-                setz({ akt: wahl.akt === a.id ? null : a.id, haltung: null, toy: null });
-                setAlleHaltungen(false);
-              }}
-            >
-              {a.label}
-            </Chip>
-          ))}
-        </div>
-      </Feld>
+        <Schritt nr={1} titel="Wer spielt" hilfe="Sie alleine lässt den Mann weg. Der Gurt hat zwei Frauen." fertig={Boolean(abgeleitet.spielart)}>
 
-      {wahl.akt ? (
-        <Feld nummer="3" titel="Wo">
-          <div className="flex flex-wrap gap-1.5">
-            {orte.map((o) => (
-              <Chip
-                key={o.id}
-                aktiv={wahl.ort === o.id}
-                onClick={() => setz({ ort: wahl.ort === o.id ? null : o.id, haltung: null })}
-              >
-                {o.label}
-              </Chip>
-            ))}
-          </div>
-        </Feld>
-      ) : null}
+          {SPIELARTEN.map((s) => (
 
-      {wahl.akt ? (
-        <Feld nummer="4" titel="Stellung" hinweis={wahl.ort ? "" : "Der Ort schränkt die Stellungen ein."}>
-          <div className="flex flex-wrap gap-1.5">
-            {sichtbar.map((h) => (
-              <Chip
-                key={h.id}
-                aktiv={wahl.haltung === h.id}
-                onClick={() => setz({ haltung: wahl.haltung === h.id ? null : h.id })}
-              >
-                {h.label}
-              </Chip>
-            ))}
-            {!haltungen.length ? <span className="text-[11px] text-slate-400">hier keine</span> : null}
-          </div>
-          {haltungen.length > MAX_HALTUNG ? (
             <button
+
+              key={s.id}
+
               type="button"
-              onClick={() => setAlleHaltungen((x) => !x)}
-              className="mt-1.5 text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
+
+              onClick={() => setze({ spielart: s.id })}
+
+              className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
+
+                abgeleitet.spielart === s.id ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
+
+              }`}
+
             >
-              {alleHaltungen ? "weniger" : `alle ${haltungen.length}`}
+
+              {s.label}
+
             </button>
-          ) : null}
-        </Feld>
-      ) : null}
 
-      {wahl.akt && (tiefen.length || toys.length || werkzeug === "finger") ? (
-        <Feld nummer="5" titel={werkzeug === "toy" ? "Tiefe und Toy" : "Tiefe"}>
-          {tiefen.length ? (
-            <div className="mb-1.5 flex flex-wrap gap-1.5">
-              {tiefen.map((t, i) => (
-                <Chip key={t.id} aktiv={wahl.tiefe === i} onClick={() => setz({ tiefe: i })}>
-                  {t.label}
-                </Chip>
-              ))}
-            </div>
-          ) : null}
-          {toys.length ? (
-            <div className="flex flex-wrap gap-1.5 border-t border-slate-200 pt-1.5">
-              {toys.map((t) => (
-                <Chip key={t.id} aktiv={wahl.toy === t.id} onClick={() => setz({ toy: wahl.toy === t.id ? null : t.id })}>
-                  {t.label}
-                </Chip>
-              ))}
-            </div>
-          ) : null}
-          {werkzeug === "finger" ? (
-            <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-slate-200 pt-1.5">
-              {FINGER.filter((f) => f.wer === (akt?.hand === "sie" ? "sie" : "er") && f.loch === (akt?.loch === "a" ? "a" : "v"))
-                .map((f) => f.max)
-                .filter((n, i, arr) => arr.indexOf(n) === i)
-                .map((n) => (
-                  <Chip key={n} aktiv={wahl.anzahl === n} onClick={() => setz({ anzahl: n })}>
-                    {n === 1 ? "ein Finger" : "zwei Finger"}
-                  </Chip>
-                ))}
-              {[["l", "links"], ["r", "rechts"]].map(([id, label]) => (
-                <Chip key={id} aktiv={wahl.hand === id} onClick={() => setz({ hand: id })}>
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          ) : null}
-        </Feld>
-      ) : null}
+          ))}
 
-      {wahl.akt ? (
-        <Feld nummer="6" titel="Wie wird aufgenommen" hinweis="Die Aufnahme legt fest, welche Standpunkte möglich sind.">
-          <div className="flex flex-wrap gap-1.5">
-            {quellen.map((q) => (
-              <Chip key={q.id} aktiv={wahl.quelle === q.id} onClick={() => setz({ quelle: q.id })}>
-                {q.label}
-              </Chip>
+        </Schritt>
+
+        <Schritt nr={2} titel="Sie" hilfe="Ihr erstes Bild wird die Basis. Ohne sie geht nichts." fertig={Boolean(abgeleitet.sieSet)}>
+
+          <select
+
+            className={FELD}
+
+            value={abgeleitet.sieSet?.id ?? ""}
+
+            onChange={(e) => setze({ sieSet: frauen.find((s) => s.id === e.target.value) ?? null, bilder: [] })}
+
+          >
+
+            <option value="">Person wählen</option>
+
+            {frauen.map((s) => (
+
+              <option key={s.id} value={s.id}>
+
+                {s.name}
+
+              </option>
+
             ))}
-          </div>
-        </Feld>
-      ) : null}
 
-      {wahl.akt ? (
-        <Feld
-          nummer="7"
-          titel="Aus welchem Standpunkt"
-          hinweis={`${quelleAktuell?.label || "offen"} · Format ${format}`}
-        >
-          {gruppen.map((gruppe) => (
-            <div key={gruppe} className="mb-1.5 last:mb-0">
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">{gruppe}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {cams
-                  .filter((c) => c.gruppe === gruppe)
-                  .map((c) => (
-                    <Chip key={c.id} aktiv={camId(wahl) === c.id} onClick={() => setz({ cam: c.id })}>
-                      {c.label}
-                    </Chip>
-                  ))}
-              </div>
-            </div>
-          ))}
-          {!cams.length ? (
-            <span className="text-[11px] text-slate-400">
-              für diese Aufnahme keiner, Aufnahme wechseln
-            </span>
-          ) : null}
-        </Feld>
-      ) : null}
+          </select>
 
-      <Feld nummer="8" titel="Was ist auf dem Bild">
-        <div className="space-y-2">
-          <div>
-            <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Sie</p>
-            <div className="flex flex-wrap gap-1.5">
-              {frauen.map((s) => (
-                <Chip
-                  key={s.id}
-                  aktiv={wahl.sieSet?.id === s.id}
-                  onClick={() => setWahl((w) => ({ ...w, sieSet: w.sieSet?.id === s.id ? null : s, bilder: [] }))}
-                >
-                  {s.name}
-                </Chip>
-              ))}
-              {!frauen.length ? <span className="text-[11px] text-slate-400">keine Person angelegt</span> : null}
-            </div>
-          </div>
+          {ihreBilder.length ? (
 
-          {!allein && wahl.akt !== "gurt" ? (
-            <div>
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Du</p>
-              <div className="flex flex-wrap gap-1.5">
-                {maenner.map((s) => (
-                  <Chip
-                    key={s.id}
-                    aktiv={wahl.erSet?.id === s.id}
-                    onClick={() => setWahl((w) => ({ ...w, erSet: w.erSet?.id === s.id ? null : s, meine: [] }))}
-                  >
-                    {s.name}
-                  </Chip>
-                ))}
-                {!maenner.length ? <span className="text-[11px] text-slate-400">kein eigener Satz</span> : null}
-              </div>
-            </div>
-          ) : null}
+            <select
 
-          {kopfMoeglich ? (
-            <div>
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Dein Kopf</p>
-              <div className="flex flex-wrap gap-1.5">
-                {KOPF.map((k) => (
-                  <Chip key={k.id} aktiv={wahl.kopf === k.id} onClick={() => setz({ kopf: k.id })}>
-                    {k.label}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          ) : null}
+              className={FELD}
 
-          <div>
-            <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Ihr Ausdruck</p>
-            <div className="flex flex-wrap gap-1.5">
-              {AUSDRUCK.map((a) => (
-                <Chip
-                  key={a.id}
-                  aktiv={wahl.ausdruck === a.id}
-                  onClick={() => setz({ ausdruck: wahl.ausdruck === a.id ? null : a.id })}
-                >
-                  {a.label}
-                </Chip>
-              ))}
-            </div>
-          </div>
+              value={wahl.bilder[0] ?? plan.base ?? ""}
 
-          <div>
-            <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Squirt</p>
-            <div className="flex flex-wrap gap-1.5">
-              {SQUIRT.map((s) => (
-                <Chip
-                  key={s.id}
-                  aktiv={wahl.squirt === s.id}
-                  onClick={() => setz({ squirt: wahl.squirt === s.id ? null : s.id })}
-                >
-                  {s.label}
-                </Chip>
-              ))}
-            </div>
-          </div>
+              onChange={(e) => setze({ bilder: e.target.value ? [e.target.value] : [] })}
 
-          {!allein ? (
-            <div>
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Sperma</p>
-              <div className="flex flex-wrap gap-1.5">
-                {SPERMA.map((s) => (
-                  <Chip
-                    key={s.id}
-                    aktiv={wahl.sperma === s.id}
-                    onClick={() => setz({ sperma: wahl.sperma === s.id ? null : s.id })}
-                  >
-                    {s.label}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </Feld>
-
-      <Feld
-        nummer="9"
-        titel="Referenzen"
-        hinweis="Ihr Bild ist die Basis. Dein Bild geht automatisch und genau einmal als Referenz mit, markiert mit ref."
-      >
-        {!plan.base ? (
-          <p className="mb-1.5 text-[11px] text-amber-700">Ohne ein Bild von ihr läuft nichts.</p>
-        ) : null}
-
-        <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
-          {wahl.sieSet?.name ?? "sie"} · Basis
-        </p>
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {sieBilder.map((b) => (
-            <Kachel
-              key={b.id}
-              b={b}
-              gewaehlt={(wahl.bilder ?? []).includes(b.id)}
-              auto={plan.base === b.id}
-              onWaehlen={() => waehlen("bilder", b.id)}
-              onGross={() => setGross(b)}
-            />
-          ))}
-          {!sieBilder.length ? <span className="text-[11px] text-slate-400">nichts zugeordnet</span> : null}
-        </div>
-
-        {sieWeitere.length ? (
-          <details className="mb-1.5 rounded border border-slate-200 bg-slate-50 p-1.5">
-            <summary className="cursor-pointer text-[11px] text-slate-500">
-              anderes Bild wählen ({sieWeitere.length}), gilt nur für diesen Lauf
-            </summary>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {sieWeitere.slice(0, 40).map((b) => (
-                <Kachel
-                  key={b.id}
-                  b={b}
-                  gewaehlt={(wahl.bilder ?? []).includes(b.id)}
-                  onWaehlen={() => waehlen("bilder", b.id)}
-                  onGross={() => setGross(b)}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setz({ bilder: [] })}
-              className="mt-1.5 text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
             >
-              Auswahl auf die zugeordneten Bilder zurücksetzen
-            </button>
-          </details>
-        ) : null}
 
-        {!allein && wahl.akt !== "gurt" ? (
-          <div>
-            <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
-              {wahl.erSet?.name ?? "du"} · Referenz
-            </p>
-            <div className="flex flex-wrap gap-1.5">
+              <option value="">erstes Bild (automatisch)</option>
+
+              {ihreBilder.map((b) => (
+
+                <option key={b.id} value={b.id}>
+
+                  {b.name || b.id.slice(0, 8)}
+
+                </option>
+
+              ))}
+
+            </select>
+
+          ) : (
+
+            <div className="text-[11px] text-amber-600">Keine Bilder zugeordnet.</div>
+
+          )}
+
+        </Schritt>
+
+        <Schritt nr={3} titel="Du" hilfe="Geht als Referenz mit, nie als Basis." fertig={!mitMann || Boolean(abgeleitet.erSet)} gesperrt={!mitMann}>
+
+          <select
+
+            className={FELD}
+
+            value={abgeleitet.erSet?.id ?? ""}
+
+            onChange={(e) => setze({ erSet: maenner.find((s) => s.id === e.target.value) ?? null, meine: [] })}
+
+            disabled={!mitMann}
+
+          >
+
+            <option value="">Kein Mann</option>
+
+            {maenner.map((s) => (
+
+              <option key={s.id} value={s.id}>
+
+                {s.name}
+
+              </option>
+
+            ))}
+
+          </select>
+
+          {seineBilder.length ? (
+
+            <select
+
+              className={FELD}
+
+              value={wahl.meine[0] ?? plan.er[0] ?? ""}
+
+              onChange={(e) => setze({ meine: e.target.value ? [e.target.value] : [] })}
+
+              disabled={!mitMann}
+
+            >
+
+              <option value="">erstes Bild (automatisch)</option>
+
               {seineBilder.map((b) => (
-                <Kachel
-                  key={b.id}
-                  b={b}
-                  gewaehlt={(wahl.meine ?? []).includes(b.id)}
-                  auto={plan.er.includes(b.id)}
-                  onWaehlen={() => waehlen("meine", b.id)}
-                  onGross={() => setGross(b)}
-                />
-              ))}
-              {!seineBilder.length ? <span className="text-[11px] text-slate-400">nichts zugeordnet</span> : null}
-            </div>
-            {seineWeitere.length ? (
-              <details className="mt-1.5 rounded border border-slate-200 bg-slate-50 p-1.5">
-                <summary className="cursor-pointer text-[11px] text-slate-500">
-                  anderes Bild wählen ({seineWeitere.length})
-                </summary>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {seineWeitere.slice(0, 40).map((b) => (
-                    <Kachel
-                      key={b.id}
-                      b={b}
-                      gewaehlt={(wahl.meine ?? []).includes(b.id)}
-                      onWaehlen={() => waehlen("meine", b.id)}
-                      onGross={() => setGross(b)}
-                    />
-                  ))}
-                </div>
-              </details>
-            ) : null}
-            <p className="mt-1 text-[10px] text-slate-400">
-              {plan.er.length
-                ? "genau ein Bild geht mit, weitere Auswahl wird nicht gesendet"
-                : "kein Bild vorhanden, bitte eines zuordnen"}
-            </p>
-          </div>
-        ) : null}
 
-        <details className="mt-2 rounded border border-slate-200 bg-slate-50 p-1.5">
-          <summary className="cursor-pointer text-[11px] text-slate-400">dauerhaft einer Person zuordnen</summary>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {alleBilder
-              .filter(
-                (b) =>
-                  (wahl.sieSet && passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id)) ||
-                  (!allein &&
-                    wahl.akt !== "gurt" &&
-                    wahl.erSet &&
-                    passtZuName(b, wahl.erSet.name) &&
-                    !seineBilder.some((x) => x.id === b.id))
-              )
-              .slice(0, 40)
-              .map((b) => (
+                <option key={b.id} value={b.id}>
+
+                  {b.name || b.id.slice(0, 8)}
+
+                </option>
+
+              ))}
+
+            </select>
+
+          ) : null}
+
+        </Schritt>
+
+        <Schritt nr={4} titel="Ort" hilfe="Bestimmt, welche Handlungen und Stellungen möglich sind." fertig={Boolean(abgeleitet.ort)}>
+
+          <select
+
+            className={FELD}
+
+            value={abgeleitet.ort ?? ""}
+
+            onChange={(e) => setze({ ort: e.target.value || null, akt: null, haltung: null })}
+
+          >
+
+            <option value="">Ort wählen</option>
+
+            {orte.map((o) => (
+
+              <option key={o.id} value={o.id}>
+
+                {o.label}
+
+              </option>
+
+            ))}
+
+          </select>
+
+        </Schritt>
+
+        <Schritt nr={5} titel="Handlung" hilfe="Nur was am Ort geht. Toys nur bei Toy-Handlungen." fertig={Boolean(abgeleitet.akt)} gesperrt={!abgeleitet.ort}>
+
+          <div className="flex flex-col gap-1">
+
+            {gruppe("Zu zweit", akte.filter((a) => !a.solo && a.werkzeug !== "toy"))}
+
+            {gruppe("Alleine", akte.filter((a) => a.solo && a.werkzeug !== "toy"))}
+
+            {gruppe("Spielzeug", akte.filter((a) => a.werkzeug === "toy"))}
+
+          </div>
+
+        </Schritt>
+
+        <Schritt
+
+          nr={6}
+
+          titel="Stellung"
+
+          hilfe={abgeleitet.akt ? "Jede Stellung nennt, was im Bild liegt." : "Erst eine Handlung wählen."}
+
+          fertig={Boolean(abgeleitet.haltung)}
+
+          gesperrt={!abgeleitet.akt}
+
+        >
+
+          <div className="flex flex-col gap-1">
+
+            {haltungen.length ? (
+
+              haltungen.map((h) => (
+
                 <button
-                  key={b.id}
+
+                  key={h.id}
+
                   type="button"
-                  onClick={() => merken(passtZuName(b, wahl.sieSet?.name) ? wahl.sieSet : wahl.erSet, b.id)}
-                  title={b.name || "zuordnen"}
-                  className="h-12 w-12 overflow-hidden rounded border border-slate-200 opacity-80 hover:opacity-100"
+
+                  onClick={() => setze({ haltung: h.id })}
+
+                  className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
+
+                    abgeleitet.haltung === h.id ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
+
+                  }`}
+
                 >
-                  <SignedImage image={b} className="h-12 w-12 object-cover" />
+
+                  {h.label}
+
                 </button>
-              ))}
+
+              ))
+
+            ) : (
+
+              <div className="text-[11px] text-amber-600">Keine Stellung für diese Kombination.</div>
+
+            )}
+
           </div>
-        </details>
-      </Feld>
 
-      <Feld nummer="10" titel="Prompt">
-        {fehlt.length ? <p className="mb-1.5 text-[11px] text-amber-700">Es fehlt: {fehlt.join(", ")}</p> : null}
-        {geprueft.ergaenzt?.length ? (
-          <p className="mb-1.5 text-[11px] text-slate-400">ergänzt: {geprueft.ergaenzt.join(", ")}</p>
+        </Schritt>
+
+        {tiefen.length ? (
+
+          <Schritt nr={7} titel={toys.length ? "Tiefe und Toy" : "Tiefe"} hilfe="Drei Stufen. Der Satz steht wörtlich im Prompt." fertig>
+
+            {tiefen.map((t, i) => (
+
+              <button
+
+                key={t.id}
+
+                type="button"
+
+                onClick={() => setze({ tiefe: i })}
+
+                className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
+
+                  (abgeleitet.tiefe ?? 0) === i ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
+
+                }`}
+
+              >
+
+                {t.label}
+
+              </button>
+
+            ))}
+
+            {toys.length ? (
+
+              <select className={FELD} value={abgeleitet.toy ?? ""} onChange={(e) => setze({ toy: e.target.value || null })}>
+
+                <option value="">Toy wählen</option>
+
+                {toys.map((t) => (
+
+                  <option key={t.id} value={t.id}>
+
+                    {t.label}
+
+                  </option>
+
+                ))}
+
+              </select>
+
+            ) : null}
+
+          </Schritt>
+
         ) : null}
-        {geprueft.hinweis ? <p className="mb-1.5 text-[11px] text-amber-700">{geprueft.hinweis}</p> : null}
 
-        <details className="rounded border border-slate-200 bg-slate-50">
-          <summary className="flex cursor-pointer items-center justify-between px-2 py-1 text-[11px] text-slate-500">
-            <span>Prompt anzeigen</span>
-            <span className={prompt.length > GRENZE ? "text-amber-600" : "text-slate-400"}>
-              {prompt.length}/{GRENZE}
-            </span>
-          </summary>
-          <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words px-2 pb-2 text-[11px] leading-snug text-slate-700">
-            {prompt || "noch nichts gewählt"}
-          </pre>
-        </details>
+        <Schritt nr={8} titel="Gesicht und Flüssigkeit" hilfe="Freiwillig. Ohne Wahl bleibt alles natürlich." fertig>
 
-        <details className="mt-1.5 rounded border border-slate-200 bg-slate-50">
-          <summary className="flex cursor-pointer items-center justify-between px-2 py-1 text-[11px] text-slate-500">
-            <span>Negative anzeigen</span>
-            <span className={negativ.length > NEG_MAX ? "text-amber-600" : "text-slate-400"}>
-              {negativ.length}/{NEG_MAX}
-            </span>
-          </summary>
-          <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words px-2 pb-2 text-[11px] leading-snug text-slate-600">
-            {negativ || "—"}
-          </pre>
-        </details>
+          <select className={FELD} value={abgeleitet.ausdruck ?? ""} onChange={(e) => setze({ ausdruck: e.target.value || null })}>
+
+            <option value="">Ausdruck frei</option>
+
+            {AUSDRUCK.map((a) => (
+
+              <option key={a.id} value={a.id}>
+
+                {a.label}
+
+              </option>
+
+            ))}
+
+          </select>
+
+          <div className="flex gap-1">
+
+            <select className={FELD} value={abgeleitet.squirt ?? ""} onChange={(e) => setze({ squirt: e.target.value || null })}>
+
+              <option value="">kein Squirt</option>
+
+              {SQUIRT.map((s) => (
+
+                <option key={s.id} value={s.id}>
+
+                  {s.label}
+
+                </option>
+
+              ))}
+
+            </select>
+
+            <select
+
+              className={FELD}
+
+              value={abgeleitet.sperma ?? ""}
+
+              onChange={(e) => setze({ sperma: e.target.value || null })}
+
+              disabled={!spermaMoeglich(abgeleitet)}
+
+            >
+
+              <option value="">kein Sperma</option>
+
+              {SPERMA.map((s) => (
+
+                <option key={s.id} value={s.id}>
+
+                  {s.label}
+
+                </option>
+
+              ))}
+
+            </select>
+
+          </div>
+
+        </Schritt>
+
+        <Schritt nr={9} titel="Aufnahme" hilfe="Die Quelle begrenzt die Winkel. POV heißt: dein Unterkörper bleibt im Bild." fertig>
+
+          <select className={FELD} value={abgeleitet.quelle} onChange={(e) => setze({ quelle: Number(e.target.value) })}>
+
+            {QUELLEN.filter((q) => quellen.includes(q.id)).map((q) => (
+
+              <option key={q.id} value={q.id}>
+
+                {q.label}
+
+              </option>
+
+            ))}
+
+          </select>
+
+          {!allein(abgeleitet) && Number(abgeleitet.quelle) !== 1 ? (
+
+            <select className={FELD} value={abgeleitet.kopf} onChange={(e) => setze({ kopf: e.target.value })}>
+
+              {KOPF.map((k) => (
+
+                <option key={k.id} value={k.id}>
+
+                  {k.label}
+
+                </option>
+
+              ))}
+
+            </select>
+
+          ) : null}
+
+        </Schritt>
+
+        <Schritt
+
+          nr={10}
+
+          titel="Standpunkt"
+
+          hilfe="Nur Winkel, die bei dieser Handlung etwas zeigen. Fragezeichen klärt, was im Bild liegt."
+
+          fertig={Boolean(abgeleitet.cam)}
+
+          gesperrt={!abgeleitet.akt}
+
+        >
+
+          <div className="flex flex-col gap-1">
+
+            {cams.length ? (
+
+              cams.map((c) => (
+
+                <Winkel key={c.id} cam={c} aktiv={abgeleitet.cam === c.id} bei={() => setze({ cam: c.id })} />
+
+              ))
+
+            ) : (
+
+              <div className="text-[11px] text-amber-600">Kein Winkel für diese Kombination.</div>
+
+            )}
+
+          </div>
+
+          <div className="text-[11px] text-slate-400">
+
+            {gesichtLage(abgeleitet)} · Format {formatFuer(camId(abgeleitet)) === "quer" ? "4:3" : "9:16"}
+
+          </div>
+
+        </Schritt>
+
+      </div>
+
+      <div className="border-t border-slate-200 p-2">
+
+        {fehlt.length ? (
+
+          <div className="mb-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-700">
+
+            Es fehlt: {fehlt.join(", ")}.
+
+          </div>
+
+        ) : null}
 
         <button
+
           type="button"
-          onClick={uebernehmen}
-          disabled={!prompt || fehlt.length > 0}
-          className="mt-2 w-full rounded-md bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+
+          onClick={bauen}
+
+          disabled={Boolean(fehlt.length)}
+
+          className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
+
         >
-          Prompt übernehmen
+
+          Prompt bauen
+
         </button>
-      </Feld>
 
-      {gross ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={() => setGross(null)}>
-          <div className="max-h-full max-w-3xl overflow-hidden rounded-lg border border-white/40 bg-white">
-            <SignedImage image={gross} className="max-h-[80vh] w-auto object-contain" />
-          </div>
+        <div className="mt-1 text-center text-[10px] text-slate-400">
+
+          {buildPrompt(abgeleitet).length}/{GRENZE} Zeichen · Negative {buildNeg(abgeleitet).length}/{NEG_MAX}
+
         </div>
-      ) : null}
-    </div>
-  );
-}
 
-export { PromptBaukasten };
+      </div>
+
+    </div>
+
+  );
+
+}
