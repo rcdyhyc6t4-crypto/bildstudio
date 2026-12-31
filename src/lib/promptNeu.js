@@ -4,7 +4,7 @@
 // Mass, Gesicht, Ausdruck, Haende, Referenzen, Motiv, Fluessigkeit.
 
 export const GRENZE = 1000;
-export const NEG_MAX = 600;
+export const NEG_MAX = 900;
 
 export const schneide = (text, max) => {
   const s = String(text || "").trim();
@@ -1150,6 +1150,14 @@ export const buildNeg = (wahl) => {
     liste.push(...NEGHAAR);
   }
 
+  // Muss vorne stehen, sonst schneidet die Grenze sie weg.
+  liste.push(`format ${formatFuer(camId(wahl))}`);
+  if (h?.gesicht === "pflicht") liste.push(...NEGGESICHT);
+  if (wahl?.kopf === "verdeckt" && !allein(wahl)) {
+    liste.push("no male face", "no male head in frame");
+  }
+  liste.push(...(NEGQUELLE[Number(wahl?.quelle)] || []));
+
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
   if (["neunundsechzig", "lecken", "lecken_fingern"].includes(wahl?.akt)) liste.push(...NEGKUSS);
   if (a?.werkzeug === "penis" && a?.tiefe) {
@@ -1189,13 +1197,6 @@ export const buildNeg = (wahl) => {
   if (!allein(wahl) && wahl?.sperma) liste.push(...NEGSPERMA);
   liste.push(...NEGACHSE, ...NEGARM, ...ART_NEG, ...ACHSE_NEG);
   if (!istEdge(camId(wahl))) liste.push(...ANSCHNITT_NEG);
-
-  liste.push(`format ${formatFuer(camId(wahl))}`);
-  if (h?.gesicht === "pflicht") liste.push(...NEGGESICHT);
-  if (wahl?.kopf === "verdeckt" && !allein(wahl)) {
-    liste.push("no male face", "no male head in frame");
-  }
-  liste.push(...(NEGQUELLE[Number(wahl?.quelle)] || []));
 
   return schneideListe(liste, NEG_MAX).join(", ");
 };
