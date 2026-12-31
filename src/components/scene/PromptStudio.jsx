@@ -1,6 +1,6 @@
 // src/components/scene/PromptStudio.jsx
 // Rechts die Ausgabe, links der Baukasten. Kleine Vorschau, Klick öffnet groß,
-// Ergebnis lässt sich einer Person zuordnen. Modell ist Seedream 5.5.
+// Ergebnis geht automatisch in die Bibliothek und lässt sich einer Person zuordnen.
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,12 +11,14 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import { GRENZE, leereWahl } from "@/lib/promptNeu";
+import { GRENZE, NEG_MAX, camId, formatFuer, leereWahl, pruefe } from "@/lib/promptNeu";
 
 const alsPaar = (eintrag) =>
   Array.isArray(eintrag)
     ? { id: eintrag[0], label: String(eintrag[1] ?? eintrag[0]) }
     : { id: eintrag?.id ?? eintrag?.value ?? "", label: String(eintrag?.label ?? eintrag?.id ?? "") };
+
+const ASPEKT = { hoch: "9:16", quer: "4:3", quadrat: "1:1" };
 
 export default function PromptStudio() {
   const qc = useQueryClient();
@@ -34,6 +36,8 @@ export default function PromptStudio() {
 
   const [busy, setBusy] = useState(false);
   const [fehler, setFehler] = useState(null);
+  const [hinweis, setHinweis] = useState(null);
+  const [speicherFehler, setSpeicherFehler] = useState(null);
   const [ergebnis, setErgebnis] = useState(null);
   const [gross, setGross] = useState(false);
   const [zuPerson, setZuPerson] = useState("");
@@ -57,6 +61,8 @@ export default function PromptStudio() {
   });
   const sets = (setDaten ?? []).filter((s) => s?.name);
 
+  // Das Format kommt jetzt aus dem Standpunkt, nicht mehr aus dem Baukasten.
+  const seite = ASPEKT[formatFuer(camId(wahl))] || format;
   const bildAnzahl = (baseId ? 1 : 0) + refIds.length;
 
   const { data: kosten } = useQuery({
@@ -73,6 +79,8 @@ export default function PromptStudio() {
     setRefIds(Array.isArray(refs) ? refs.filter((id) => id && id !== base) : []);
     setFormat(f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
+    setHinweis(null);
+    setSpeicherFehler(null);
     setErgebnis(null);
     setGespeichert(null);
     setZuPerson("");
@@ -93,10 +101,16 @@ export default function PromptStudio() {
     }
     setBusy(true);
     setFehler(null);
+    setHinweis(null);
+    setSpeicherFehler(null);
     setErgebnis(null);
     setGespeichert(null);
     setZuPerson("");
     try {
+      // Pruefer zieht Anker, Handzaehlung und Grenzen gerade.
+      const geprueft = pruefe(wahl, prompt, negativ);
+      if (geprueft.hinweis) setHinweis(geprueft.hinweis);
+
       const basis = await laden(baseId);
       if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
 
@@ -109,11 +123,11 @@ export default function PromptStudio() {
       const antwort = await editImage({
         data: {
           model,
-          prompt: prompt.slice(0, 33000),
-          negative: mitNegativ ? negativ.slice(0, 2000) : "",
+          prompt: geprueft.prompt,
+          negative: mitNegativ ? geprueft.negative : "",
           base: basis,
           references: refDaten,
-          aspect: format,
+          aspect: seite,
           resolution,
         },
       });
@@ -126,8 +140,28 @@ export default function PromptStudio() {
         setFehler("Die Antwort enthielt kein Bild.");
         return;
       }
+
       const { width, height } = await imageSize(antwort.image);
-      setErgebnis({ image: antwort.image, width, height });
+
+      // Ein bezahltes Bild darf nicht verloren gehen: scheitert nur die Ablage,
+      // bleibt das Bild stehen und der Grund steht daneben.
+      let satz = null;
+      try {
+        satz = await uploadAsset({
+          dataUrl: antwort.image,
+          width,
+          height,
+          kind: "result",
+          extra: { prompt: geprueft.prompt, negative: geprueft.negative, model, resolution },
+        });
+        setGespeichert(satz);
+        qc.invalidateQueries({ queryKey: ["assets"] });
+        qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
+      } catch {
+        setSpeicherFehler("Das Bild ist da, konnte aber nicht in der Bibliothek gespeichert werden.");
+      }
+
+      setErgebnis({ image: antwort.image, width, height, satzId: satz?.id ?? null });
     } catch (e) {
       setFehler(e?.message || "Lauf fehlgeschlagen.");
     } finally {
@@ -136,7 +170,7 @@ export default function PromptStudio() {
   };
 
   const speichern = async () => {
-    if (!ergebnis || gespeichert) return null;
+    if (!ergebnis || gespeichert) return gespeichert;
     try {
       const satz = await uploadAsset({
         dataUrl: ergebnis.image,
@@ -146,10 +180,12 @@ export default function PromptStudio() {
         extra: { prompt, negative: negativ, model, resolution },
       });
       setGespeichert(satz);
+      setSpeicherFehler(null);
+      qc.invalidateQueries({ queryKey: ["assets"] });
       qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
       return satz;
     } catch (e) {
-      setFehler(e?.message || "Speichern fehlgeschlagen.");
+      setSpeicherFehler(e?.message || "Speichern fehlgeschlagen.");
       return null;
     }
   };
@@ -237,7 +273,7 @@ export default function PromptStudio() {
               <span>·</span>
               <span>{refIds.length} Referenzen</span>
               <span>·</span>
-              <span>{format}</span>
+              <span>{seite}</span>
               {preis != null ? (
                 <>
                   <span>·</span>
@@ -260,6 +296,18 @@ export default function PromptStudio() {
           {fehler ? (
             <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">
               {fehler}
+            </p>
+          ) : null}
+
+          {hinweis ? (
+            <p className="shrink-0 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700">
+              {hinweis}
+            </p>
+          ) : null}
+
+          {speicherFehler ? (
+            <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">
+              {speicherFehler}
             </p>
           ) : null}
 
@@ -338,7 +386,7 @@ export default function PromptStudio() {
             {prompt ? (
               <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-400">
                 {prompt.length}/{GRENZE} Zeichen im Prompt
-                {mitNegativ && negativ ? ` · ${negativ.length} Zeichen im Negativ` : ""}
+                {mitNegativ && negativ ? ` · ${negativ.length}/${NEG_MAX} Zeichen im Negativ` : ""}
               </p>
             ) : null}
           </div>
