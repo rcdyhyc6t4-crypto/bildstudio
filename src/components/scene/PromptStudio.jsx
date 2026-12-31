@@ -11,31 +11,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import * as L from "@/lib/promptNeu";
-
-const GRENZE = Number(L.GRENZE ?? 1000);
-
-const leer = () =>
-  typeof L.leereWahl === "function"
-    ? L.leereWahl()
-    : {
-        spielart: "allein",
-        quelle: 1,
-        ort: null,
-        haltung: null,
-        akt: null,
-        tiefe: 1,
-        toy: null,
-        cam: null,
-        kopf: "sichtbar",
-        ausdruck: null,
-        squirt: false,
-        sperma: null,
-        bilder: [],
-        meine: [],
-        sieSet: null,
-        erSet: null,
-      };
+import { GRENZE, leereWahl } from "@/lib/promptNeu";
 
 const alsPaar = (eintrag) =>
   Array.isArray(eintrag)
@@ -45,7 +21,7 @@ const alsPaar = (eintrag) =>
 export default function PromptStudio() {
   const qc = useQueryClient();
 
-  const [wahl, setWahl] = useState(leer);
+  const [wahl, setWahl] = useState(leereWahl);
   const [prompt, setPrompt] = useState("");
   const [negativ, setNegativ] = useState("");
   const [refIds, setRefIds] = useState([]);
@@ -91,7 +67,7 @@ export default function PromptStudio() {
     setPrompt(p ?? "");
     setNegativ(n ?? "");
     setRefIds(Array.isArray(ids) ? ids : []);
-    setFormat(f || "9:16");
+    setFormat(f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
   };
 
@@ -122,7 +98,7 @@ export default function PromptStudio() {
           prompt: text.slice(0, 33000),
           base: daten[0],
           references: daten.slice(1),
-          aspect: format || "9:16",
+          aspect: format,
           resolution,
         },
       });
@@ -317,9 +293,7 @@ export default function PromptStudio() {
                   </button>
                 </div>
 
-                {gespeichert ? (
-                  <p className="text-[11px] text-emerald-700">In der Bibliothek abgelegt.</p>
-                ) : null}
+                {gespeichert ? <p className="text-[11px] text-emerald-700">In der Bibliothek abgelegt.</p> : null}
               </>
             ) : (
               <div className="flex min-h-[30vh] flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400">
@@ -337,10 +311,7 @@ export default function PromptStudio() {
       </div>
 
       {gross && ergebnis ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setGross(false)}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setGross(false)}>
           <img
             src={ergebnis.image}
             alt="Ergebnis groß"
