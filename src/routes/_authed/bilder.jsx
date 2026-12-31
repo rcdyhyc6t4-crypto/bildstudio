@@ -76,9 +76,24 @@ function LibraryPage() {
   useEffect(() => {
     setSprung(seite);
     oben.current?.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, [seite]);
 
   const start = (seite - 1) * PRO_SEITE;
+
+  // Ein Fenster holen. Kennt die SDK-Version kein skip, wird das ganze Fenster
+  // geholt und vorn abgeschnitten. Dann stimmt die Seite weiterhin.
+  const holen = async (query) => {
+    const ruf = query
+      ? (limit, skip) => base44.entities.ImageAsset.filter(query, sort, limit, skip)
+      : (limit, skip) => base44.entities.ImageAsset.list(sort, limit, skip);
+    try {
+      return rohListe(await ruf(FENSTER, start));
+    } catch {
+      const roh = rohListe(await ruf(start + FENSTER, 0));
+      return roh.slice(start);
+    }
+  };
 
   const { data: setsData } = useQuery({
     queryKey: ["identity-sets"],
@@ -112,37 +127,28 @@ function LibraryPage() {
   };
 
   const { data, isPending } = useQuery({
-    queryKey: ["assets", kind, sort, person, seite],
+    queryKey: ["assets", kind, sort, person, nurRef, seite],
     queryFn: async () => {
-      const kindFilter = kind === "all" ? null : { kind };
+      const basis = kind === "all" ? {} : { kind };
+      const mitRef = nurRef ? { ...basis, ref: true } : basis;
+      const query = Object.keys(mitRef).length ? mitRef : null;
 
       if (person === "__none__") {
-        const antwort = kindFilter
-          ? await base44.entities.ImageAsset.filter(kindFilter, sort, FENSTER, start)
-          : await base44.entities.ImageAsset.list(sort, FENSTER, start);
-        const roh = rohListe(antwort);
+        const roh = await holen(query);
         const taken = new Set((setsData?.items ?? []).flatMap((set) => set.asset_ids ?? []));
         const offen = roh.filter((asset) => !taken.has(asset.id));
         return { items: offen.slice(0, PRO_SEITE), mehr: roh.length >= FENSTER };
       }
 
       if (!chosen) {
-        const antwort = kindFilter
-          ? await base44.entities.ImageAsset.filter(kindFilter, sort, FENSTER, start)
-          : await base44.entities.ImageAsset.list(sort, FENSTER, start);
-        const roh = rohListe(antwort);
+        const roh = await holen(query);
         return { items: roh.slice(0, PRO_SEITE), mehr: roh.length >= FENSTER };
       }
 
-      const byKind = kind === "all" ? {} : { kind };
-      const [byIds, byName] = await Promise.all([
-        chosen.ids.length
-          ? base44.entities.ImageAsset.filter({ ...byKind, id: { $in: chosen.ids } }, sort, FENSTER, start)
-          : [],
-        base44.entities.ImageAsset.filter({ ...byKind, name: { $regex: escapeName(chosen.name), $options: "i" } }, sort, FENSTER, start),
+      const [idsRoh, nameRoh] = await Promise.all([
+        chosen.ids.length ? holen({ ...mitRef, id: { $in: chosen.ids } }) : [],
+        holen({ ...mitRef, name: { $regex: escapeName(chosen.name), $options: "i" } }),
       ]);
-      const idsRoh = rohListe(byIds);
-      const nameRoh = rohListe(byName);
       const merged = new Map();
       for (const asset of [...idsRoh, ...nameRoh]) merged.set(asset.id, asset);
       const sortiert = sortAssets([...merged.values()], sort);
@@ -153,14 +159,15 @@ function LibraryPage() {
     },
   });
 
-  // Gesamtzahl nur, wenn das SDK sie kennt. Sonst bleibt die Anzeige bei "Seite N".
+  // Gesamtzahl nur, wenn das SDK sie kennt. Sonst bleibt es bei "Seite N" ohne Sprünge.
   const { data: gesamt } = useQuery({
-    queryKey: ["assets-gesamt", kind, person],
+    queryKey: ["assets-gesamt", kind, person, nurRef],
     queryFn: async () => {
       const api = base44.entities.ImageAsset;
       if (typeof api.count !== "function") return null;
+      const query = kind === "all" ? (nurRef ? { ref: true } : {}) : (nurRef ? { kind, ref: true } : { kind });
       try {
-        const roh = await api.count(kind === "all" ? {} : { kind });
+        const roh = await api.count(query);
         const zahl = typeof roh === "number" ? roh : roh?.count ?? null;
         return typeof zahl === "number" ? zahl : null;
       } catch {
@@ -170,16 +177,22 @@ function LibraryPage() {
   });
 
   const assets = data?.items ?? [];
-  const sichtbar = nurRef ? assets.filter((asset) => asset.ref) : assets;
   const mehrDa = Boolean(data?.mehr);
   const seitenGesamt = typeof gesamt === "number" ? Math.max(1, Math.ceil(gesamt / PRO_SEITE)) : null;
 
-  // Feste Sprünge: bis zu fünf Seiten um die aktuelle, damit die Leiste kurz bleibt.
+  // Leere Seite nach dem Löschen: eine Seite zurück.
+  useEffect(() => {
+    if (isPending || !data || seite <= 1) return;
+    if (data.items.length) return;
+    setSeite((s) => Math.max(1, s - 1));
+  }, [data, isPending, seite]);
+
+  // Sprünge nur mit bekannter Gesamtzahl, sonst führen sie ins Leere.
   const sprungSeiten = useMemo(() => {
-    const bis = seitenGesamt ?? seite + SPRUNG;
-    const von = Math.max(1, Math.min(seite - 2, bis - (SPRUNG - 1)));
+    if (!seitenGesamt) return [];
+    const von = Math.max(1, Math.min(seite - 2, seitenGesamt - (SPRUNG - 1)));
     const liste = [];
-    for (let n = von; n <= Math.min(bis, von + SPRUNG - 1); n += 1) liste.push(n);
+    for (let n = von; n <= Math.min(seitenGesamt, von + SPRUNG - 1); n += 1) liste.push(n);
     return liste;
   }, [seite, seitenGesamt]);
 
@@ -190,9 +203,6 @@ function LibraryPage() {
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
-  // Referenzfoto oder normales Foto. Die Marke sitzt am Bild und wandert in die
-  // Referenzliste der Person. Ins Bild gehört es in beiden Fällen: der Ordner
-  // der Person bleibt, wie er ist.
   const setRef = async (asset, next) => {
     if (!asset) return;
     const zugehoerig = personOf(asset);
@@ -216,6 +226,7 @@ function LibraryPage() {
       setViewing((current) => (current && current.id === asset.id ? { ...current, ref: next } : current));
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["set-bilder"] });
       toast.success(
         next
           ? zugehoerig
@@ -247,6 +258,7 @@ function LibraryPage() {
       await base44.entities.ImageAsset.delete(asset.id);
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       queryClient.invalidateQueries({ queryKey: ["assets-gesamt"] });
+      queryClient.invalidateQueries({ queryKey: ["set-bilder"] });
     } catch {
       toast.error("Löschen hat nicht geklappt. Bitte nochmal versuchen.");
     }
@@ -258,6 +270,7 @@ function LibraryPage() {
       await base44.entities.ImageAsset.update(asset.id, { name: next });
       setViewing((current) => (current ? { ...current, name: next } : current));
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["set-bilder"] });
       toast.success("Name gespeichert.");
     } catch {
       toast.error("Der Name konnte nicht gespeichert werden. Bitte nochmal versuchen.");
@@ -345,18 +358,18 @@ function LibraryPage() {
 
       {isPending ? (
         <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Bilder werden geladen …</p>
-      ) : !sichtbar.length ? (
+      ) : !assets.length ? (
         <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
           {nurRef
             ? "Hier ist noch kein Bild als Referenzfoto markiert."
             : person === "__none__"
               ? "Alle Bilder sind bereits einer Person zugeordnet."
-              : person ? `Der Ordner ${person} ist auf dieser Seite leer.` : "Hier erscheinen deine Bilder."}
+              : person ? `Der Ordner ${person} ist leer.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-            {sichtbar.map((asset) => {
+            {assets.map((asset) => {
               const zugehoerig = personOf(asset);
               return (
                 <div key={asset.id} className="flex flex-col gap-1">
@@ -394,19 +407,14 @@ function LibraryPage() {
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
             <span className="text-[13px] text-muted-foreground">
-              Seite {seite}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {PRO_SEITE} pro Seite · {sichtbar.length} auf dieser Seite
+              Seite {seite}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {PRO_SEITE} pro Seite · {assets.length} auf dieser Seite
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-1">
               <Button size="sm" variant="outline" disabled={seite <= 1} onClick={() => setSeite((s) => Math.max(1, s - 1))}>
                 <ChevronLeft /> Zurück
               </Button>
               {sprungSeiten.map((n) => (
-                <Button
-                  key={n}
-                  size="sm"
-                  variant={n === seite ? "secondary" : "outline"}
-                  onClick={() => gehZu(n)}
-                >
+                <Button key={n} size="sm" variant={n === seite ? "secondary" : "outline"} onClick={() => gehZu(n)}>
                   {n}
                 </Button>
               ))}
