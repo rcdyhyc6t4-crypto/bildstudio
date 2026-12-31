@@ -1,11 +1,14 @@
 // src/lib/promptPruefer.js
-// Prüft einen fertigen Prompt gegen die Wahl aus dem Baukasten.
-// Grundsatz: nur ergänzen und sortieren, nie umformulieren.
-// Gekürzt wird ausschließlich am Ende — erst Zusatz, dann Licht, dann Miene.
+// Prueft einen fertigen Prompt gegen die Wahl aus dem Baukasten.
+// Grundsatz: nur ergaenzen und sortieren, nie umformulieren.
+// Gekuerzt wird ausschliesslich am Ende: erst Bildecke, dann Fluessigkeit, dann Motiv.
 
 import {
-  ART, GRENZE, NEG_MAX, bereinige, buildNegative, buildPrompt, leereWahl,
-} from "@/lib/promptBaukasten";
+  AKTE, ALLEIN_KAMERA, ALT_CAM, FORMAT, GRENZE, KAMERA_TEXT,
+  NEGALLEIN, NEGHAAR, NEGHAAR_ALLEIN, NEGKETTE, NEG_MAX,
+  allein, buildNeg, buildPrompt, camId, formatFuer, haltungenFuer,
+  kameraNach, leereWahl, migriereCam, nachziehen, pruefe, schneide, schneideListe, zeigbar,
+} from "@/lib/promptNeu";
 
 const FORBIDDEN = [
   "photorealistic", "8k", "cinematic", "hyperdetailed", "explosive", "massive",
@@ -13,88 +16,150 @@ const FORBIDDEN = [
   "studio light", "shallow depth of field",
 ];
 
-const MARKE = /^(amateur photo|a man and a woman|a woman alone|a man alone)/i;
 const NEGATIV = /(^|\n|\s-\s*)(negative|negativ)\s*:/i;
+
+// Alte Handlungs-Ids auf die neuen.
+const ALT_ART = {
+  anal_ihm: "rimming", doggy: "vaginal", oral: "blasen", lecken: "lecken",
+  fingern: "fingern_v", dildo: "toy_v", reiten: "vaginal", anal: "anal",
+  hand: "handjob", brueste: "handjob", schenkel: "handjob", solo: "selbst", vag: "vaginal",
+};
 
 // Woran eine Handlung im Text zu erkennen ist, wenn keine mitgegeben wurde.
 const SPUREN = [
-  ["anal_ihm", /\bhis anus\b|\brimmi?ng\b|\bharness\b|\bstrap-on\b/i],
-  ["doggy", /\bfrom behind\b|\ball fours\b|\bbehind her\b/i],
-  ["oral", /\bblowjob\b|\bin her mouth\b|\bher lips\b.{0,30}\bshaft\b/i],
-  ["lecken", /\bcunnilingus\b|\bhis tongue\b.{0,30}\bvulva\b|\bmouth on her\b/i],
-  ["fingern", /\bhis fingers\b.{0,30}\binside\b|\bfingering\b/i],
-  ["dildo", /\bdildo\b|\btoy\b/i],
-  ["reiten", /\briding\b|\bsits on him\b|\bon top of him\b/i],
-  ["anal", /\banal\b|\banus\b/i],
-  ["hand", /\bhandjob\b|\bher fist\b|\bfist around\b/i],
-  ["brueste", /\btitfuck\b|\bbetween her breasts\b/i],
-  ["schenkel", /\bthighjob\b|\bbetween her thighs\b/i],
-  ["solo", /\bshe masturbates\b|\bher own (hand|fingers)\b/i],
-  ["vag", /\bvulva\b|\bmissionary\b|\bvagina\b|\benters her\b/i],
+  ["creampie", /\bhis cum runs out\b|\bcum running out\b|\bcreampie\b/i],
+  ["sperma_mund", /\bcum in her mouth\b|\bcomes into her mouth\b/i],
+  ["sperma_gesicht", /\bcum on her face\b|\bcomes on her face\b/i],
+  ["sperma_brust", /\bcum on her breasts\b|\bcomes on her breasts\b/i],
+  ["sperma_bauch", /\bcum on her belly\b|\bcomes on her belly\b/i],
+  ["gurt", /\bharness\b|\bstrap-on\b/i],
+  ["rimming_hand", /\blicks his ass while stroking\b/i],
+  ["rimming_selbst", /\blicks his ass while he strokes\b/i],
+  ["rimming", /\blicks his ass\b|\bhis anus\b|\brimmi?ng\b/i],
+  ["neunundsechzig", /\bshe lies on top of him\b|\bher mouth at his shaft\b/i],
+  ["lecken_fingern", /\btongue on her clitoris while\b/i],
+  ["lecken", /\bhis mouth on her vulva\b|\bcunnilingus\b/i],
+  ["blasen", /\bin her mouth\b|\bblowjob\b/i],
+  ["handjob", /\bher fist\b|\bhandjob\b/i],
+  ["fingern_a", /\bfinger inside her anus\b|\bfingers in her anus\b/i],
+  ["fingern_v", /\bfingers inside her vagina\b|\bfingering\b/i],
+  ["anal", /\bher anus\b|\banal\b/i],
+  ["plug", /\bwears a plug\b/i],
+  ["toy_a", /\btoy inside her anus\b|\bplug fully seated\b/i],
+  ["toy_v", /\btoy inside her vagina\b|\bvibrator\b|\bdildo\b/i],
+  ["present", /\bpresents her vulva\b/i],
+  ["selbst", /\bshe masturbates\b|\bher own (?:hand|fingers)\b/i],
+  ["vaginal", /\bher vagina\b|\benters her\b|\bmissionary\b/i],
 ];
 
-// Rang für die Sortierung. Alles, was hier nicht steht, landet vor dem Licht.
-const RAENGE = [
-  [/^amateur photo/i, 1],
-  [/^(exactly one woman|one woman and one man|one woman and two men|one man in frame)/i, 2],
-  [/^action:/i, 3],
-  [/^tool:/i, 4],
-  [/^place:/i, 5],
-  [/^depth:/i, 6],
-  [/^(restraint:|his hand:)/i, 7],
-  [/^(squirt|cum|squirt and cum)/i, 8],
-  [/^camera:/i, 9],
-  [/^framing:/i, 10],
-  [/^(her face and what her hands do|both faces inside|her face inside|his face inside)/i, 11],
-  [/^secretly photographed/i, 12],
-  [/^her face:/i, 13],
-  [/^clothing:/i, 14],
-  [/^light:/i, 16],
-  [/^critical geometry/i, 18],
-];
+const SPUR_FALLBACK = "vaginal";
 
-const rang = (satz) => RAENGE.find(([muster]) => muster.test(satz))?.[1] ?? 15;
+// Standpunkt aus dem Text: die Kamera-Saetze sind eindeutig.
+const camSpur = (text) => {
+  for (const [id, satz] of Object.entries(KAMERA_TEXT)) if (text.includes(satz)) return id;
+  for (const [id, satz] of Object.entries(ALLEIN_KAMERA)) if (text.includes(satz)) return id;
+  const alt = Object.keys(ALT_CAM).find((id) => new RegExp(`\\b${id}\\b`).test(text));
+  return alt ? migriereCam(alt) : null;
+};
 
 const OHNE_PUNKT = (text) => String(text).replace(/[.\s]+$/, "");
-
-// Sätze zerlegen, ohne Punktketten zu zerreissen.
-function zerlegen(text) {
-  return text
-    .replace(/\.\.+/g, ".")
-    .split(/(?<=\.)\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const KERN = (satz) => OHNE_PUNKT(satz).toLowerCase().slice(0, 30);
 
-export function pruefen(text, { art, tiefe, negativ } = {}) {
+// In Bruchstuecke zerlegen, Punktketten und Satzpunkte werden zu Trennern.
+const zerlegen = (text) =>
+  String(text)
+    .replace(/\.\.+/g, ".")
+    .replace(/\.(\s|$)/g, ", ")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+// Rueckfall fuer eigene Saetze, die im Ziel nicht vorkommen.
+const RUECKFALL = [
+  [/^(camera|shot|view from)/i, 1],
+  [/^(horizontal|vertical|square) \d+:\d+/i, 2],
+  [/^his lower body stays in frame/i, 3],
+  [/^(exactly one|one woman|a man and|a woman alone|two women)/i, 4],
+  [/^his head (in|out of) frame/i, 5],
+  [/^(on|at|over|in|against) (a|an|the) /i, 6],
+  [/^\d+ cm\b|^his penis about/i, 9],
+  [/^(at his place|at her place)/i, 10],
+  [/^(her face|her eyes)/i, 11],
+  [/^(his|her) (free )?hand|^both her hands|^his hands/i, 13],
+  [/^(her body|her skin)/i, 14],
+  [/^(amateur photo|natural light|both shaved|vulva hairless)/i, 15],
+  [/^(a thin squirt|a strong squirt|his cum)/i, 16],
+  [/^off-centre/i, 17],
+];
+
+const rueckfall = (satz) => RUECKFALL.find(([muster]) => muster.test(satz))?.[1] ?? 8;
+
+// Die Wahl aus dem Baukasten auf einen vollstaendigen, stimmigen Stand bringen.
+function ausrichten(wahl, text, ergaenzt) {
+  const roh = { ...leereWahl(), ...wahl };
+
+  if (!roh.akt) {
+    const erkannt = SPUREN.find(([, muster]) => muster.test(text))?.[0];
+    roh.akt = ALT_ART[wahl?.art] || erkannt || SPUR_FALLBACK;
+  }
+
+  const akt = AKTE.find((a) => a.id === roh.akt);
+  if (!akt) {
+    roh.akt = SPUR_FALLBACK;
+    ergaenzt.push("Handlung unbekannt, auf vaginal gesetzt");
+  }
+
+  if (roh.tiefe === null || roh.tiefe === undefined) roh.tiefe = 1;
+
+  const spur = camSpur(text);
+  if (!roh.cam || wahl?.cam === undefined) roh.cam = spur || "v_steh";
+  roh.cam = migriereCam(roh.cam);
+
+  if (roh.cam === "koerper") roh.quelle = 1;
+  if (!roh.quelle) roh.quelle = roh.cam === "koerper" ? 1 : 2;
+
+  if (!roh.haltung) {
+    const passend = haltungenFuer(roh.ort, roh.akt);
+    roh.haltung = passend[0]?.id ?? null;
+    if (roh.haltung) ergaenzt.push("Stellung ergaenzt");
+  }
+
+  // Der Standpunkt muss das Loch zeigen koennen, sonst ist der Kontakt nicht im Bild.
+  const loch = akt.loch;
+  if (loch && !zeigbar(camId(roh), loch)) {
+    const ersatz = kameraNach(roh.haltung).find((id) => zeigbar(id, loch));
+    const neu = ersatz || (loch === "v" ? "v_steh" : "h_steh");
+    ergaenzt.push(`Standpunkt kann "${loch}" nicht zeigen, auf ${neu} gewechselt`);
+    roh.cam = neu;
+    if (neu === "koerper") roh.quelle = 1;
+  }
+
+  return nachziehen(roh);
+}
+
+export function pruefen(text, wahl = {}) {
   const ergaenzt = [];
+  const negEigen = String(wahl?.negativ ?? "").trim();
   let roh = String(text ?? "").trim();
-  let neg = String(negativ ?? "").trim();
 
   // Ein Negativ, das im Prompt steht, wird abgetrennt.
   const treffer = roh.match(NEGATIV);
   if (treffer && treffer.index > 0) {
     const ab = roh.slice(treffer.index + treffer[0].length).trim();
     roh = roh.slice(0, treffer.index).trim();
-    neg = [neg, ab].filter(Boolean).join(", ");
+    negEigen = [negEigen, ab].filter(Boolean).join(", ");
   }
   roh = roh.replace(/^(?:negative|negativ)\s*:\s*/i, "").trim();
 
-  // Handlung bestimmen: mitgegeben oder aus dem Text gelesen.
-  const erkannt = SPUREN.find(([, muster]) => muster.test(roh))?.[0] ?? "vag";
-  const artId = ART[art] ? art : erkannt;
+  const wahlFest = ausrichten(wahl, roh, ergaenzt);
+  const zielCam = camId(wahlFest);
+  const zielFormat = FORMAT[formatFuer(zielCam)];
+  const camText = KAMERA_TEXT[zielCam] || KAMERA_TEXT.koerper;
+  const fremdeCams = new Set([...Object.values(KAMERA_TEXT), ...Object.values(ALLEIN_KAMERA)]);
 
-  // Aus der Handlung eine vollständige, aufgeräumte Wahl bauen.
-  const wahl = bereinige({ ...leereWahl(), art: artId, tiefe: typeof tiefe === "number" ? tiefe : null });
-  const ziel = buildPrompt(wahl);
-  const zielSaetze = zerlegen(ziel);
-
-  // Vorhandene Sätze übernehmen, Verbotenes rauswerfen.
-  const vorhanden = zerlegen(roh);
+  // Vorhandenes uebernehmen, Verbotenes raus, fremde Kamera und fremdes Format raus.
   const behalten = [];
-  for (const satz of vorhanden) {
+  for (const satz of zerlegen(roh)) {
     let sauber = satz;
     for (const wort of FORBIDDEN) {
       const re = new RegExp(`\\b${wort}\\b,?\\s*`, "gi");
@@ -103,35 +168,37 @@ export function pruefen(text, { art, tiefe, negativ } = {}) {
         ergaenzt.push(`„${wort}" entfernt.`);
       }
     }
-    if (sauber) behalten.push(sauber);
-  }
-
-  // Was fehlt, wird wortwörtlich aus der Wahl ergänzt.
-  const vorhandenKern = behalten.map(KERN);
-  const teile = [];
-  for (const satz of zielSaetze) {
-    const kern = KERN(satz);
-    if (vorhandenKern.some((k) => k === kern || k.includes(kern) || kern.includes(k))) {
-      teile.push(satz);
-    } else {
-      teile.push(satz);
-      if (rang(satz) <= 13) ergaenzt.push(`Ergänzt: ${satz.slice(0, 50)}…`);
+    if (!sauber) continue;
+    if (fremdeCams.has(sauber) && sauber !== camText) {
+      ergaenzt.push("fremder Kamera-Satz entfernt");
+      continue;
     }
+    if (/^(horizontal|vertical|square) \d+:\d+$/.test(sauber) && sauber !== zielFormat) {
+      ergaenzt.push("Format auf den Standpunkt gezogen");
+      continue;
+    }
+    behalten.push(sauber);
   }
 
-  // Eigene Sätze des Nutzers dazwischen, ohne Doppel.
-  const zielKern = zielSaetze.map(KERN);
-  for (const satz of behalten) {
-    if (!zielKern.some((k) => k === KERN(satz))) teile.push(satz);
+  // Ziel aus der Wahl. Reihenfolge und Wortlaut kommen von dort.
+  const zielTeile = zerlegen(buildPrompt(wahlFest));
+  const rangVonZiel = new Map(zielTeile.map((satz, i) => [KERN(satz), i]));
+
+  const vorhanden = new Set(behalten.map(KERN));
+  const teile = [...behalten];
+  for (const satz of zielTeile) {
+    if (vorhanden.has(KERN(satz))) continue;
+    teile.push(satz);
+    vorhanden.add(KERN(satz));
+    ergaenzt.push(`Ergaenzt: ${satz.slice(0, 50)}…`);
   }
 
-  // Nach fester Reihenfolge sortieren, gleiche Ränge bleiben in ihrer Folge.
+  // Feste Reihenfolge, gleiche Raenge bleiben in ihrer Folge.
   const sortiert = teile
-    .map((satz, i) => ({ satz, i, r: rang(satz) }))
+    .map((satz, i) => ({ satz, i, r: rangVonZiel.get(KERN(satz)) ?? rueckfall(satz) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((e) => e.satz);
 
-  // Doppelte raus, Reihenfolge halten.
   const gesehen = new Set();
   let prompt = sortiert
     .filter((satz) => {
@@ -140,38 +207,69 @@ export function pruefen(text, { art, tiefe, negativ } = {}) {
       gesehen.add(k);
       return true;
     })
-    .join(" ");
+    .join(", ");
 
-  if (!MARKE.test(prompt)) {
-    const kopf = wahl.art === "solo" ? "A woman alone." : "A man and a woman.";
-    prompt = `${kopf} ${prompt}`;
-    ergaenzt.push("Kopfzeile vorangestellt.");
+  // Ohne Kamera-Satz vorne dran ist der Prompt nicht an den Standpunkt gebunden.
+  if (!prompt.startsWith(camText)) {
+    prompt = `${camText}, ${prompt}`;
+    ergaenzt.push("Kamera-Satz vorangestellt.");
   }
 
-  // Negativ vollständig aus der Wahl, das mitgegebene bleibt erhalten.
-  const eigenes = buildNegative(wahl);
-  neg = [neg, eigenes].filter(Boolean).join(", ").replace(/(,\s*){2,}/g, ", ");
-  if (neg.length > NEG_MAX) neg = neg.slice(0, NEG_MAX).replace(/,\s*[^,]*$/, "");
+  // Negativ vollstaendig aus der Wahl, das mitgegebene bleibt erhalten.
+  let neg = [negEigen, buildNeg(wahlFest)].filter(Boolean).join(", ").replace(/(,\s*){2,}/g, ", ");
 
-  // Kürzen ausschließlich am Ende, nie die Geometrie.
+  if (wahlFest.akt === "toy_a" && /kette/i.test(wahlFest.toy || "") && !/no chain lying on her back/i.test(neg)) {
+    neg = [neg, ...NEGKETTE].filter(Boolean).join(", ");
+    ergaenzt.push("Ketten-Negative ergaenzt");
+  }
+  if (allein(wahlFest) && !/no man\b/i.test(neg)) {
+    neg = [neg, ...NEGALLEIN].filter(Boolean).join(", ");
+    ergaenzt.push("Allein-Negative ergaenzt");
+  }
+  if (!/no pubic hair/i.test(neg)) {
+    neg = [neg, ...(allein(wahlFest) ? NEGHAAR_ALLEIN : NEGHAAR)].filter(Boolean).join(", ");
+    ergaenzt.push("Schamhaar-Negative ergaenzt");
+  }
+
+  // Letzter Durchgang: Anker, Handzaehlung, Restnegative.
+  const geprueft = pruefe(wahlFest, prompt, neg);
+  ergaenzt.push(...geprueft.ergaenzt);
+
+  // Durch die Zusaetze erneut sortieren, damit der Anker an seinem Platz steht.
+  const nachher = zerlegen(geprueft.prompt)
+    .map((satz, i) => ({ satz, i, r: rangVonZiel.get(KERN(satz)) ?? rueckfall(satz) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((e) => e.satz);
+
+  const doppelt = new Set();
+  prompt = nachher
+    .filter((satz) => {
+      const k = KERN(satz);
+      if (doppelt.has(k)) return false;
+      doppelt.add(k);
+      return true;
+    })
+    .join(", ");
+
+  // Kuerzen ausschliesslich am Ende, nie die Geometrie.
   const liste = zerlegen(prompt);
   const entbehrlich = () => {
     for (let i = liste.length - 1; i >= 0; i -= 1) {
-      const r = rang(liste[i]);
-      if (r === 16 || r === 15) return i;
+      const r = rangVonZiel.get(KERN(liste[i])) ?? rueckfall(liste[i]);
+      if (r >= 15) return i;
     }
     return -1;
   };
-  while (liste.join(" ").length > GRENZE) {
+  while (liste.join(", ").length > GRENZE) {
     const i = entbehrlich();
     if (i < 0) break;
     liste.splice(i, 1);
-    ergaenzt.push("Am Ende gekürzt.");
+    ergaenzt.push("Am Ende gekuerzt.");
   }
 
-  prompt = liste.join(" ").trim();
+  prompt = liste.join(", ").trim();
   if (prompt.length > GRENZE) {
-    prompt = prompt.slice(0, GRENZE).trimEnd();
+    prompt = schneide(prompt, GRENZE);
     ergaenzt.push("Hart auf die Grenze geschnitten.");
   }
 
@@ -181,7 +279,7 @@ export function pruefen(text, { art, tiefe, negativ } = {}) {
 
   return {
     prompt: prompt.endsWith(".") ? prompt : `${prompt}.`,
-    negative: neg,
+    negative: schneideListe(geprueft.negative.split(", "), NEG_MAX).join(", "),
     ergaenzt: [...new Set(ergaenzt)],
     hinweis,
   };
