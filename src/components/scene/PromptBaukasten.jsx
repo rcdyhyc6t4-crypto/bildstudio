@@ -1,11 +1,12 @@
 // src/components/scene/PromptBaukasten.jsx
 // Aufbau in Schritten. Jede Auswahl filtert die naechste.
-// Bilder je Person: Vorschau, Bibliothek, Upload, zuruecksetzen.
+// Bilder je Person kommen aus ihrem Ordner: Vorschau, Bibliothek mit Namen,
+// Upload, als Referenz markieren, zuruecksetzen.
 // "Sie alleine" blendet alles aus, was eine zweite Person braucht.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images, Loader2, RotateCcw, Upload } from "lucide-react";
+import { Images, Loader2, RotateCcw, Search, Star, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
@@ -13,10 +14,14 @@ import { uploadFile } from "@/lib/assets";
 import {
   AKTE, AUSDRUCK, CAMS, GRENZE, KAMERA_TEXT, KOPF, NEG_MAX, ORTE, QUELLEN,
   RIM_HAND_KAMERA, RIM_KAMERA, SPERMA, SPIELARTEN, SQUIRT,
-  aktLabel, akteFuerOrt, allein, buildNeg, buildPrompt, camId, fehltListe, formatFuer,
-  gesichtLage, haltungLabel, haltungenFuer, kamerasFuer, kamerasSortiert, nachziehen,
-  quellenFuer, refPlan, spermaMoeglich, tiefenFuer, toyVon, toysFuer, vorschauText,
+  akteFuerOrt, allein, buildNeg, buildPrompt, camId, fehltListe, formatFuer,
+  gesichtLage, haltungenFuer, kamerasFuer, kamerasSortiert, nachziehen,
+  quellenFuer, refPlan, spermaMoeglich, tiefenFuer, toysFuer,
 } from "@/lib/promptNeu";
+
+const SPEICHER = "promptbaukasten:wahl";
+const VORSCHAU = 24;
+const SEITE = 120;
 
 const KARTE = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const KOPF_ZEILE = "flex items-center gap-2 px-3 pt-3";
@@ -28,11 +33,29 @@ const FELD = "w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 tex
 const KLEIN = "inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40";
 const DETAIL = "mt-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px] leading-snug text-slate-500";
 const KACHEL = "relative h-[95px] w-[76px] shrink-0 overflow-hidden rounded-lg border-2";
+const KLEIN_KACHEL = "relative h-[70px] w-[56px] shrink-0 overflow-hidden rounded-lg border-2";
 
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 
-const gehoert = (b, set) =>
-  (set?.ref_ids ?? []).includes(b.id) || b.set_id === set?.id || b.person === set?.name;
+const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Alle Bilder einer Person: ihr Ordner ueber asset_ids, dazu alles mit ihrem
+// Namen. ImageAsset hat kein set_id und kein person, deshalb beides.
+const bilderFuerPerson = async (set, grenze) => {
+  if (!set?.id) return [];
+  const ids = (set.asset_ids ?? []).filter(Boolean);
+  const [byIds, byName] = await Promise.all([
+    ids.length ? base44.entities.ImageAsset.filter({ id: { $in: ids } }, "-created_date", grenze) : [],
+    set.name
+      ? base44.entities.ImageAsset
+        .filter({ name: { $regex: escapeRe(set.name), $options: "i" } }, "-created_date", grenze)
+        .catch(() => [])
+      : [],
+  ]);
+  const map = new Map();
+  for (const b of [...zeilen(byIds), ...zeilen(byName)]) if (b?.id) map.set(b.id, b);
+  return [...map.values()].sort((a, b) => String(b.created_date ?? "").localeCompare(String(a.created_date ?? "")));
+};
 
 function Schritt({ nr, titel, hilfe, fertig, gesperrt, children }) {
   return (
@@ -82,23 +105,54 @@ function Winkel({ cam, aktiv, bei }) {
   );
 }
 
-// Ein Bildfeld: zeigt, welches Bild steht, laesst ein anderes aus der
-// Bibliothek waehlen, eins hochladen und auf das erste Bild zuruecksetzen.
-function BildFeld({ label, hinweis, bilder, gewaehlt, basis, mehrere, lade, onWaehlen, onUpload, onReset }) {
+// Bildfeld einer Person. Zeigt das stehende Bild mit Namen, oeffnet die
+// Bibliothek der Person, laedt hoch, markiert als Referenz, setzt zurueck.
+function BildWahl({ titel, hinweis, set, gewaehlt, basis, mehrere, lade, onWaehlen, onUpload, onReset }) {
+  const qc = useQueryClient();
   const [offen, setOffen] = useState(false);
+  const [suche, setSuche] = useState("");
+  const [grenze, setGrenze] = useState(VORSCHAU);
+
+  const { data: liste, isPending } = useQuery({
+    queryKey: ["set-bilder", set?.id, grenze],
+    enabled: Boolean(set?.id),
+    queryFn: () => bilderFuerPerson(set, grenze),
+  });
+
+  const alle = liste ?? [];
+  const wort = suche.trim().toLowerCase();
+  const treffer = wort ? alle.filter((b) => String(b.name ?? "").toLowerCase().includes(wort)) : alle;
+
   const aktuell =
-    (gewaehlt.length ? bilder.find((b) => b.id === gewaehlt[0]) : null) ??
-    (basis ? bilder.find((b) => b.id === basis) : null) ??
-    (!gewaehlt.length ? bilder[0] : null) ??
-    null;
+    (gewaehlt.length ? alle.find((b) => b.id === gewaehlt[0]) : null) ??
+    (basis ? alle.find((b) => b.id === basis) : null) ??
+    (gewaehlt.length ? { id: gewaehlt[0], name: "gewähltes Bild" } : null) ??
+    (!gewaehlt.length ? alle[0] ?? null : null);
   const automatisch = !gewaehlt.length;
+  const istRef = Boolean(aktuell?.ref);
+
+  const alsReferenz = async () => {
+    const id = aktuell?.id;
+    if (!id || !set?.id || istRef) return;
+    const refs = [...new Set([...(set.ref_ids ?? []), id])];
+    const ordner = [...new Set([...(set.asset_ids ?? []), id])];
+    try {
+      await base44.entities.ImageAsset.update(id, { ref: true });
+      await base44.entities.IdentitySet.update(set.id, { ref_ids: refs, asset_ids: ordner });
+      qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
+      qc.invalidateQueries({ queryKey: ["identitySets"] });
+      toast.success("Als Referenzfoto markiert.");
+    } catch {
+      toast.error("Die Markierung hat nicht geklappt.");
+    }
+  };
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-[11px] text-slate-500">{titel}</div>
       <div className="flex items-start gap-2">
         <div className={`${KACHEL} ${aktuell ? "border-slate-200" : "border-dashed border-slate-300"}`}>
-          {aktuell ? (
+          {aktuell?.file_url || aktuell?.thumbnail_url ? (
             <SignedImage image={{ file_uri: aktuell.thumbnail_url || aktuell.file_url }} className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-slate-50 px-1 text-center text-[10px] text-slate-400">
@@ -108,13 +162,17 @@ function BildFeld({ label, hinweis, bilder, gewaehlt, basis, mehrere, lade, onWa
           {aktuell && automatisch ? (
             <span className="absolute inset-x-0 bottom-0 bg-slate-800/80 py-0.5 text-center text-[9px] text-white">automatisch</span>
           ) : null}
+          {aktuell && istRef ? (
+            <span className="absolute left-0 top-0 bg-emerald-600 px-1 text-[9px] text-white">Ref</span>
+          ) : null}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="truncate text-[11px] text-slate-600">{aktuell?.name || "ohne Namen"}</div>
           <div className="flex flex-wrap gap-1">
-            <button type="button" className={KLEIN} onClick={() => setOffen((o) => !o)} disabled={!bilder.length}>
-              <Images className="h-3 w-3" /> anderes Bild
+            <button type="button" className={KLEIN} onClick={() => setOffen((o) => !o)}>
+              <Images className="h-3 w-3" /> aus Bibliothek
             </button>
-            <label className={`${KLEIN} cursor-pointer`}>
+            <label className={`${KLEIN} cursor-pointer ${lade ? "opacity-40" : ""}`}>
               {lade ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />} hochladen
               <input
                 type="file"
@@ -127,6 +185,9 @@ function BildFeld({ label, hinweis, bilder, gewaehlt, basis, mehrere, lade, onWa
                 }}
               />
             </label>
+            <button type="button" className={KLEIN} onClick={alsReferenz} disabled={!aktuell || istRef}>
+              <Star className="h-3 w-3" /> Referenz
+            </button>
             <button type="button" className={KLEIN} onClick={onReset} disabled={automatisch}>
               <RotateCcw className="h-3 w-3" /> automatisch
             </button>
@@ -136,32 +197,59 @@ function BildFeld({ label, hinweis, bilder, gewaehlt, basis, mehrere, lade, onWa
       </div>
 
       {offen ? (
-        bilder.length ? (
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {bilder.map((b) => {
-              const an = gewaehlt.includes(b.id);
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => onWaehlen(b.id)}
-                  title={b.name || "ohne Namen"}
-                  className={`${KACHEL} ${an ? "border-emerald-500" : "border-slate-200"}`}
-                >
-                  <SignedImage image={{ file_uri: b.thumbnail_url || b.file_url }} className="h-full w-full object-cover" />
-                  {b.ref ? (
-                    <span className="absolute left-0 top-0 bg-emerald-600 px-1 text-[9px] text-white">Ref</span>
-                  ) : null}
-                  {an ? (
-                    <span className="absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] text-white">gewählt</span>
-                  ) : null}
-                </button>
-              );
-            })}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+          <div className="mb-1 flex items-center gap-1">
+            <Search className="h-3 w-3 text-slate-400" />
+            <input
+              value={suche}
+              onChange={(e) => setSuche(e.target.value)}
+              placeholder="Name suchen"
+              className="h-7 w-full rounded-md border border-slate-300 bg-white px-2 text-[12px]"
+            />
           </div>
-        ) : (
-          <div className="text-[11px] text-amber-600">Dieser Person sind keine Bilder zugeordnet. Lade eins hoch.</div>
-        )
+          {isPending ? (
+            <div className="flex items-center gap-1 py-2 text-[11px] text-slate-400">
+              <Loader2 className="h-3 w-3 animate-spin" /> Bilder werden geladen
+            </div>
+          ) : treffer.length ? (
+            <>
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {treffer.map((b) => {
+                  const an = gewaehlt.includes(b.id);
+                  const platz = mehrere ? gewaehlt.indexOf(b.id) + 1 : 0;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => onWaehlen(b.id)}
+                      title={b.name || "ohne Namen"}
+                      className={`${KLEIN_KACHEL} ${an ? "border-emerald-500" : "border-slate-200"} bg-white`}
+                    >
+                      <SignedImage image={{ file_uri: b.thumbnail_url || b.file_url }} className="h-full w-full object-cover" />
+                      {b.ref ? (
+                        <span className="absolute left-0 top-0 bg-emerald-600 px-1 text-[9px] text-white">Ref</span>
+                      ) : null}
+                      {an ? (
+                        <span className="absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] text-white">
+                          {mehrere ? `Bild ${platz}` : "gewählt"}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+              {alle.length >= grenze ? (
+                <button type="button" className={`${KLEIN} mt-1`} onClick={() => setGrenze((g) => g + SEITE)}>
+                  weitere laden
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <div className="py-2 text-[11px] text-amber-600">
+              {alle.length ? "Kein Treffer." : "Im Ordner dieser Person liegt noch kein Bild. Lade eins hoch."}
+            </div>
+          )}
+        </div>
       ) : null}
     </div>
   );
@@ -171,26 +259,18 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const qc = useQueryClient();
   const abgeleitet = useMemo(() => nachziehen(wahl), [wahl]);
   const plan = useMemo(() => refPlan(abgeleitet), [abgeleitet]);
-  const fehlt = useMemo(() => fehltListe(abgeleitet), [abgeleitet]);
 
   const [lade, setLade] = useState(null);
-  const [neuSie, setNeuSie] = useState([]);
-  const [neuEr, setNeuEr] = useState([]);
+  const [zurueck, setZurueck] = useState(false);
 
   const { data: setDaten } = useQuery({
     queryKey: ["identitySets"],
     queryFn: () => base44.entities.IdentitySet.list(),
   });
 
-  const { data: bildDaten } = useQuery({
-    queryKey: ["assets"],
-    queryFn: () => base44.entities.ImageAsset.list("-created_at", 300),
-  });
-
   const sets = zeilen(setDaten).filter((s) => s?.name);
   const frauen = sets.filter((s) => s.kind !== "him");
   const maenner = sets.filter((s) => s.kind === "him");
-  const bilder = zeilen(bildDaten);
 
   const setze = (teil) => setWahl((w) => ({ ...w, ...teil }));
 
@@ -198,6 +278,57 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const akt = AKTE.find((a) => a.id === abgeleitet.akt);
   const mitMann = !alleinWahl && abgeleitet.akt !== "gurt";
   const mehrere = abgeleitet.akt === "gurt";
+
+  // Die Wahl ueberlebt einen Reload: gespeichert werden nur Werte, die Sets
+  // werden beim Zurueckholen frisch aus der Liste gehaengt.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SPEICHER, JSON.stringify(wahl));
+    } catch {
+      // Speicher kann gesperrt sein, dann bleibt es beim Zustand.
+    }
+  }, [wahl]);
+
+  useEffect(() => {
+    if (zurueck || !sets.length) return;
+    setZurueck(true);
+    let roh = null;
+    try {
+      roh = sessionStorage.getItem(SPEICHER);
+    } catch {
+      return;
+    }
+    if (!roh) return;
+    try {
+      const alt = JSON.parse(roh);
+      setWahl((w) => ({
+        ...w,
+        ...alt,
+        sieSet: sets.find((s) => s.id === alt?.sieSet?.id) ?? null,
+        erSet: sets.find((s) => s.id === alt?.erSet?.id) ?? null,
+        bilder: Array.isArray(alt?.bilder) ? alt.bilder : [],
+        meine: Array.isArray(alt?.meine) ? alt.meine : [],
+      }));
+    } catch {
+      // Kaputter Eintrag, der Zustand bleibt.
+    }
+  }, [sets.length, zurueck, setWahl]);
+
+  // Geloeschte Bilder fallen aus der Wahl, sonst zeigt sie auf tote IDs.
+  useEffect(() => {
+    const sie = abgeleitet.sieSet;
+    if (sie) {
+      const erlaubt = new Set([...(sie.asset_ids ?? []), ...(sie.ref_ids ?? [])]);
+      const frisch = (abgeleitet.bilder ?? []).filter((id) => erlaubt.has(id));
+      if (frisch.length !== (abgeleitet.bilder ?? []).length) setWahl((w) => ({ ...w, bilder: frisch }));
+    }
+    const er = abgeleitet.erSet;
+    if (er) {
+      const erlaubt = new Set([...(er.asset_ids ?? []), ...(er.ref_ids ?? [])]);
+      const frisch = (abgeleitet.meine ?? []).filter((id) => erlaubt.has(id));
+      if (frisch.length !== (abgeleitet.meine ?? []).length) setWahl((w) => ({ ...w, meine: frisch }));
+    }
+  }, [abgeleitet.sieSet, abgeleitet.erSet, abgeleitet.bilder, abgeleitet.meine, setWahl]);
 
   const waehleSpielart = (id) => {
     const a = AKTE.find((x) => x.id === abgeleitet.akt);
@@ -221,19 +352,23 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   };
 
   const hochladen = async (dateien, ziel) => {
+    const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
     const datei = [...(dateien ?? [])].find((f) => f.type.startsWith("image/"));
-    if (!datei) return;
+    if (!datei || !set?.id) return;
     setLade(ziel);
     try {
       const satz = await uploadFile(datei);
-      qc.invalidateQueries({ queryKey: ["assets"] });
+      const ordner = [...new Set([...(set.asset_ids ?? []), satz.id])];
+      await base44.entities.ImageAsset.update(satz.id, { name: `${set.name} · Upload` }).catch(() => null);
+      await base44.entities.IdentitySet.update(set.id, { asset_ids: ordner }).catch(() => null);
       if (ziel === "sie") {
-        setNeuSie((n) => [satz, ...n]);
-        setze({ bilder: mehrere ? [...(abgeleitet.bilder ?? []), satz.id] : [satz.id] });
+        setze({ sieSet: { ...set, asset_ids: ordner }, bilder: mehrere ? [...(abgeleitet.bilder ?? []), satz.id] : [satz.id] });
       } else {
-        setNeuEr((n) => [satz, ...n]);
-        setze({ meine: [satz.id] });
+        setze({ erSet: { ...set, asset_ids: ordner }, meine: [satz.id] });
       }
+      qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
+      qc.invalidateQueries({ queryKey: ["identitySets"] });
+      qc.invalidateQueries({ queryKey: ["assets"] });
     } catch {
       toast.error("Das Bild konnte nicht hochgeladen werden. Bitte nochmal versuchen.");
     } finally {
@@ -259,20 +394,12 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           : KAMERA_TEXT[c.id] || "",
   }));
 
-  const einmalig = (liste) => {
-    const gesehen = new Set();
-    return liste.filter((b) => b && !gesehen.has(b.id) && gesehen.add(b.id));
-  };
-
-  const ihreBilder = einmalig([
-    ...neuSie,
-    ...(abgeleitet.sieSet ? bilder.filter((b) => gehoert(b, abgeleitet.sieSet)) : []),
-  ]);
-
-  const seineBilder = einmalig([
-    ...neuEr,
-    ...(abgeleitet.erSet ? bilder.filter((b) => gehoert(b, abgeleitet.erSet)) : []),
-  ]);
+  // Gurt braucht zwingend zwei Bilder: das erste ist die Basis, das zweite die Frau.
+  const fehlt = useMemo(() => {
+    const liste = fehltListe(abgeleitet);
+    if (mehrere && (abgeleitet.bilder ?? []).length < 2) liste.push("zweites Bild");
+    return liste;
+  }, [abgeleitet, mehrere]);
 
   const schritte = [
     Boolean(abgeleitet.spielart),
@@ -342,7 +469,12 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           ))}
         </Schritt>
 
-        <Schritt nr={2} titel="Sie" hilfe={mehrere ? "Zwei Frauen: das erste Bild ist die Basis, das zweite geht als Referenz mit." : "Ihr Bild wird die Basis. Ohne sie geht nichts."} fertig={Boolean(abgeleitet.sieSet)}>
+        <Schritt
+          nr={2}
+          titel="Sie"
+          hilfe={mehrere ? "Zwei Frauen: Bild 1 ist die Basis, Bild 2 die zweite Frau." : "Ihr Bild wird die Basis. Ohne sie geht nichts."}
+          fertig={Boolean(abgeleitet.sieSet)}
+        >
           <select
             className={FELD}
             value={abgeleitet.sieSet?.id ?? ""}
@@ -356,16 +488,22 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             ))}
           </select>
           {abgeleitet.sieSet ? (
-            <BildFeld
-              label={mehrere ? "Bilder in Reihenfolge" : "Basisbild"}
+            <BildWahl
+              titel={mehrere ? `Bilder in Reihenfolge · ${(abgeleitet.bilder ?? []).length}/2` : "Basisbild"}
               hinweis={abgeleitet.bilder?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild der Person."}
-              bilder={ihreBilder}
+              set={abgeleitet.sieSet}
               gewaehlt={abgeleitet.bilder ?? []}
               basis={plan.base}
               mehrere={mehrere}
               lade={lade === "sie"}
               onWaehlen={(id) =>
-                setze({ bilder: mehrere ? (abgeleitet.bilder ?? []).includes(id) ? (abgeleitet.bilder ?? []).filter((x) => x !== id) : [...(abgeleitet.bilder ?? []), id] : [id] })
+                setze({
+                  bilder: mehrere
+                    ? (abgeleitet.bilder ?? []).includes(id)
+                      ? (abgeleitet.bilder ?? []).filter((x) => x !== id)
+                      : [...(abgeleitet.bilder ?? []), id]
+                    : [id],
+                })
               }
               onUpload={(dateien) => hochladen(dateien, "sie")}
               onReset={() => setze({ bilder: [] })}
@@ -388,10 +526,10 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               ))}
             </select>
             {abgeleitet.erSet ? (
-              <BildFeld
-                label="Referenzbild"
+              <BildWahl
+                titel="Referenzbild"
                 hinweis={abgeleitet.meine?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild von dir."}
-                bilder={seineBilder}
+                set={abgeleitet.erSet}
                 gewaehlt={abgeleitet.meine ?? []}
                 basis={plan.er[0] ?? null}
                 mehrere={false}
@@ -427,7 +565,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           gesperrt={!abgeleitet.ort}
         >
           <div className="flex flex-col gap-1">
-            {gruppe("Zu zweit", akte.filter((a) => !a.solo && a.werkzeug !== "toy"))}
+            {!alleinWahl ? gruppe("Zu zweit", akte.filter((a) => !a.solo && a.werkzeug !== "toy")) : null}
             {gruppe("Alleine", akte.filter((a) => a.solo && a.werkzeug !== "toy"))}
             {gruppe("Spielzeug", akte.filter((a) => a.werkzeug === "toy"))}
           </div>
