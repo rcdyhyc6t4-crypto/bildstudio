@@ -1,6 +1,6 @@
 // src/components/scene/PromptStudio.jsx
 // Rechts die Ausgabe, links der Baukasten. Kleine Vorschau, Klick öffnet groß,
-// Ergebnis lässt sich einer Person zuordnen.
+// Ergebnis lässt sich einer Person zuordnen. Modell ist Seedream 5.5.
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
