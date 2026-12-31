@@ -130,6 +130,20 @@ export const NEGANATOMIE = [
 export const NEGKOPF = ["no second head", "no second woman", "exactly two heads in frame"];
 export const NEGKUSS = ["no kissing mouth", "no tongue in her mouth", "no lips apart"];
 
+// Beide intim rasiert. Laeuft immer mit.
+export const NEGHAAR = [
+  "no pubic hair",
+  "no stubble on the pubis",
+  "no hair on the shaft",
+  "no hair on the scrotum",
+];
+
+export const NEGHAAR_ALLEIN = [
+  "no pubic hair",
+  "no stubble on the mound",
+  "no hair on the vulva",
+];
+
 export const NEGMUND = [
   "no second penis at her cheek",
   "no glans at the lips only",
@@ -484,13 +498,27 @@ export const FINGER = [
   { id: "er_a1", label: "ein Finger, hinten", wer: "er", loch: "a", max: 1 },
 ];
 
+const einmalig = (liste) => [...new Set(liste.filter(Boolean))];
+
 export const refIds = (wahl) => {
   const sie = wahl?.bilder?.length ? wahl.bilder : wahl?.sieSet?.ref_ids || [];
   const er = allein(wahl) ? [] : wahl?.meine?.length ? wahl.meine : [];
-  return [...new Set([...sie, ...er])].filter(Boolean);
+  return einmalig([...sie, ...er]);
 };
 
 export const refsAusSet = (wahl) => refIds(wahl);
+
+// Basis ist immer sie. Sein Bild reist genau einmal als Referenz mit,
+// auch ohne Auswahl, und nie als Basis.
+export const refPlan = (wahl) => {
+  const sie = einmalig(wahl?.bilder?.length ? wahl.bilder : wahl?.sieSet?.ref_ids || []);
+  const mitMann = !allein(wahl) && wahl?.akt !== "gurt";
+  const erRoh = mitMann ? (wahl?.meine?.length ? wahl.meine : wahl?.erSet?.ref_ids || []) : [];
+  const er = einmalig(erRoh).filter((id) => !sie.includes(id)).slice(0, 1);
+  const base = sie[0] ?? null;
+  const refs = [...sie.slice(1), ...er];
+  return { base, refs, sie, er, mitMann };
+};
 
 export const AKTE = [
   { id: "vaginal", label: "Du fickst sie", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand", "auto"], loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
@@ -897,14 +925,16 @@ const haendeText = (wahl) => {
   return "his hands on her hips, her hand on his forearm";
 };
 
+// Bindet die Referenzen an ihre Rolle: erste Referenz sie, zweite er.
 const refsText = (wahl) => {
-  if (allein(wahl)) {
-    return "body and skin only from the reference images picked for this run, not from other photos, only her body visible";
+  const plan = refPlan(wahl);
+  if (allein(wahl) || wahl?.akt === "gurt") {
+    return "body, skin and face only from her reference images, not from other photos, no man in frame";
   }
-  if (wahl?.akt === "gurt") {
-    return "bodies and skin only from the reference images picked for this run, not from other photos, two women, no man in frame";
+  if (plan.er.length) {
+    return "the first reference is her, the second reference is him: her body, skin and face exactly as in the first, his body, skin and face exactly as in the second, no other photos, exactly this one woman and this one man";
   }
-  return "bodies and skin only from the reference images picked for this run, not from other photos, one woman and one man inside the frame, that same one man, nobody else stands behind her";
+  return "body, skin and face only from her reference images, not from other photos, exactly this one woman";
 };
 
 const personenText = (wahl) => {
@@ -991,7 +1021,10 @@ export const nachziehen = (wahl) => {
 export const fehltListe = (wahl) => {
   const fehlt = [];
   if (!wahl?.sieSet) fehlt.push("sie");
-  if (!allein(wahl) && !wahl?.erSet) fehlt.push("du");
+  if (!allein(wahl) && wahl?.akt !== "gurt" && !wahl?.erSet) fehlt.push("du");
+  const plan = refPlan(wahl);
+  if (!plan.base) fehlt.push("ihr Bild");
+  if (!allein(wahl) && wahl?.akt !== "gurt" && wahl?.erSet && !plan.er.length) fehlt.push("sein Bild");
   if (!wahl?.ort) fehlt.push("Ort");
   if (!wahl?.akt) fehlt.push("Handlung");
   if (wahl?.akt && !wahl?.haltung) fehlt.push("Stellung");
@@ -1008,11 +1041,12 @@ export const vorschauText = (wahl) => {
   const h = haltungVon(wahl?.haltung);
   const art = SPIELARTEN.find((s) => s.id === wahl?.spielart);
   const quelle = QUELLEN.find((q) => q.id === Number(wahl?.quelle));
+  const plan = refPlan(wahl);
   const zeilen = [];
   zeilen.push(`Standpunkt: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
   zeilen.push(`Aufnahme: ${quelle?.label || "offen"}`);
   zeilen.push(`Personen: ${art?.label || "offen"} – ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? ", kein Mann" : ` und ${wahl?.erSet?.name || "du"}`}`);
-  zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
+  zeilen.push(`Basis: ${plan.base ? "ihr Bild" : "fehlt"} · Referenz: ${plan.er.length ? "sein Bild" : allein(wahl) ? "keine" : "fehlt"}`);
   zeilen.push(`Maß: ${allein(wahl) || OHNE_PENIS.includes(wahl?.akt) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
   if (!allein(wahl) && Number(wahl?.quelle) !== 1) zeilen.push(`Dein Kopf: ${KOPF.find((k) => k.id === wahl?.kopf)?.label || "offen"}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
@@ -1100,6 +1134,13 @@ export const buildNeg = (wahl) => {
   const h = haltungVon(wahl?.haltung);
   const t = toyVon(wahl?.toy);
   const liste = [...(wahl?.akt === "gurt" ? NEGGURT : allein(wahl) ? NEGALLEIN : NEGEINZEL), ...NEGANATOMIE];
+
+  // Rasiert, immer.
+  if (allein(wahl) || wahl?.akt === "gurt" || OHNE_PENIS.includes(wahl?.akt)) {
+    liste.push(...NEGHAAR_ALLEIN);
+  } else {
+    liste.push(...NEGHAAR);
+  }
 
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
   if (["neunundsechzig", "lecken", "lecken_fingern"].includes(wahl?.akt)) liste.push(...NEGKUSS);
@@ -1191,6 +1232,11 @@ export const pruefe = (wahl, prompt, negativ) => {
   if (allein(wahl) && !/no man/i.test(neg)) {
     neg = [neg, ...NEGALLEIN].filter(Boolean).join(", ");
     ergaenzt.push("Allein-Negative ergänzt");
+  }
+
+  if (!/no pubic hair/i.test(neg)) {
+    neg = [neg, ...(allein(wahl) ? NEGHAAR_ALLEIN : NEGHAAR)].filter(Boolean).join(", ");
+    ergaenzt.push("Schamhaar-Negative ergänzt");
   }
 
   if (!neg) {
