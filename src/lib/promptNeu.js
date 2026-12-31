@@ -1,7 +1,6 @@
 // src/lib/promptNeu.js
 // Daten, Regeln, Prompt-Bau, Vorschau, Pruefung.
 // Pro Handlung gibt es eine feste Liste brauchbarer Winkel (GUT).
-// Was dort nicht steht, ist nicht waehlbar.
 
 export const GRENZE = 1000;
 
@@ -777,8 +776,55 @@ export const werkzeugFuer = (akt) => AKTE.find((a) => a.id === akt)?.werkzeug ||
 
 export const werkzeugArt = (wahl) => werkzeugFuer(wahl?.akt);
 
-// Brauchbare Winkel je Handlung. Nur diese sind waehlbar.
-// Alle Stellungen fuehren ausschliesslich Winkel aus dieser Liste.
+export const REQ = {
+
+  vaginal: ["contact"],
+
+  anal: ["contact"],
+
+  blasen: ["contact"],
+
+  lecken: ["contact"],
+
+  handjob: ["contact"],
+
+  fingern_v: ["contact"],
+
+  fingern_a: ["contact"],
+
+  neunundsechzig: ["contact", "face"],
+
+  lecken_fingern: ["contact"],
+
+  rimming: ["contact"],
+
+  rimming_hand: ["contact"],
+
+  rimming_selbst: ["contact"],
+
+  creampie: ["contact"],
+
+  sperma_mund: ["contact", "face"],
+
+  sperma_bauch: ["contact", "face"],
+
+  sperma_brust: ["contact", "face"],
+
+  sperma_gesicht: ["contact", "face"],
+
+  selbst: ["contact"],
+
+  present: ["contact"],
+
+  toy_v: ["contact"],
+
+  toy_a: ["contact"],
+
+  plug: ["contact"],
+
+  gurt: ["contact"],
+
+};
 
 export const GUT = {
 
@@ -1308,9 +1354,7 @@ export const kameraTauglich = (akt, cam) => {
 
   if (loch && !zeigbar(cam, loch)) return false;
 
-  const braucht = REQ[akt] || ["contact"];
-
-  return kann(cam, braucht);
+  return kann(cam, REQ[akt] || ["contact"]);
 
 };
 
@@ -1320,7 +1364,9 @@ export const kamerasFuer = (akt, ort, haltung, kopf, quelle, alleinWahl) => {
 
   const h = haltungVon(haltung);
 
-  const braucht = [...(REQ[akt] || []), ...(h?.gesicht === "pflicht" ? ["face"] : [])];
+  const loch = AKTE.find((a) => a.id === akt)?.loch;
+
+  const braucht = [...(REQ[akt] || ["contact"]), ...(h?.gesicht === "pflicht" && loch !== "r" ? ["face"] : [])];
 
   const gut = GUT[akt] || [];
 
@@ -1336,13 +1382,11 @@ export const kamerasFuer = (akt, ort, haltung, kopf, quelle, alleinWahl) => {
 
   ];
 
-  // Nur innerhalb der Handlung weiter fassen, nie darueber hinaus.
-
   if (!liste.length) liste = CAMS.filter((c) => gut.includes(c.id) && kameraTauglich(akt, c.id) && kann(c.id, braucht));
 
   if (!liste.length) liste = CAMS.filter((c) => gut.includes(c.id) && kameraTauglich(akt, c.id));
 
-  if (kopf && Number(quelle) !== 1 && AKTE.find((a) => a.id === akt)?.loch !== "r") {
+  if (kopf && Number(quelle) !== 1 && loch !== "r") {
 
     const nur = liste.filter((c) => (KOPF_CAMS[kopf] || []).includes(c.id));
 
