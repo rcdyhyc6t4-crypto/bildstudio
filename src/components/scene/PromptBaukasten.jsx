@@ -10,7 +10,7 @@ import {
   AKTE, AUSDRUCK, CAMS, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
   allein as istAllein, buildNeg, buildPrompt, camId, fehltListe, formatFuer, haltungenFuer,
   kamerasFuer, kamerasSortiert, leereWahl, nachziehen, orteFuer, pruefe, quellenFuer,
-  refIds as refIdsVon, tiefenFuer, toyLoch, toysFuer, werkzeugArt,
+  refPlan, tiefenFuer, toyLoch, toysFuer, werkzeugArt,
 } from "@/lib/promptNeu";
 
 const MAX_HALTUNG = 18;
@@ -78,15 +78,20 @@ function Chip({ aktiv, children, onClick }) {
   );
 }
 
-function Kachel({ b, gewaehlt, onWaehlen, onGross }) {
+function Kachel({ b, gewaehlt, auto, onWaehlen, onGross }) {
   return (
     <div className="relative">
       <button
         type="button"
         onClick={onWaehlen}
+        title={auto ? "geht automatisch als Referenz mit" : "wählen"}
         className={[
           "block h-16 w-16 overflow-hidden rounded border",
-          gewaehlt ? "border-emerald-500 ring-1 ring-emerald-500/50" : "border-slate-200",
+          gewaehlt
+            ? "border-emerald-500 ring-1 ring-emerald-500/50"
+            : auto
+              ? "border-amber-400 ring-1 ring-amber-400/60"
+              : "border-slate-200",
         ].join(" ")}
       >
         <SignedImage image={b} className="h-16 w-16 object-cover" />
@@ -99,6 +104,11 @@ function Kachel({ b, gewaehlt, onWaehlen, onGross }) {
       >
         +
       </button>
+      {auto ? (
+        <span className="absolute -left-1 -bottom-1 rounded bg-amber-500 px-1 text-[9px] font-semibold text-white">
+          ref
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -232,7 +242,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
   const negativ = geprueft.negative || "";
   const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
   const format = formatFuer(camId(wahl)) === "quer" ? "4:3" : "9:16";
-  const refIds = useMemo(() => refIdsVon(wahl), [wahl]);
+  const plan = useMemo(() => refPlan(wahl), [wahl]);
 
   const wechsleSpielart = (id) => {
     setWahl((w) => {
@@ -243,6 +253,9 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
     });
     setAlleHaltungen(false);
   };
+
+  const uebernehmen = () =>
+    onBuild?.({ prompt, negativ, base: plan.base, refs: plan.refs, format, wahl });
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-y-auto pr-1">
@@ -428,7 +441,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
             </div>
           </div>
 
-          {!allein ? (
+          {!allein && wahl.akt !== "gurt" ? (
             <div>
               <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Du</p>
               <div className="flex flex-wrap gap-1.5">
@@ -508,20 +521,30 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
         </div>
       </Feld>
 
-      <Feld nummer="9" titel="Referenzen" hinweis="Nur Bilder, die einer benannten Person zugeordnet sind.">
+      <Feld
+        nummer="9"
+        titel="Referenzen"
+        hinweis="Ihr Bild ist die Basis. Dein Bild geht automatisch und genau einmal als Referenz mit, markiert mit ref."
+      >
+        {!plan.base ? (
+          <p className="mb-1.5 text-[11px] text-amber-700">Ohne ein Bild von ihr läuft nichts.</p>
+        ) : null}
         <details className="text-[11px]">
           <summary className="cursor-pointer text-slate-500">
-            ihre Bilder ({sieBilder.length}){allein ? "" : ` · deine Bilder (${seineBilder.length})`}
+            ihre Bilder ({sieBilder.length}){allein || wahl.akt === "gurt" ? "" : ` · deine Bilder (${seineBilder.length})`}
           </summary>
           <div className="mt-2 space-y-2">
             <div>
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">{wahl.sieSet?.name ?? "sie"}</p>
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
+                {wahl.sieSet?.name ?? "sie"} · Basis
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {sieBilder.map((b) => (
                   <Kachel
                     key={b.id}
                     b={b}
                     gewaehlt={(wahl.bilder ?? []).includes(b.id)}
+                    auto={plan.base === b.id}
                     onWaehlen={() => waehlen("bilder", b.id)}
                     onGross={() => setGross(b)}
                   />
@@ -530,21 +553,29 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
               </div>
             </div>
 
-            {!allein ? (
+            {!allein && wahl.akt !== "gurt" ? (
               <div>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">{wahl.erSet?.name ?? "du"}</p>
+                <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
+                  {wahl.erSet?.name ?? "du"} · Referenz
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {seineBilder.map((b) => (
                     <Kachel
                       key={b.id}
                       b={b}
                       gewaehlt={(wahl.meine ?? []).includes(b.id)}
+                      auto={plan.er.includes(b.id)}
                       onWaehlen={() => waehlen("meine", b.id)}
                       onGross={() => setGross(b)}
                     />
                   ))}
                   {!seineBilder.length ? <span className="text-slate-400">nichts zugeordnet</span> : null}
                 </div>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  {plan.er.length
+                    ? "genau ein Bild geht mit, weitere Auswahl wird nicht gesendet"
+                    : "kein Bild vorhanden, bitte eines zuordnen"}
+                </p>
               </div>
             ) : null}
 
@@ -555,7 +586,11 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
                   .filter(
                     (b) =>
                       (wahl.sieSet && passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id)) ||
-                      (!allein && wahl.erSet && passtZuName(b, wahl.erSet.name) && !seineBilder.some((x) => x.id === b.id))
+                      (!allein &&
+                        wahl.akt !== "gurt" &&
+                        wahl.erSet &&
+                        passtZuName(b, wahl.erSet.name) &&
+                        !seineBilder.some((x) => x.id === b.id))
                   )
                   .slice(0, 40)
                   .map((b) => (
@@ -608,7 +643,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
 
         <button
           type="button"
-          onClick={() => onBuild?.({ prompt, negativ, refIds, format, wahl })}
+          onClick={uebernehmen}
           disabled={!prompt || fehlt.length > 0}
           className="mt-2 w-full rounded-md bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
         >
