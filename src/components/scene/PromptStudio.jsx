@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Maximize2, Trash2 } from "lucide-react";
+import { Loader2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
@@ -81,6 +81,7 @@ export default function PromptStudio() {
     setFehler(null);
     setErgebnis(null);
     setGespeichert(null);
+    setZuPerson("");
     try {
       const daten = [];
       for (const id of refIds.slice(0, 12)) {
@@ -107,6 +108,10 @@ export default function PromptStudio() {
         setFehler(typeof antwort.error === "string" ? antwort.error : JSON.stringify(antwort.error));
         return;
       }
+      if (!antwort?.image) {
+        setFehler("Die Antwort enthielt kein Bild.");
+        return;
+      }
       const { width, height } = await imageSize(antwort.image);
       setErgebnis({ image: antwort.image, width, height });
     } catch (e) {
@@ -117,7 +122,7 @@ export default function PromptStudio() {
   };
 
   const speichern = async () => {
-    if (!ergebnis || gespeichert) return;
+    if (!ergebnis || gespeichert) return null;
     try {
       const satz = await uploadAsset({
         dataUrl: ergebnis.image,
@@ -128,15 +133,16 @@ export default function PromptStudio() {
       });
       setGespeichert(satz);
       qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
+      return satz;
     } catch (e) {
       setFehler(e?.message || "Speichern fehlgeschlagen.");
+      return null;
     }
   };
 
   const merken = async () => {
     if (!zuPerson) return;
-    if (!gespeichert) await speichern();
-    const satz = gespeichert;
+    const satz = gespeichert ?? (await speichern());
     if (!satz?.id) return;
     const set = sets.find((s) => s.id === zuPerson);
     if (!set) return;
@@ -144,6 +150,7 @@ export default function PromptStudio() {
     alt.add(satz.id);
     await base44.entities.IdentitySet.update(set.id, { ref_ids: [...alt] }).catch(() => null);
     qc.invalidateQueries({ queryKey: ["identity-sets"] });
+    qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
     setFehler(null);
   };
 
@@ -282,6 +289,15 @@ export default function PromptStudio() {
                     className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40"
                   >
                     als Referenz zuordnen
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={senden}
+                    disabled={busy}
+                    className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3 w-3" /> nochmal
                   </button>
 
                   <button
