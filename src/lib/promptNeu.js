@@ -1,7 +1,7 @@
 // src/lib/promptNeu.js
 // Daten, Regeln, Prompt-Bau, Vorschau, Pruefung.
-// Reihenfolge: Kamera, Format, Personen, Ort, Handlung, Stellung, Tiefe,
-// Gesicht, Ausdruck, Haende, Referenzen, Motiv, Fluessigkeit. Gekuerzt wird nur am Ende.
+// Reihenfolge: Kamera, Format, Personen, Kopf, Mass, Ort, Stellung, Handlung,
+// Tiefe, Gesicht, Ausdruck, Haende, Referenzen, Motiv, Fluessigkeit.
 
 export const GRENZE = 1000;
 export const NEG_MAX = 600;
@@ -49,7 +49,19 @@ export const QUELLEN = [
   { id: 2, label: "Handy steht" },
   { id: 3, label: "Sie nimmt auf" },
   { id: 4, label: "Ein Dritter nimmt auf" },
+  { id: 5, label: "Heimlich aufgenommen" },
 ];
+
+export const KOPF = [
+  { id: "sichtbar", label: "Mein Kopf ist zu sehen", text: "his head in frame at the edge, jaw and shoulder visible" },
+  { id: "verdeckt", label: "Mein Kopf bleibt draußen", text: "his head out of frame, only torso, arms and hands visible" },
+];
+export const kopfSatz = (id) => KOPF.find((k) => k.id === id)?.text || "";
+
+const KOPF_CAMS = {
+  sichtbar: ["handy_vorn", "handy_neben", "sie_handy"],
+  verdeckt: ["ich_koerper", "ich_nah", "ich_detail", "ich_hinten", "ich_oben_fuss", "handy_hinten", "fern_raum", "fern_tuer", "fern_spiegel"],
+};
 
 export const allein = (wahl) => wahl?.spielart === "allein";
 export const alleinPov = () => false;
@@ -71,7 +83,6 @@ export const oeffnungVon = (akt) => {
   return id.endsWith("_a") ? "a" : id.endsWith("_v") ? "v" : null;
 };
 
-// Handlungen ohne eigenes Loch bleiben immer stehen, nur gleiche Loecher fallen weg.
 export const ohneGleicheOeffnung = (liste, akt) => {
   const o = oeffnungVon(akt);
   if (!o) return liste;
@@ -203,14 +214,14 @@ export const PENIS_MASS_TEXT = "etwa 17 cm, etwas länger als ein Handy, normale
 
 export const MOTIV_FEST = [
   "amateur photo, real skin with pores and small flaws",
-  "shot on a phone, slightly soft, natural window light",
+  "shot on a phone, slightly soft, natural light",
   "no studio look, no glossy skin, no plastic",
   "both shaved smooth, shaft, scrotum, pubis and vulva hairless",
 ];
 
 export const MOTIV_ALLEIN = [
   "amateur photo, real skin with pores and small flaws",
-  "shot on a phone, slightly soft, natural window light",
+  "shot on a phone, slightly soft, natural light",
   "no studio look, no glossy skin, no plastic",
   "vulva hairless, no hair",
 ];
@@ -228,7 +239,7 @@ export const ORTE = [
   { id: "badewanne", label: "Badewanne", k: ["lie", "sitz"], text: "in an empty bathtub" },
   { id: "whirlpool", label: "Whirlpool", k: ["sitz", "kante"], text: "at the edge of a whirlpool, wet skin" },
   { id: "boden", label: "Boden", k: ["lie", "vier"], text: "on a rug on the floor" },
-  { id: "wiese", label: "Wiese", k: ["lie", "vier"], text: "on a blanket in the grass" },
+  { id: "wiese", label: "Wiese", k: ["lie", "vier", "steh"], text: "on a blanket in the grass" },
   { id: "treppe", label: "Treppe", k: ["sitz", "kante"], text: "on a stair step" },
   { id: "auto", label: "Auto", k: ["sitz", "lie"], text: "on the back seat of a car, door open" },
   { id: "strand", label: "Strand", k: ["lie", "vier", "steh"], text: "on a towel on the sand, dunes behind, low evening light" },
@@ -250,6 +261,9 @@ export const CAMS = [
   { id: "handy_vorn", label: "Handy vor uns", gruppe: "Handy steht", klasse: "vorn", gesicht: "vorn" },
   { id: "handy_hinten", label: "Handy hinter uns", gruppe: "Handy steht", klasse: "hinten", gesicht: "nein" },
   { id: "sie_handy", label: "Sie hält das Handy", gruppe: "Sie filmt", klasse: "sie", gesicht: "vorn" },
+  { id: "fern_raum", label: "aus der Ferne, ganzer Raum", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
+  { id: "fern_tuer", label: "durch den Türspalt", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
+  { id: "fern_spiegel", label: "über den Spiegel", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
 ];
 
 export const AUFNAHME = CAMS;
@@ -267,6 +281,9 @@ export const KAMERA_TEXT = {
   handy_vorn: "phone standing in front, both faces and the contact point in frame",
   handy_hinten: "phone standing behind her, looking down her back",
   sie_handy: "she holds the phone herself, slightly crooked, her arm at the edge",
+  fern_raum: "phone far away on a shelf, the whole room in frame, both bodies small",
+  fern_tuer: "phone in the doorway, seen through the door crack, frame edges dark",
+  fern_spiegel: "shot over a mirror, both bodies reflected, the mirror edge in frame",
 };
 
 export const ALLEIN_KAMERA = {
@@ -282,6 +299,9 @@ export const ALLEIN_KAMERA = {
   handy_vorn: "phone standing in front of her, her face and body in frame, she is alone",
   handy_hinten: "phone standing behind her, looking down her back at her hand",
   sie_handy: "she holds the phone herself, frontal from her hand, she is alone",
+  fern_raum: "phone far away, the whole room in frame, she is small in it",
+  fern_tuer: "phone in the doorway, seen through the door crack, she is alone",
+  fern_spiegel: "shot over a mirror, her body reflected, she is alone",
 };
 
 export const kameraText = (wahl) => {
@@ -293,7 +313,7 @@ export const FORMAT = { quer: "horizontal 4:3", hoch: "vertical 9:16", quadrat: 
 
 export const formatFuer = (cam) => {
   const id = typeof cam === "string" ? cam : cam?.id;
-  if (["ich_nah", "ich_seitlich", "ich_detail", "ich_oben_fuss", "handy_neben"].includes(id)) return "quer";
+  if (["ich_nah", "ich_seitlich", "ich_detail", "ich_oben_fuss", "handy_neben", "fern_raum", "fern_tuer", "fern_spiegel"].includes(id)) return "quer";
   return "hoch";
 };
 
@@ -305,6 +325,14 @@ export const TIEFE_ANKER = {
   2: "shaft almost fully inside, only a short piece visible between the bodies",
   3: "his whole shaft inside to the base, nothing visible between the bodies",
   4: "pressed in to the hilt, his pelvis digging in, his scrotum against her",
+};
+
+export const ANAL_ANKER = {
+  0: "only the glans pressed against her anus, the rim still closed",
+  1: "his glans and the front half inside her anus, the rim stretched around the shaft",
+  2: "shaft almost fully in her anus, the rim pulled wide",
+  3: "his whole shaft in her anus to the base, the rim closed around it",
+  4: "pressed in to the hilt, his pelvis flat against her buttocks",
 };
 
 export const D_PENIS = [
@@ -359,23 +387,35 @@ export const D_STRAP = [
 ];
 
 export const D_ZUNGE = [
-  { id: "rand", label: "Zunge am Rand", text: "the flat tongue on the outer rim, wet" },
+  { id: "rand", label: "Zunge am Damm", text: "the flat tongue on his perineum, wet" },
   { id: "loch", label: "Zunge am Loch", text: "the tongue pressed flat on his anus, saliva running" },
   { id: "innen", label: "Zungenspitze innen", text: "the tongue tip just inside, the rest of the tongue flat outside" },
 ];
 
 export const TOYS = [
-  { id: "vib_klein", label: "Kleiner Vibrator", oeffnung: ["v"], text: "a small pink vibrator with a smooth surface" },
+  { id: "vib_klein", label: "Kleiner Vibrator", oeffnung: ["v"], text: "a small pink vibrator" },
   { id: "dildo_glas", label: "Glasdildo", oeffnung: ["v", "a"], text: "a clear glass dildo with a rounded tip" },
-  { id: "plug_metall", label: "Metallplug", oeffnung: ["a"], text: "a small steel plug with a round base" },
+  { id: "plug_metall", label: "Metallplug", oeffnung: ["a"], text: "a small steel plug" },
   { id: "plug_schmuck", label: "Plug mit Schmuckbasis", oeffnung: ["a"], text: "a plug with a jewelled base" },
   { id: "analkette", label: "Analkette", oeffnung: ["a"], text: "a thin silver anal chain with round beads and a ring" },
   { id: "gurt", label: "Umschnallgurt", oeffnung: ["v", "a"], text: "a black strap-on harness with a slim dildo" },
 ];
 
 export const toySatz = (id) => TOYS.find((t) => t.id === id)?.text || "";
+export const toyVon = (id) => TOYS.find((t) => t.id === id) || null;
 const kettenToy = (t) => /kette/i.test(`${t?.label || ""} ${t?.id || ""}`);
 const gurtToy = (t) => /gurt|strap/i.test(`${t?.label || ""} ${t?.id || ""}`);
+
+// Das Toy sitzt im anderen Loch als die Handlung.
+export const toyLoch = (akt) => {
+  const a = AKTE.find((x) => x.id === (typeof akt === "string" ? akt : akt?.id));
+  if (!a) return null;
+  if (a.werkzeug === "toy") return a.loch || null;
+  if (a.loch === "v") return "a";
+  if (a.loch === "a") return "v";
+  if (a.loch === "m") return "a";
+  return null;
+};
 
 export const FINGER = [
   { id: "v1", label: "ein Finger, vorn", wer: "sie", loch: "v", max: 1 },
@@ -430,23 +470,23 @@ export const HALTUNGEN = [
   { id: "bj_tief_vorn", akt: "blasen", label: "Tief, frontal", k: ["lie", "kante", "steh"], gesicht: "pflicht", cams: ["ich_nah", "ich_schraeg"], text: "shaft to the base, nose against him, eyes up into the lens, saliva dripping" },
   { id: "bj_stehend", akt: "blasen", label: "Du stehst, sie kniet", k: ["steh"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg", "handy_neben"], text: "he stands upright, she kneels in front of him, breasts against his thigh" },
   { id: "bj_pov_knie", akt: "blasen", label: "POV, sie kniet", k: ["steh", "kante"], gesicht: "pflicht", cams: ["ich_koerper", "ich_oben"], text: "shaft foreshortened in the foreground, her face just beyond it, eyes up into the lens" },
-  { id: "bj_pov_lieg", akt: "blasen", label: "POV, sie liegt", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_koerper", "ich_oben"], text: "she lies on her stomach, head raised, shaft in her mouth, hands flat on the mattress" },
+  { id: "bj_pov_lieg", akt: "blasen", label: "POV, sie liegt", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_koerper", "ich_oben"], text: "she lies on her stomach, head raised, shaft in her mouth, hands flat beside her" },
   { id: "bj_finger", akt: "blasen", label: "Mit Finger im Poloch", k: ["lie", "kante", "steh"], gesicht: "nein", cams: ["ich_oben", "ich_nah"], text: "her index finger at his perineum, his scrotum between shaft and finger" },
   { id: "bj_whirlpool", akt: "blasen", label: "Im Whirlpool", k: ["sitz", "kante"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he sits at the edge, she kneels in the water, tongue up his shaft, wet skin" },
   { id: "leck_huette", akt: "lecken", label: "Von ihrer Hüfte", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_seitlich", "ich_nah"], text: "his face in profile between her thighs, long tongue on her vulva, lips around the labia" },
   { id: "leck_klit", akt: "lecken", label: "Frontal an der Klitoris", k: ["lie", "kante", "sitz"], gesicht: "nein", cams: ["ich_nah", "ich_schraeg"], text: "his mouth on her clitoris, tongue tip there, her hand pulling the slip aside" },
-  { id: "leck_stehend", akt: "lecken", label: "Sie steht, du kniest", k: ["steh", "wand"], gesicht: "pflicht", cams: ["ich_seitlich", "handy_vorn"], text: "she stands with her hands on a surface, legs apart, he kneels in front of her" },
-  { id: "leck_stuhl", akt: "lecken", label: "Sie sitzt, Beine hoch", k: ["sitz", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits with both legs up over the seat, he kneels in front, tongue on her vulva" },
+  { id: "leck_stehend", akt: "lecken", label: "Sie steht, du kniest", k: ["steh", "wand"], gesicht: "pflicht", cams: ["ich_seitlich", "handy_vorn"], text: "she stands with her hands braced in front of her, legs apart, he kneels in front of her" },
+  { id: "leck_stuhl", akt: "lecken", label: "Sie sitzt, Beine hoch", k: ["sitz", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits back with both legs raised over the edge, he kneels in front, tongue on her vulva" },
   { id: "leck_pov", akt: "lecken", label: "POV, sie über dir", k: ["lie"], gesicht: "nein", cams: ["ich_koerper", "ich_oben"], text: "her vulva in the foreground, his tongue on it, her hand holding the slip aside" },
   { id: "leck_beine_hoch", akt: "lecken", label: "Beine im V, von den Füßen", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "both legs straight up, his head between her thighs, tongue on her vulva, her hands on his shoulders, laughing into the lens" },
   { id: "leck_kopf_ueber", akt: "lecken", label: "Umgekehrt, von ihrem Kopf", k: ["lie"], gesicht: "pflicht", cams: ["ich_oben", "ich_schraeg"], text: "he lies over her from above, tongue on her vulva, her face upside down at the bottom edge into the lens" },
   { id: "leck_sitzt", akt: "lecken", label: "Sie sitzt auf deinem Gesicht", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_schraeg", "ich_seitlich"], text: "she sits on his face, his tongue up into her vulva, her hands on his chest" },
   { id: "leck_hockt", akt: "lecken", label: "Sie hockt aufrecht", k: ["lie", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she squats upright over his face, hands braced on his thighs, mouth wide" },
-  { id: "leck_sofa", akt: "lecken", label: "Sie steht über dir am Sofa", k: ["kante", "sitz"], gesicht: "pflicht", cams: ["ich_schraeg", "ich_seitlich"], text: "she stands over him, hand on his head, tongue at her vulva, black lace" },
+  { id: "leck_sofa", akt: "lecken", label: "Sie steht über dir", k: ["kante", "sitz"], gesicht: "pflicht", cams: ["ich_schraeg", "ich_seitlich"], text: "she stands over him, hand on his head, tongue at her vulva, black lace" },
   { id: "leck_nah_bein", akt: "lecken", label: "Nah, Bein über seinem Kopf", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_nah", "ich_seitlich"], text: "her leg over his head, red fishnet, tongue tip at her clitoris, nose at her mound" },
   { id: "leck_whirlpool", akt: "lecken", label: "Im Whirlpool", k: ["sitz", "kante"], gesicht: "nein", cams: ["ich_seitlich", "ich_schraeg"], text: "she sits on the edge, legs wide, his tongue on her labia, his fingers spreading them, wet skin" },
   { id: "lf_hock", akt: "lecken_fingern", label: "Sie hockt über dir", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_seitlich", "ich_nah"], text: "his tongue on her clitoris, index finger inside her, her hands on his head and neck" },
-  { id: "lf_becken", akt: "lecken_fingern", label: "Sie steht am Beckenrand", k: ["steh", "wand"], gesicht: "pflicht", cams: ["ich_seitlich", "handy_vorn"], text: "she stands on the edge, one leg straight, his tongue and finger on her, her hand back on the mirror" },
+  { id: "lf_becken", akt: "lecken_fingern", label: "Sie steht über dir", k: ["steh", "wand"], gesicht: "pflicht", cams: ["ich_seitlich", "handy_vorn"], text: "she stands over him, one leg straight, his tongue and finger on her, her hand braced behind her" },
   { id: "sn_sie_oben", akt: "neunundsechzig", label: "Sie oben", k: ["lie", "kante"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "she lies over him, his mouth at her vulva, her mouth at his shaft, his hands on her buttocks" },
   { id: "sn_er_oben", akt: "neunundsechzig", label: "Du oben", k: ["lie", "kante"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he kneels over her, tongue at her clitoris, she lifts her head to his shaft" },
   { id: "hj_kniet", akt: "handjob", label: "Sie kniet neben dir", k: ["lie", "kante"], gesicht: "frei", cams: ["ich_schraeg", "ich_seitlich"], text: "she kneels beside him, fist closed low on the shaft, glans free above her fingers, thumb up" },
@@ -464,26 +504,26 @@ export const HALTUNGEN = [
   { id: "e_pov", akt: ["vaginal", "anal"], label: "POV, sie reitet", k: ["lie"], gesicht: "nein", cams: ["ich_koerper", "ich_oben"], text: "she rides above him, his chest at the bottom edge, her hand on his chest" },
   { id: "e_loeffel", akt: ["vaginal", "anal"], label: "Löffelchen", k: ["lie"], gesicht: "frei", cams: ["ich_oben", "ich_seitlich"], text: "both on their side, his hand flat on her buttock, her top leg raised and held" },
   { id: "e_kante", akt: ["vaginal", "anal"], label: "Sie sitzt auf der Kante", k: ["sitz_hoch", "kante"], gesicht: "nein", cams: ["ich_schraeg", "ich_seitlich"], text: "she sits at the edge, one leg raised and held by his arm, heel on, leaning back on one hand" },
-  { id: "e_stehend_bein", akt: ["vaginal", "anal"], label: "Stehend, Bein aufgestellt", k: ["steh", "kante"], gesicht: "pflicht", cams: ["ich_hinten", "ich_seitlich"], text: "she stands bent forward, one foot on a seat, her hand spreading her own buttock, face over her shoulder" },
-  { id: "e_stehend_wand", akt: ["vaginal", "anal"], label: "An der Wand", k: ["wand", "steh"], gesicht: "frei", cams: ["ich_seitlich", "handy_neben"], text: "she stands against the wall, palms flat, his hand on her lower back" },
+  { id: "e_stehend_bein", akt: ["vaginal", "anal"], label: "Stehend, Bein aufgestellt", k: ["steh"], gesicht: "pflicht", cams: ["ich_hinten", "ich_seitlich"], text: "she stands bent forward, one foot raised, her hand spreading her own buttock, face over her shoulder" },
+  { id: "e_stehend_wand", akt: ["vaginal", "anal"], label: "An der Wand", k: ["wand"], gesicht: "frei", cams: ["ich_seitlich", "handy_neben"], text: "she stands with her back to a wall, palms flat on it, his hand on her lower back" },
   { id: "e_getragen", akt: ["vaginal", "anal"], label: "Du trägst sie", k: ["steh"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "he holds her up by the thighs, her hand flat on her own vulva, tongue out" },
   { id: "e_detail_ein", akt: ["vaginal", "anal"], label: "Detail, Eingang", k: ["lie", "kante", "steh"], gesicht: "nein", cams: ["ich_detail", "ich_nah"], text: "only the glans at the entrance, rim stretched around the tip, her hand on her thigh" },
   { id: "e_detail_ganz", akt: ["vaginal", "anal"], label: "Detail, ganz", k: ["lie", "kante", "steh"], gesicht: "nein", cams: ["ich_detail", "ich_nah"], text: "base at the entrance, no shaft visible, scrotum below, her hand spreading the buttock" },
-  { id: "e_ueber_schulter", akt: ["vaginal", "anal"], label: "Über seine Schulter", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben", "ich_schraeg"], text: "he kneels in front of the sofa, his back and arm in the foreground, her legs up, his hand flat on her vulva" },
+  { id: "e_ueber_schulter", akt: ["vaginal", "anal"], label: "Über seine Schulter", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben", "ich_schraeg"], text: "he kneels in front of her, his back and arm in the foreground, her legs up, his hand flat on her vulva" },
   { id: "e_von_hinten_fuss", akt: ["vaginal", "anal"], label: "Tief von den Füßen", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_oben_fuss", "ich_detail"], text: "she lies on her stomach, soles toward the camera, he over her from behind, shaft hidden behind his thigh" },
   { id: "rv_finger", akt: "anal", label: "Reverse, sein Finger im Poloch", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_hinten", "ich_seitlich"], text: "she sits backwards on him, her hands on his thighs, his index finger in her anus, her face over her shoulder" },
   { id: "rv_offen", akt: "anal", label: "Reverse, Backen gespreizt", k: ["lie", "kante"], gesicht: "frei", cams: ["ich_hinten", "handy_hinten"], text: "she sits backwards on him, both his hands spreading her buttocks, her anus open above the base" },
   { id: "rv_plug", akt: ["anal", "vaginal"], label: "Reverse mit Plug", k: ["lie", "kante"], gesicht: "frei", cams: ["ich_hinten", "ich_seitlich"], text: "she sits backwards on him, a jewelled plug in her anus, her hands on his chest" },
-  { id: "rim_kante", akt: ["rimming", "rimming_hand", "rimming_selbst"], label: "Du stehst vorn über, sie kniet dahinter", k: ["kante"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he stands bent over the edge, hands on the mattress, back long, she kneels behind him" },
-  { id: "rim_wand", akt: ["rimming", "rimming_hand"], label: "Du stehst an der Wand", k: ["wand", "steh"], gesicht: "nein", cams: ["ich_seitlich", "ich_hinten"], text: "he stands bent against the wall, palms flat, legs apart, she kneels behind him" },
+  { id: "rim_kante", akt: ["rimming", "rimming_hand", "rimming_selbst"], label: "Du stehst vorn über, sie kniet dahinter", k: ["kante"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he stands bent forward, hands braced in front of him, back long, she kneels behind him" },
+  { id: "rim_wand", akt: ["rimming", "rimming_hand"], label: "Du stehst an der Wand", k: ["wand"], gesicht: "nein", cams: ["ich_seitlich", "ich_hinten"], text: "he stands bent forward with his palms on a wall, legs apart, she kneels behind him" },
   { id: "rim_ruecken", akt: ["rimming", "rimming_selbst"], label: "Du liegst, Beine hoch", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "he lies on his back, legs raised and spread, she leans over him from above, tongue out, eyes into the lens" },
   { id: "rim_straddle", akt: ["rimming", "rimming_hand"], label: "Du hockst über ihrem Gesicht", k: ["kante", "sitz"], gesicht: "frei", cams: ["ich_seitlich", "handy_neben"], text: "he crouches over her face, knees wide, her head tipped back, tongue up" },
   { id: "rim_straddle_lieg", akt: ["rimming", "rimming_selbst"], label: "Du hockst, sie liegt flach", k: ["kante", "lie"], gesicht: "nein", cams: ["ich_seitlich", "handy_neben"], text: "he crouches over her face, she lies flat, arms long, one hand on her own chest" },
-  { id: "rim_oben", akt: ["rimming", "rimming_hand"], label: "Sie beugt sich über dich", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "he lies with legs up, she stands bent over him, hands on the couch edge, hair hanging down" },
+  { id: "rim_oben", akt: ["rimming", "rimming_hand"], label: "Sie beugt sich über dich", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "he lies with legs up, she stands bent over him, hands braced in front of her, hair hanging down" },
   { id: "rim_oben_frei", akt: ["rimming", "rimming_selbst"], label: "Sie beugt sich über dich, Schaft frei", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "he lies with legs up, his shaft hanging toward the camera, her tongue long and flat, hands on his thighs" },
   { id: "rim_seitlich", akt: ["rimming", "rimming_hand"], label: "Seitlich, weit", k: ["kante", "steh"], gesicht: "frei", cams: ["ich_seitlich", "handy_neben"], text: "he is bent over, she is behind him, her tongue at his perineum, wide side view" },
-  { id: "rim_pov", akt: ["rimming", "rimming_hand"], label: "POV zwischen den Schenkeln", k: ["lie", "boden"], gesicht: "pflicht", cams: ["ich_koerper", "ich_oben"], text: "his shaft foreshortened in the foreground, her face beyond it, tongue flat on his perineum, eyes into the lens" },
-  { id: "rim_sitz", akt: ["rimming", "rimming_hand"], label: "Du sitzt vorn über, sie kniet davor", k: ["sitz"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he sits at the edge, torso low over his knees, she kneels in front of him, face between his legs" },
+  { id: "rim_pov", akt: ["rimming", "rimming_hand"], label: "POV zwischen den Schenkeln", k: ["lie"], gesicht: "pflicht", cams: ["ich_koerper", "ich_oben"], text: "his shaft foreshortened in the foreground, her face beyond it, tongue flat on his perineum, eyes into the lens" },
+  { id: "rim_sitz", akt: ["rimming", "rimming_hand"], label: "Du sitzt vorn über, sie kniet davor", k: ["sitz"], gesicht: "frei", cams: ["ich_seitlich", "ich_schraeg"], text: "he sits low over his knees, she kneels in front of him, face between his legs" },
   { id: "sp_mund", akt: "sperma_mund", label: "In den Mund, frontal", k: ["lie", "kante", "steh"], gesicht: "pflicht", cams: ["ich_nah", "ich_schraeg"], text: "her mouth open, tongue out flat, his glans resting on the tongue, cum pooled on it, strings from her lower lip to her chin, eyes closed" },
   { id: "sp_bauch", akt: "sperma_bauch", label: "Auf den Bauch, sie sitzt über ihm", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_schraeg", "handy_vorn"], text: "she sits over his lap, fist under the glans, cum spattered on his belly in droplets, laughing down at it" },
   { id: "sp_brust", akt: "sperma_brust", label: "Auf die Brust, von den Füßen", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "she lies back, cum on both breasts and the sternum, her fist holding the shaft upright, tongue between the lips, eyes into the lens" },
@@ -492,7 +532,7 @@ export const HALTUNGEN = [
   { id: "sp_gesicht_oben", akt: "sperma_gesicht", label: "Ins Gesicht, von oben", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben", "ich_oben_fuss"], text: "she lies back, face turned up, cum across her face, one eye squeezed, tongue out" },
   { id: "cp_pov", akt: "creampie", label: "POV, Schaft davor", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_koerper", "ich_detail"], text: "his shaft with cum on it at her vulva, thick strings running from her entrance onto the shaft" },
   { id: "cp_breit", akt: "creampie", label: "Breitbeinig, frontal", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "she lies with legs wide up, vulva gaping, cum inside and running out in strings, laughing into the lens" },
-  { id: "cp_hinten", akt: "creampie", label: "Von hinten, Backen gespreizt", k: ["lie", "vier"], gesicht: "frei", cams: ["ich_hinten", "ich_detail"], text: "she kneels bent over a bench, both hands spreading her buttocks, a long cum string running down" },
+  { id: "cp_hinten", akt: "creampie", label: "Von hinten, Backen gespreizt", k: ["lie", "vier"], gesicht: "frei", cams: ["ich_hinten", "ich_detail"], text: "she kneels bent forward, both hands spreading her buttocks, a long cum string running down" },
   { id: "cp_offen", akt: "creampie", label: "Offen, von den Füßen", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "she holds her own legs up by the calves, vulva gaping, thick white cum inside and running out" },
   { id: "cp_ruhe", akt: "creampie", label: "Er ruht an ihrer Brust", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "she lies back, legs wide, cum running, his soft shaft below, his head on her breast, mouth open" },
   { id: "cp_hals", akt: "creampie", label: "Er küsst ihren Hals", k: ["lie", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she lies with legs wide, cum inside and running to the sheet, he kisses her neck, arm under her thigh" },
@@ -500,7 +540,7 @@ export const HALTUNGEN = [
   { id: "cp_seitlich", akt: "creampie", label: "Seitlich tief", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_seitlich", "ich_detail"], text: "side view, vulva open, cum strings running down onto the sheet, her hand on her thigh" },
   { id: "se_offen", akt: "selbst", label: "Beine weit, zurückgelehnt", k: ["lie", "kante", "sitz"], gesicht: "nein", cams: ["ich_oben_fuss", "ich_nah"], text: "both hands between her legs, index and middle finger spreading her labia, clitoris free, eyes closed" },
   { id: "se_bein_hoch", akt: "selbst", label: "Ein Bein hoch", k: ["lie", "kante"], gesicht: "pflicht", cams: ["ich_oben_fuss", "ich_schraeg"], text: "one leg raised and bent, her hand spreading her labia, the other hand on her breast, eyes up" },
-  { id: "se_stuhl", akt: "selbst", label: "Auf dem Stuhl, beide Beine hoch", k: ["sitz"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits on a chair, both legs in the air, hand at her vulva, looking into the lens" },
+  { id: "se_stuhl", akt: "selbst", label: "Sitzend, beide Beine hoch", k: ["sitz"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits back, both legs in the air, hand at her vulva, looking into the lens" },
   { id: "se_hinten", akt: "selbst", label: "Von hinten, über die Schulter", k: ["lie", "vier"], gesicht: "pflicht", cams: ["ich_hinten", "ich_detail"], text: "her back to the camera, two fingers in her anus, face turned over her shoulder into the lens and in focus" },
   { id: "se_detail", akt: "selbst", label: "Detail an der Vulva", k: ["lie", "kante"], gesicht: "nein", cams: ["ich_detail", "ich_nah"], text: "close on her hand, two fingers spreading the labia, clitoris exposed, wet" },
   { id: "tv_clit", akt: "toy_v", label: "Vibrator an der Klitoris", k: ["lie", "kante", "sitz"], gesicht: "nein", cams: ["ich_seitlich", "ich_schraeg"], text: "the vibrator pressed on her clitoris, labia around its head, her hand at the lower end, thumb visible" },
@@ -516,7 +556,7 @@ export const HALTUNGEN = [
   { id: "pl_stehend", akt: "plug", label: "Stehend, Backen gespreizt", k: ["steh"], gesicht: "pflicht", cams: ["ich_hinten", "ich_seitlich"], text: "she stands bent forward, jeans down, both hands spreading her buttocks, jewelled plug fully seated, face over her shoulder" },
   { id: "pl_vier", akt: "plug", label: "Auf allen vieren", k: ["vier"], gesicht: "pflicht", cams: ["ich_hinten", "ich_detail"], text: "on all fours, buttocks up, plug seated, vulva open below, tongue out into the lens" },
   { id: "pl_sitz", akt: "plug", label: "Sitzend, Beine weit", k: ["sitz", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits with legs wide toward the camera, heart-shaped plug base, hand spread over her vulva, laughing" },
-  { id: "pr_breit", akt: "present", label: "Breitbeinig", k: ["sitz", "kante"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits with legs wide over the edge, both hands spreading her labia, clitoris free, eyes into the lens" },
+  { id: "pr_breit", akt: "present", label: "Breitbeinig", k: ["sitz", "kante", "lie"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she leans back with legs wide toward the camera, both hands spreading her labia, clitoris free, eyes into the lens" },
   { id: "pr_aufrecht", akt: "present", label: "Aufrecht", k: ["sitz"], gesicht: "pflicht", cams: ["handy_vorn", "ich_schraeg"], text: "she sits upright, legs together, one finger at her mouth, other hand braced, eyes into the lens" },
   { id: "pr_schraeg", akt: "present", label: "3/4", k: ["sitz", "kante"], gesicht: "pflicht", cams: ["ich_schraeg", "ich_seitlich"], text: "three-quarter view, legs open, hand at her vulva, face to the lens" },
   { id: "pr_seitlich", akt: "present", label: "Seitlich", k: ["sitz", "lie"], gesicht: "pflicht", cams: ["ich_seitlich", "handy_neben"], text: "side view, legs open toward the camera, hand between, face turned to the lens" },
@@ -558,12 +598,12 @@ export const quellenFuer = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const raus = [];
   if (!a || a.hand !== "sie") raus.push(1);
-  raus.push(2, 4);
+  raus.push(2, 4, 5);
   if (!a || a.mund !== "sie") raus.push(3);
   return raus;
 };
 
-export const toysFuer = (loch) => TOYS.filter((t) => t.oeffnung.includes(loch));
+export const toysFuer = (loch) => (loch ? TOYS.filter((t) => t.oeffnung.includes(loch)) : []);
 
 export const tiefenFuer = (akt, toy) => {
   const a = AKTE.find((x) => x.id === akt);
@@ -597,6 +637,9 @@ export const SICHTBAR = {
   handy_vorn: ["v", "a", "r"],
   handy_hinten: ["a"],
   sie_handy: ["v", "a"],
+  fern_raum: ["v", "a", "r"],
+  fern_tuer: ["v", "a", "r"],
+  fern_spiegel: ["v", "a", "r"],
 };
 
 export const EDGE = ["ich_nah", "ich_detail"];
@@ -606,11 +649,22 @@ export const moeglich = (wert) => wert !== null && wert !== undefined && wert !=
 
 export const gesichtPflicht = (haltung) => haltung?.gesicht === "pflicht";
 
-export const kamerasFuer = (akt, ort, haltung) => {
+export const kamerasFuer = (akt, ort, haltung, kopf) => {
   const h = haltungVon(haltung);
-  if (h?.cams?.length) return CAMS.filter((c) => h.cams.includes(c.id));
   const loch = AKTE.find((a) => a.id === akt)?.loch;
-  return CAMS.filter((c) => (loch ? zeigbar(c.id, loch) : true));
+  const tauglich = CAMS.filter((c) => (loch ? zeigbar(c.id, loch) : true));
+  const vorne = h?.cams?.length ? tauglich.filter((c) => h.cams.includes(c.id)) : [];
+  let liste = [...vorne, ...tauglich.filter((c) => !vorne.includes(c))];
+
+  if (h?.gesicht === "pflicht") {
+    const nur = liste.filter((c) => c.gesicht === "vorn");
+    if (nur.length) liste = nur;
+  }
+  if (kopf) {
+    const nur = liste.filter((c) => (KOPF_CAMS[kopf] || []).includes(c.id));
+    if (nur.length) liste = nur;
+  }
+  return liste;
 };
 
 export const kameraNach = (haltung) => haltungVon(haltung)?.cams || [];
@@ -627,14 +681,15 @@ export const kamerasSortiert = (liste, haltung) => {
 export const gesichtLage = (wahl) => {
   const h = haltungVon(wahl?.haltung);
   if (!h) return "Gesicht frei";
-  if (h.gesicht === "pflicht") return "Gesicht im Bild, Blick in die Linse";
-  if (h.gesicht === "frei") return "Gesicht frei";
-  return "Gesicht außerhalb des Bildes";
+  if (h.gesicht === "pflicht") return "Ihr Gesicht im Bild, Blick in die Linse";
+  if (h.gesicht === "frei") return "Ihr Gesicht frei";
+  return "Ihr Gesicht außerhalb des Bildes";
 };
 
 const gesichtsEnglisch = (wahl) => {
+  if (wahl?.quelle === 5) return "her face natural, not looking into the lens";
   const h = haltungVon(wahl?.haltung);
-  if (!h) return "face free, natural";
+  if (!h) return "her face free, natural";
   if (h.gesicht === "pflicht") return "her face in frame and in the lens";
   if (h.gesicht === "frei") return "her face free, natural";
   return "her face out of frame, head turned naturally";
@@ -646,7 +701,9 @@ const einfuhrSatz = (wahl) => {
   const liste = tiefenFuer(wahl?.akt, wahl?.toy);
   const stufe = liste[wahl?.tiefe ?? 1];
   if (!stufe) return "";
-  const anker = a.werkzeug === "penis" ? TIEFE_ANKER[wahl?.tiefe ?? 1] : "";
+  const anker = a.werkzeug === "penis"
+    ? (a.loch === "a" ? ANAL_ANKER : TIEFE_ANKER)[wahl?.tiefe ?? 1]
+    : "";
   return [stufe.text, anker].filter(Boolean).join(", ");
 };
 
@@ -657,6 +714,8 @@ const kontaktSatz = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   if (!a) return "";
   const tiefe = einfuhrSatz(wahl);
+  const t = toyVon(wahl?.toy);
+  const lochToy = toyLoch(a.id);
 
   if (a.werkzeug === "zunge") {
     const text = a.id === "rimming_hand" ? RIM_HAND_TEXT : RIM_TEXT;
@@ -666,14 +725,18 @@ const kontaktSatz = (wahl) => {
   }
 
   const teile = [a.text];
-  if (a.werkzeug === "toy" && wahl?.toy) teile.push(toySatz(wahl.toy));
+  if (a.werkzeug === "toy" && t) teile.push(t.text);
+  // Ein Toy im anderen Loch läuft neben einer Penis-Handlung mit.
+  if (a.werkzeug === "penis" && t && lochToy) {
+    teile.push(`${t.text} in her ${lochToy === "a" ? "anus" : "vagina"}, base outside, staying in place`);
+  }
   if (a.werkzeug === "finger") {
     const n = wahl?.anzahl || (a.id === "fingern_a" ? 1 : 2);
     teile.push(`${n === 1 ? "one finger" : `${n} fingers`}, ${wahl?.hand === "l" ? "left" : "right"} hand, thumb on her clitoris`);
   }
   if (a.id === "lecken_fingern") teile.push("index finger inside her, tongue on the clitoris");
   if (tiefe) teile.push(tiefe);
-  if (a.loch === "a" && a.werkzeug !== "toy") teile.push("her vulva stays empty and slightly open");
+  if (a.loch === "a" && a.werkzeug !== "toy" && !t) teile.push("her vulva stays empty and slightly open");
   return teile.filter(Boolean).join(", ");
 };
 
@@ -727,6 +790,7 @@ export const leereWahl = () => ({
   sperma: null,
   quelle: 1,
   cam: "ich_koerper",
+  kopf: "verdeckt",
   prompt: "",
   negativ: "",
 });
@@ -742,11 +806,15 @@ export const nachziehen = (wahl) => {
   const tiefen = tiefenFuer(neu.akt, neu.toy);
   if (!a.tiefe || !tiefen.length) neu.tiefe = 0;
   else if (neu.tiefe > tiefen.length - 1) neu.tiefe = tiefen.length - 1;
-  if (a.werkzeug !== "toy") neu.toy = null;
+  // Das Toy bleibt nur, wenn es ins andere Loch oder zur Werkzeug-Handlung passt.
+  const t = toyVon(neu.toy);
+  const lochToy = toyLoch(neu.akt);
+  if (a.werkzeug !== "toy" && !(t && lochToy && t.oeffnung.includes(lochToy))) neu.toy = null;
   if (a.werkzeug !== "finger") neu.anzahl = 2;
   const h = haltungVon(neu.haltung);
   if (h && !aktPasst(h, neu.akt)) neu.haltung = null;
   if (allein(neu)) neu.sperma = null;
+  if (!allein(neu) && !neu.kopf) neu.kopf = "verdeckt";
   return neu;
 };
 
@@ -757,6 +825,7 @@ export const fehltListe = (wahl) => {
   if (!wahl?.ort) fehlt.push("Ort");
   if (!wahl?.akt) fehlt.push("Handlung");
   if (wahl?.akt && !wahl?.haltung) fehlt.push("Stellung");
+  if (!allein(wahl) && !wahl?.kopf) fehlt.push("Kopf");
   const a = AKTE.find((x) => x.id === wahl?.akt);
   if (a?.werkzeug === "toy" && !wahl?.toy && wahl?.akt !== "plug") fehlt.push("Toy");
   return fehlt;
@@ -773,17 +842,19 @@ export const vorschauText = (wahl) => {
   zeilen.push(`Personen: ${art?.label || "offen"} – ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? ", kein Mann" : ` und ${wahl?.erSet?.name || "du"}`}`);
   zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
   zeilen.push(`Maß: ${allein(wahl) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
+  if (!allein(wahl)) zeilen.push(`Dein Kopf: ${KOPF.find((k) => k.id === wahl?.kopf)?.label || "offen"}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
   zeilen.push(`Handlung: ${a?.label || "offen"}`);
   zeilen.push(`Stellung: ${h?.label || "offen"}`);
   const tiefen = tiefenFuer(wahl?.akt, wahl?.toy);
   if (tiefen.length) zeilen.push(`Tiefe: ${tiefen[wahl?.tiefe ?? 0]?.label || "offen"}`);
-  if (a?.werkzeug === "toy") zeilen.push(`Toy: ${TOYS.find((t) => t.id === wahl?.toy)?.label || "offen"}`);
+  if (a?.werkzeug === "toy") zeilen.push(`Toy: ${toyVon(wahl?.toy)?.label || "offen"}`);
+  if (a?.werkzeug === "penis" && toyVon(wahl?.toy)) zeilen.push(`Dazu im anderen Loch: ${toyVon(wahl?.toy)?.label}`);
   if (a?.werkzeug === "finger") zeilen.push(`Finger: ${wahl?.anzahl}, ${wahl?.hand === "l" ? "linke" : "rechte"} Hand`);
   if (wahl?.ausdruck) zeilen.push(`Ausdruck: ${AUSDRUCK.find((x) => x.id === wahl.ausdruck)?.label || "offen"}`);
   if (wahl?.squirt) zeilen.push(`Squirt: ${SQUIRT.find((x) => x.id === wahl.squirt)?.label || "offen"}`);
   if (!allein(wahl) && wahl?.sperma) zeilen.push(`Sperma: ${SPERMA.find((x) => x.id === wahl.sperma)?.label || "offen"}`);
-  zeilen.push(`Gesicht: ${gesichtLage(wahl)}`);
+  zeilen.push(`Ihr Gesicht: ${gesichtLage(wahl)}`);
   return zeilen;
 };
 
@@ -833,12 +904,13 @@ export const buildPrompt = (wahl) => {
   teile.push(FORMAT[formatFuer(camId(wahl))]);
   teile.push(personenText(wahl));
   if (!allein(wahl) && RICHTUNG[wahl?.spielart]) teile.push(RICHTUNG[wahl?.spielart]);
+  if (!allein(wahl) && wahl?.kopf) teile.push(kopfSatz(wahl.kopf));
   if (!allein(wahl)) teile.push(PENIS_MASS);
   if (ort) teile.push(ort.text);
-  if (a) teile.push(kontaktSatz(wahl));
   if (h) teile.push(h.text);
+  if (a) teile.push(kontaktSatz(wahl));
 
-  teile.push(`face: ${gesichtsEnglisch(wahl)}`);
+  teile.push(`her face: ${gesichtsEnglisch(wahl)}`);
   if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   teile.push(haendeText(wahl));
   teile.push(refsText(wahl));
@@ -853,6 +925,7 @@ export const buildPrompt = (wahl) => {
 export const buildNeg = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const h = haltungVon(wahl?.haltung);
+  const t = toyVon(wahl?.toy);
   const liste = [...(allein(wahl) ? NEGALLEIN : NEGEINZEL), ...NEGANATOMIE];
 
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
@@ -861,10 +934,9 @@ export const buildNeg = (wahl) => {
   if (a?.werkzeug === "finger") liste.push(...NEGFINGER);
   if (a?.werkzeug === "zunge") liste.push(...NEGRIM);
   if (wahl?.akt === "blasen") liste.push(...NEGMUND);
-  if (a?.loch === "a" && a.werkzeug !== "toy") liste.push(...NEGANAL);
-  if (a?.werkzeug === "toy") {
+  if (a?.loch === "a" && a.werkzeug !== "toy" && !t) liste.push(...NEGANAL);
+  if (a?.werkzeug === "toy" || t) {
     liste.push(...NEGTOY, ...NEGDILDO);
-    const t = TOYS.find((x) => x.id === wahl?.toy);
     if (t && kettenToy(t)) liste.push(...NEGKETTE);
     if (t && /plug/i.test(t.id)) liste.push(...NEGPLUG);
   }
@@ -875,9 +947,11 @@ export const buildNeg = (wahl) => {
 
   liste.push(`format ${formatFuer(camId(wahl))}`);
   if (h?.gesicht === "pflicht") liste.push(...NEGGESICHT);
+  if (wahl?.kopf === "verdeckt") liste.push("no male face", "no male head in frame");
   if (wahl?.quelle === 1) liste.push("no visible phone", "no hand of a third person");
   if (wahl?.quelle === 2) liste.push("no hand holding the camera");
   if (wahl?.quelle === 4) liste.push("no phone in frame", "no arm of the camera person");
+  if (wahl?.quelle === 5) liste.push("no eye contact", "no posed framing", "no centred composition");
 
   return schneideListe(liste, NEG_MAX).join(", ");
 };
@@ -911,7 +985,7 @@ export const pruefe = (wahl, prompt, negativ) => {
   }
 
   if (wahl?.akt === "toy_a") {
-    const t = TOYS.find((x) => x.id === wahl?.toy);
+    const t = toyVon(wahl?.toy);
     if (t && kettenToy(t) && !/no chain lying on her back/i.test(neg)) {
       neg = [neg, ...NEGKETTE].filter(Boolean).join(", ");
       ergaenzt.push("Ketten-Negative ergänzt");
