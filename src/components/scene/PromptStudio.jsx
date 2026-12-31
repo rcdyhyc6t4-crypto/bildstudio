@@ -11,21 +11,12 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import { GRENZE, NEG_MAX, HALTUNGEN, buildNeg, buildPrompt, fehltListe, haltungenFuer, pruefe } from "@/lib/promptNeu";
-
-const START = {
-  ort: null, haltung: null, akt: null, tiefe: 1, loch: "v", cam: "ich_koerper",
-  quelle: 1, hand: "r", anzahl: 2, toy: null, spielart: "paar",
-  ausdruck: null, sperma: null, squirt: null,
-  bilder: [], meine: [], sieSet: null, erSet: null,
-};
+import {
+  GRENZE, NEG_MAX, buildNeg, buildPrompt, camId, fehltListe, formatFuer, leereWahl, pruefe,
+} from "@/lib/promptNeu";
 
 const AUFLOESUNGEN = [["1K", "1K (Normal)"], ["2K", "2K (Hoch)"], ["4K", "4K (Sehr hoch)"]];
-
-const ANATOMIE = [
-  "three arms", "three legs", "extra limb", "two heads", "merged legs",
-  "six fingers", "missing fingers", "extra penis", "two penises", "duplicate torso",
-];
+const ASPEKT = { quer: "4:3", hoch: "9:16", quadrat: "1:1" };
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
@@ -40,14 +31,6 @@ const bild = (b) => ({
   file_uri: b.file_uri || b.file_url || b.thumbnail_url || b.thumb_url || b.url || b.signed_url,
 });
 
-// Der Name steht als Wort im Bildnamen, z. B. "Referenz Linda · Ganzkörper 1".
-const passtZuName = (b, name) => {
-  const person = norm(name);
-  if (!person) return false;
-  const woerter = norm(b.name).split(/[^a-zäöüß0-9]+/i);
-  return woerter.includes(person);
-};
-
 const holeBilder = async (ids) => {
   const raus = [];
   for (const id of ids) {
@@ -59,9 +42,8 @@ const holeBilder = async (ids) => {
 
 export default function PromptStudio() {
   const queryClient = useQueryClient();
-  const [wahl, setWahl] = useState(START);
+  const [wahl, setWahl] = useState(leereWahl);
   const [bilder, setBilder] = useState([]);
-  const [ichName, setIchName] = useState("");
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("2K");
   const [prompt, setPrompt] = useState("");
@@ -70,10 +52,11 @@ export default function PromptStudio() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [gross, setGross] = useState(false);
   const [cost, setCost] = useState(null);
 
-  useEffect(() => { setPrompt(wahl ? buildPrompt(wahl) : ""); }, [wahl]);
-  useEffect(() => { setNegative(wahl ? buildNeg(wahl) : ""); }, [wahl]);
+  useEffect(() => { setPrompt(buildPrompt(wahl)); }, [wahl]);
+  useEffect(() => { setNegative(buildNeg(wahl)); }, [wahl]);
 
   const { data: setData } = useQuery({
     queryKey: ["identity-sets"],
@@ -82,10 +65,9 @@ export default function PromptStudio() {
   const sets = useMemo(() => zeilen(setData), [setData]);
   const benannt = useMemo(() => sets.filter((s) => norm(s.name)), [sets]);
 
-  // Hohe Grenze, damit die Namenssuche auch alte Bilder erreicht.
   const { data: bildData, isLoading } = useQuery({
-    queryKey: ["image-assets", 500],
-    queryFn: () => base44.entities.ImageAsset.list({ limit: 500 }),
+    queryKey: ["image-assets", 1000],
+    queryFn: () => base44.entities.ImageAsset.list({ limit: 1000 }),
     staleTime: 300_000,
   });
   const alle = useMemo(() => zeilen(bildData).map(bild).filter((b) => b.file_uri), [bildData]);
@@ -97,10 +79,9 @@ export default function PromptStudio() {
     queryFn: () => holeBilder(ihreIds),
   });
 
-  // Du: eigener Name, eigenes Set, eigene ids.
   const ichSet = useMemo(
-    () => benannt.find((s) => norm(s.name) === norm(ichName)) ?? null,
-    [benannt, ichName]
+    () => benannt.find((s) => norm(s.name) === norm(wahl?.erSet?.name)) ?? null,
+    [benannt, wahl?.erSet]
   );
   const meineIds = useMemo(() => ichSet?.ref_ids ?? [], [ichSet]);
   const { data: meineDaten } = useQuery({
@@ -109,38 +90,11 @@ export default function PromptStudio() {
     queryFn: () => holeBilder(meineIds),
   });
 
-  // Vorauswahl: nie die gewählte Frau, Männer zuerst.
-  useEffect(() => {
-    if (ichName) return;
-    const frau = norm(wahl?.sieSet?.name);
-    const kandidat =
-      (wahl?.erSet && norm(wahl.erSet.name) !== frau ? wahl.erSet.name : "") ||
-      benannt.find((s) => s.kind === "him" && norm(s.name) !== frau)?.name ||
-      benannt.find((s) => norm(s.name) !== frau)?.name;
-    if (kandidat) setIchName(kandidat);
-  }, [wahl?.erSet, wahl?.sieSet, benannt, ichName]);
+  const ihreBilder = useMemo(() => (ihreDaten ?? []).filter((b) => b.file_uri), [ihreDaten]);
+  const seineBilder = useMemo(() => (meineDaten ?? []).filter((b) => b.file_uri), [meineDaten]);
 
-  const sammle = (daten, set) => {
-    const direkt = (daten ?? []).filter((b) => b.file_uri);
-    const quelle = direkt.length ? direkt : alle.filter((b) => passtZuName(b, set?.name));
-    const markiert = quelle.filter((b) => b.ref === true);
-    return markiert.length ? markiert : quelle;
-  };
-
-  const ihreBilder = useMemo(() => sammle(ihreDaten, wahl?.sieSet), [ihreDaten, alle, wahl?.sieSet]);
-  const seineBilder = useMemo(() => sammle(meineDaten, ichSet), [meineDaten, alle, ichSet]);
-
-  const seineGewaehlt = useMemo(
-    () => bilder.some((b) => seineBilder.some((s) => s.id === b.id)),
-    [bilder, seineBilder]
-  );
-  const ohneIhn = wahl?.spielart === "paar" && !seineGewaehlt;
-
-  const stellung = HALTUNGEN.find((h) => h.id === wahl?.haltung) ?? null;
-  const stellungSatz = (stellung?.en || stellung?.text || stellung?.text_en || stellung?.satz || "").trim();
-  const stellungFehlt = Boolean(wahl?.haltung) && Boolean(stellungSatz) && !prompt.toLowerCase().includes(stellungSatz.toLowerCase());
-  const stellungNoetig = Boolean(wahl?.akt) && haltungenFuer(wahl?.ort, wahl?.akt).length > 0 && !wahl?.haltung;
-
+  const aspect = ASPEKT[formatFuer(camId(wahl))] || "9:16";
+  const fehlt = fehltListe(wahl);
   const plan = bilder.length;
 
   useEffect(() => {
@@ -159,25 +113,10 @@ export default function PromptStudio() {
       return [...cur, b];
     });
 
-  const bauePrompt = () => {
-    const rein = prompt.trim();
-    if (!stellungSatz || rein.toLowerCase().includes(stellungSatz.toLowerCase())) return rein.slice(0, GRENZE);
-    const teile = rein.split(/(?<=[.!?])\s+/);
-    teile.splice(1, 0, stellungSatz);
-    return teile.join(" ").slice(0, GRENZE);
-  };
-
-  const baueNegativ = () => {
-    const da = negative.toLowerCase();
-    const fehlend = ANATOMIE.filter((n) => !da.includes(n));
-    return [negative.trim(), ...fehlend].filter(Boolean).join(", ").slice(0, NEG_MAX);
-  };
-
   const run = async () => {
-    if (!wahl?.sieSet) return toast.error("Bitte erst eine Frau wählen.");
+    if (fehlt.length) return toast.error(`Es fehlt noch: ${fehlt.join(", ")}.`);
     if (!bilder.length) return toast.error("Bitte mindestens ein Bild als Basis antippen.");
     if (!prompt.trim()) return toast.error("Der Prompt ist leer.");
-    if (stellungNoetig) return toast.error("Bitte eine Stellung wählen.");
     if (prompt.length > GRENZE) return toast.error(`Der Prompt hat ${prompt.length} Zeichen, erlaubt sind ${GRENZE}.`);
     if (negative.length > NEG_MAX) return toast.error(`Die Negative haben ${negative.length} Zeichen, erlaubt sind ${NEG_MAX}.`);
     setBusy(true);
@@ -185,20 +124,18 @@ export default function PromptStudio() {
     setResult(null);
     setMeldung(null);
     try {
-      const promptFinal = bauePrompt();
-      const negFinal = baueNegativ();
       const [erstes, ...rest] = bilder;
       const base = await assetForEditor(erstes);
       const references = [];
       for (const b of rest.slice(0, 3)) references.push((await assetForEditor(b)).dataUrl);
       const res = await editImage({
-        data: { model, prompt: promptFinal, base: base.dataUrl, references, aspect: "auto", resolution, negative: negFinal },
+        data: { model, prompt: prompt.trim(), base: base.dataUrl, references, aspect, resolution, negative },
       });
       if (res.error) return setError(res);
       const { width, height } = await imageSize(res.image);
       const asset = await uploadAsset({
         dataUrl: res.image, width, height, kind: "result",
-        extra: { prompt: promptFinal, negative: negFinal, model, resolution },
+        extra: { prompt, negative, model, resolution, scene_id: "" },
       });
       setResult({ image: res.image, assetId: asset.id });
       queryClient.invalidateQueries({ queryKey: ["image-assets"] });
@@ -217,6 +154,15 @@ export default function PromptStudio() {
     toast.success("Als Basisbild übernommen.");
   };
 
+  const zuordnen = async (set) => {
+    if (!result?.assetId || !set) return;
+    const ids = [...new Set([...(set.ref_ids ?? []), result.assetId])];
+    await base44.entities.IdentitySet.update(set.id, { ref_ids: ids });
+    queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+    queryClient.invalidateQueries({ queryKey: ["set-bilder"] });
+    toast.success(`Zu ${set.name} zugeordnet.`);
+  };
+
   const herunterladen = () => {
     if (!result?.image) return;
     const a = document.createElement("a");
@@ -229,12 +175,12 @@ export default function PromptStudio() {
     liste.map((b) => {
       const stelle = bilder.findIndex((x) => x.id === b.id);
       return (
-        <div key={b.id} style={{ position: "relative", width: 66 }}>
+        <div key={b.id} style={{ position: "relative", width: 62 }}>
           <button
             type="button"
             onClick={() => umschalten(b)}
             style={{
-              padding: 0, width: 66, height: 66, borderRadius: 8, overflow: "hidden", cursor: "pointer",
+              padding: 0, width: 62, height: 62, borderRadius: 8, overflow: "hidden", cursor: "pointer",
               border: stelle === 0 ? "2px solid #8a2b2b" : stelle > 0 ? "2px solid #2b2b31" : "1px solid #d8d8dd",
               background: "#fff",
             }}
@@ -242,7 +188,7 @@ export default function PromptStudio() {
             <SignedImage image={b} className="h-full w-full object-cover" />
           </button>
           {stelle >= 0 ? (
-            <span style={{ position: "absolute", top: -6, left: -6, width: 18, height: 18, borderRadius: 9, background: "#2b2b31", color: "#fff", fontSize: 10, lineHeight: "18px", textAlign: "center" }}>
+            <span style={{ position: "absolute", top: -5, left: -5, width: 16, height: 16, borderRadius: 8, background: "#2b2b31", color: "#fff", fontSize: 9, lineHeight: "16px", textAlign: "center" }}>
               {stelle + 1}
             </span>
           ) : null}
@@ -250,14 +196,12 @@ export default function PromptStudio() {
       );
     });
 
-  const fehlt = wahl ? fehltListe(wahl) : [];
-
   return (
     <div
       style={{
         display: "grid",
         gap: 14,
-        gridTemplateColumns: "minmax(320px, 1fr) minmax(360px, 1.2fr)",
+        gridTemplateColumns: "minmax(320px, 1fr) minmax(340px, 1.1fr)",
         alignItems: "stretch",
         height: "100%",
         minHeight: "calc(100vh - 130px)",
@@ -268,23 +212,31 @@ export default function PromptStudio() {
         <PromptBaukasten wahl={wahl} setWahl={setWahl} onPersonen={() => {}} />
       </div>
 
-      <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: "auto", paddingRight: 6, paddingBottom: 28 }}>
-        <div style={{ ...KARTE, height: "46vh", minHeight: 240, display: "grid", placeItems: "center", background: "#f4f4f6", overflow: "hidden", padding: 6 }}>
+      <div style={{ display: "grid", gap: 10, alignContent: "start", minHeight: 0, overflowY: "auto", paddingRight: 6, paddingBottom: 28 }}>
+        {/* Ergebnis klein, Klick öffnet groß. */}
+        <div style={{ ...KARTE, height: 190, display: "grid", placeItems: "center", background: "#f4f4f6", overflow: "hidden", padding: 6 }}>
           {busy ? (
             <span style={HILFE}>Läuft …</span>
           ) : result?.image ? (
-            <a href={result.image} target="_blank" rel="noreferrer" style={{ display: "grid", placeItems: "center", width: "100%", height: "100%" }}>
+            <button
+              type="button"
+              onClick={() => setGross(true)}
+              style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in", width: "100%", height: "100%", display: "grid", placeItems: "center" }}
+            >
               <img src={result.image} alt="Ergebnis" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 6 }} />
-            </a>
+            </button>
           ) : (
-            <span style={HILFE}>Noch kein Ergebnis.</span>
+            <span style={HILFE}>Noch kein Ergebnis. Klick später ins Bild für die große Ansicht.</span>
           )}
         </div>
 
         {result?.image ? (
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <Button type="button" size="sm" variant="outline" onClick={() => setGross(true)}>Groß ansehen</Button>
             <Button type="button" size="sm" variant="outline" onClick={alsBasis}>Als Basisbild</Button>
             <Button type="button" size="sm" variant="outline" onClick={herunterladen}>Herunterladen</Button>
+            {wahl?.sieSet ? <Button type="button" size="sm" variant="outline" onClick={() => zuordnen(wahl.sieSet)}>Zu {wahl.sieSet.name}</Button> : null}
+            {ichSet ? <Button type="button" size="sm" variant="outline" onClick={() => zuordnen(ichSet)}>Zu {ichSet.name}</Button> : null}
           </div>
         ) : null}
 
@@ -298,50 +250,29 @@ export default function PromptStudio() {
         <div style={KARTE}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
             <div style={LABEL}>Bilder</div>
-            <div style={{ ...LABEL, marginLeft: "auto" }}>{bilder.length} / 4 gewählt</div>
+            <div style={{ ...LABEL, marginLeft: "auto" }}>{bilder.length} / 4</div>
           </div>
-          <div style={HILFE}>
-            Erstes angetipptes Bild ist die Basis, die nächsten drei sind Referenzen. Nochmal antippen nimmt es raus.
-          </div>
+          <div style={HILFE}>Erstes Bild ist die Basis, die nächsten drei sind Referenzen. Antippen schaltet um.</div>
 
-          <div style={GRUPPE}>{wahl?.sieSet ? `Sie · ${wahl.sieSet.name} · ${ihreIds.length} ids` : "Sie"}</div>
+          <div style={GRUPPE}>{wahl?.sieSet ? `Sie · ${wahl.sieSet.name} · ${ihreIds.length}` : "Sie"}</div>
           {ihreBilder.length ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(ihreBilder)}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>{kacheln(ihreBilder)}</div>
           ) : (
-            <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder gefunden." : "Erst eine Frau wählen."}</div>
+            <div style={HILFE}>{wahl?.sieSet ? "Keine Bilder zugeordnet." : "Erst eine Frau wählen."}</div>
           )}
 
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-            <div style={GRUPPE}>Du</div>
-            <select
-              value={ichName}
-              onChange={(e) => setIchName(e.target.value)}
-              style={{ marginLeft: "auto", fontSize: 11, padding: "3px 5px", borderRadius: 6, border: "1px solid #d8d8dd", background: "#fff" }}
-            >
-              <option value="">— wählen —</option>
-              {benannt.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name} ({(s.ref_ids ?? []).length})
-                </option>
-              ))}
-            </select>
-          </div>
+          <div style={GRUPPE}>{ichSet ? `Du · ${ichSet.name} · ${meineIds.length}` : "Du"}</div>
           {seineBilder.length ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{kacheln(seineBilder)}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>{kacheln(seineBilder)}</div>
           ) : (
-            <div style={HILFE}>{ichName ? `Keine Bilder gefunden (ids: ${meineIds.length}).` : "Namen wählen."}</div>
+            <div style={HILFE}>{ichSet ? "Keine Bilder zugeordnet." : "Kein Mann hinterlegt."}</div>
           )}
-          {ohneIhn ? (
-            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 6 }}>
-              Bei „ihr beide" fehlt noch ein Bild von dir.
-            </div>
-          ) : null}
 
           {isLoading ? <div style={{ ...HILFE, marginTop: 6 }}>{alle.length} Bilder geladen …</div> : null}
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <label style={{ flex: 1, minWidth: 160 }}>
+          <label style={{ flex: 1, minWidth: 150 }}>
             <div style={LABEL}>Modell</div>
             <select value={model} onChange={(e) => setModel(e.target.value)} style={{ width: "100%", fontSize: 12, padding: "5px 7px", borderRadius: 8, border: "1px solid #d8d8dd", background: "#fff" }}>
               {VENICE_EDIT_MODEL_OPTIONS.map(([id, label]) => (
@@ -349,7 +280,7 @@ export default function PromptStudio() {
               ))}
             </select>
           </label>
-          <label style={{ width: 130 }}>
+          <label style={{ width: 125 }}>
             <div style={LABEL}>Auflösung</div>
             <select value={resolution} onChange={(e) => setResolution(e.target.value)} style={{ width: "100%", fontSize: 12, padding: "5px 7px", borderRadius: 8, border: "1px solid #d8d8dd", background: "#fff" }}>
               {AUFLOESUNGEN.map(([id, label]) => (
@@ -357,31 +288,22 @@ export default function PromptStudio() {
               ))}
             </select>
           </label>
+          <div style={{ width: 70 }}>
+            <div style={LABEL}>Format</div>
+            <div style={{ fontSize: 12, padding: "6px 0" }}>{aspect}</div>
+          </div>
         </div>
 
         <div style={KARTE}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
             <div style={LABEL}>Prompt</div>
-            <div style={{ ...LABEL, marginLeft: "auto", color: prompt.length > GRENZE ? "#8a2b2b" : "#8a8a90" }}>
-              {prompt.length} / {GRENZE}
-            </div>
+            <div style={{ ...LABEL, marginLeft: "auto", color: prompt.length > GRENZE ? "#8a2b2b" : "#8a8a90" }}>{prompt.length} / {GRENZE}</div>
             <Button type="button" size="sm" variant="outline" onClick={() => setMeldung(pruefe(wahl, prompt, negative))}>prüfen</Button>
           </div>
           <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={7} className="mt-1 font-mono text-[12px]" />
-          {stellungFehlt ? (
-            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Die Stellung fehlt im Text und wird beim Senden eingesetzt.</div>
-          ) : null}
-          {stellungNoetig ? (
-            <div style={{ ...HILFE, color: "#8a2b2b", marginTop: 4 }}>Ohne Stellung wird nicht gesendet.</div>
-          ) : null}
           <div style={{ ...LABEL, marginTop: 8 }}>Negative</div>
           <Textarea value={negative} onChange={(e) => setNegative(e.target.value)} rows={3} className="mt-1 font-mono text-[12px]" />
-          <div style={{ ...HILFE, textAlign: "right", color: negative.length > NEG_MAX ? "#8a2b2b" : "#8a8a90" }}>
-            {negative.length} / {NEG_MAX}
-          </div>
-          <div style={{ ...HILFE, marginTop: 4 }}>
-            Gliedmaßen-Negative werden beim Senden automatisch ergänzt, falls sie fehlen.
-          </div>
+          <div style={{ ...HILFE, textAlign: "right", color: negative.length > NEG_MAX ? "#8a2b2b" : "#8a8a90" }}>{negative.length} / {NEG_MAX}</div>
           {meldung ? (
             <div style={{ fontSize: 11, marginTop: 6, color: "#8a2b2b" }}>
               {meldung.ergaenzt.length ? `Ergänzt: ${meldung.ergaenzt.join(", ")}` : "Nichts ergänzt."}
@@ -392,14 +314,19 @@ export default function PromptStudio() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Button type="button" onClick={run} disabled={busy}>
-            {busy ? "Läuft …" : "Senden"}
-          </Button>
-          <span style={HILFE}>
-            {cost ? `ca. ${cost.credits ?? "?"} Credits für ${plan} Bild(er)` : `${plan} Bild(er)`}
-          </span>
+          <Button type="button" onClick={run} disabled={busy || fehlt.length > 0}>{busy ? "Läuft …" : "Senden"}</Button>
+          <span style={HILFE}>{cost ? `ca. ${cost.credits ?? "?"} Credits für ${plan} Bild(er)` : `${plan} Bild(er)`}</span>
         </div>
       </div>
+
+      {gross && result?.image ? (
+        <div
+          onClick={() => setGross(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(15,15,18,.92)", display: "grid", placeItems: "center", padding: 20, zIndex: 60, cursor: "zoom-out" }}
+        >
+          <img src={result.image} alt="Ergebnis groß" style={{ maxWidth: "96vw", maxHeight: "92vh", objectFit: "contain", borderRadius: 8 }} />
+        </div>
+      ) : null}
     </div>
   );
 }
