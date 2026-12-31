@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import SignedImage from "@/components/SignedImage";
+import SignedImage from "@/components/studio/SignedImage";
 import * as L from "@/lib/promptNeu";
 
 const GRENZE = Number(L.GRENZE ?? 1000);
