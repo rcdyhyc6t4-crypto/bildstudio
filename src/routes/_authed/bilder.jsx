@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, ImagePlus, Loader2, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Folder, ImagePlus, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
@@ -29,6 +29,7 @@ const SORTS = [
 // Feste Seitengroesse. Es wird immer genau ein Fenster geholt, nie aufaddiert.
 const PRO_SEITE = 50;
 const FENSTER = PRO_SEITE + 1;
+const SPRUNG = 5;
 
 const sortAssets = (list, sort) => {
   const direction = sort.startsWith("-") ? -1 : 1;
@@ -60,6 +61,7 @@ function LibraryPage() {
   const [sort, setSort] = useState("-created_date");
   const [nurRef, setNurRef] = useState(false);
   const [seite, setSeite] = useState(1);
+  const [sprung, setSprung] = useState(1);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -72,6 +74,7 @@ function LibraryPage() {
   }, [kind, person, sort, nurRef]);
 
   useEffect(() => {
+    setSprung(seite);
     oben.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [seite]);
 
@@ -170,6 +173,20 @@ function LibraryPage() {
   const sichtbar = nurRef ? assets.filter((asset) => asset.ref) : assets;
   const mehrDa = Boolean(data?.mehr);
   const seitenGesamt = typeof gesamt === "number" ? Math.max(1, Math.ceil(gesamt / PRO_SEITE)) : null;
+
+  // Feste Sprünge: bis zu fünf Seiten um die aktuelle, damit die Leiste kurz bleibt.
+  const sprungSeiten = useMemo(() => {
+    const bis = seitenGesamt ?? seite + SPRUNG;
+    const von = Math.max(1, Math.min(seite - 2, bis - (SPRUNG - 1)));
+    const liste = [];
+    for (let n = von; n <= Math.min(bis, von + SPRUNG - 1); n += 1) liste.push(n);
+    return liste;
+  }, [seite, seitenGesamt]);
+
+  const gehZu = (ziel) => {
+    const zahl = Math.max(1, Number(ziel) || 1);
+    setSeite(seitenGesamt ? Math.min(zahl, seitenGesamt) : zahl);
+  };
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
@@ -379,9 +396,36 @@ function LibraryPage() {
             <span className="text-[13px] text-muted-foreground">
               Seite {seite}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {PRO_SEITE} pro Seite · {sichtbar.length} auf dieser Seite
             </span>
-            <div className="ml-auto flex gap-2">
-              <Button size="sm" variant="outline" disabled={seite <= 1} onClick={() => setSeite((s) => Math.max(1, s - 1))}>Zurück</Button>
-              <Button size="sm" variant="outline" disabled={!mehrDa} onClick={() => setSeite((s) => s + 1)}>Weiter</Button>
+            <div className="ml-auto flex flex-wrap items-center gap-1">
+              <Button size="sm" variant="outline" disabled={seite <= 1} onClick={() => setSeite((s) => Math.max(1, s - 1))}>
+                <ChevronLeft /> Zurück
+              </Button>
+              {sprungSeiten.map((n) => (
+                <Button
+                  key={n}
+                  size="sm"
+                  variant={n === seite ? "secondary" : "outline"}
+                  onClick={() => gehZu(n)}
+                >
+                  {n}
+                </Button>
+              ))}
+              <Button size="sm" variant="outline" disabled={!mehrDa} onClick={() => setSeite((s) => s + 1)}>
+                Weiter <ChevronRight />
+              </Button>
+              <span className="mx-1 inline-flex items-center gap-1 text-[12px] text-muted-foreground">
+                zu Seite
+                <input
+                  value={sprung}
+                  onChange={(e) => setSprung(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") gehZu(sprung);
+                  }}
+                  onBlur={() => gehZu(sprung)}
+                  inputMode="numeric"
+                  className="h-8 w-14 rounded-md border px-2 text-center text-[12px]"
+                />
+              </span>
             </div>
           </div>
         </>
