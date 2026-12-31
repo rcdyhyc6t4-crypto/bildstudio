@@ -10,7 +10,7 @@ import {
   AKTE, AUSDRUCK, CAMS, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
   allein as istAllein, buildNeg, buildPrompt, camId, fehltListe, formatFuer, haltungenFuer,
   kamerasFuer, kamerasSortiert, leereWahl, nachziehen, orteFuer, pruefe, quellenFuer,
-  refPlan, tiefenFuer, toyLoch, toysFuer, werkzeugArt,
+  refPlan, tiefenFuer, toysFuer, werkzeugArt,
 } from "@/lib/promptNeu";
 
 const MAX_HALTUNG = 18;
@@ -139,10 +139,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
     [wahl.ort, wahl.akt]
   );
   const tiefen = useMemo(() => (akt?.tiefe ? tiefenFuer(wahl.akt, wahl.toy) : []), [wahl.akt, wahl.toy, akt?.tiefe]);
-  const toys = useMemo(() => {
-    if (!wahl.akt) return [];
-    return toysFuer(werkzeug === "toy" ? akt?.loch : toyLoch(wahl.akt));
-  }, [wahl.akt, werkzeug, akt?.loch]);
+  const toys = useMemo(() => (werkzeug === "toy" ? toysFuer(akt?.loch) : []), [werkzeug, akt?.loch]);
 
   const quellen = useMemo(() => {
     const erlaubt = quellenFuer(wahl);
@@ -206,6 +203,22 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
 
   const sieBilder = useMemo(() => zugeordnet(sieDaten, wahl?.sieSet), [sieDaten, alleBilder, wahl?.sieSet]);
   const seineBilder = useMemo(() => zugeordnet(seineDaten, wahl?.erSet), [seineDaten, alleBilder, wahl?.erSet]);
+
+  // Weitere Bilder der Person, die nur fuer diesen Lauf waehlbar sind.
+  const sieWeitere = useMemo(
+    () =>
+      wahl?.sieSet
+        ? alleBilder.filter((b) => passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id))
+        : [],
+    [alleBilder, sieBilder, wahl?.sieSet]
+  );
+  const seineWeitere = useMemo(
+    () =>
+      wahl?.erSet
+        ? alleBilder.filter((b) => passtZuName(b, wahl.erSet.name) && !seineBilder.some((x) => x.id === b.id))
+        : [],
+    [alleBilder, seineBilder, wahl?.erSet]
+  );
 
   const waehlen = (feld, id) =>
     setWahl((w) => {
@@ -340,11 +353,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
       ) : null}
 
       {wahl.akt && (tiefen.length || toys.length || werkzeug === "finger") ? (
-        <Feld
-          nummer="5"
-          titel="Tiefe und Toy"
-          hinweis={toyLoch(wahl.akt) ? "Ein Toy läuft im anderen Loch mit." : ""}
-        >
+        <Feld nummer="5" titel={werkzeug === "toy" ? "Tiefe und Toy" : "Tiefe"}>
           {tiefen.length ? (
             <div className="mb-1.5 flex flex-wrap gap-1.5">
               {tiefen.map((t, i) => (
@@ -529,83 +538,119 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
         {!plan.base ? (
           <p className="mb-1.5 text-[11px] text-amber-700">Ohne ein Bild von ihr läuft nichts.</p>
         ) : null}
-        <details className="text-[11px]">
-          <summary className="cursor-pointer text-slate-500">
-            ihre Bilder ({sieBilder.length}){allein || wahl.akt === "gurt" ? "" : ` · deine Bilder (${seineBilder.length})`}
-          </summary>
-          <div className="mt-2 space-y-2">
-            <div>
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
-                {wahl.sieSet?.name ?? "sie"} · Basis
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {sieBilder.map((b) => (
-                  <Kachel
-                    key={b.id}
-                    b={b}
-                    gewaehlt={(wahl.bilder ?? []).includes(b.id)}
-                    auto={plan.base === b.id}
-                    onWaehlen={() => waehlen("bilder", b.id)}
-                    onGross={() => setGross(b)}
-                  />
-                ))}
-                {!sieBilder.length ? <span className="text-slate-400">nichts zugeordnet</span> : null}
-              </div>
-            </div>
 
-            {!allein && wahl.akt !== "gurt" ? (
-              <div>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
-                  {wahl.erSet?.name ?? "du"} · Referenz
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {seineBilder.map((b) => (
+        <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
+          {wahl.sieSet?.name ?? "sie"} · Basis
+        </p>
+        <div className="mb-1.5 flex flex-wrap gap-1.5">
+          {sieBilder.map((b) => (
+            <Kachel
+              key={b.id}
+              b={b}
+              gewaehlt={(wahl.bilder ?? []).includes(b.id)}
+              auto={plan.base === b.id}
+              onWaehlen={() => waehlen("bilder", b.id)}
+              onGross={() => setGross(b)}
+            />
+          ))}
+          {!sieBilder.length ? <span className="text-[11px] text-slate-400">nichts zugeordnet</span> : null}
+        </div>
+
+        {sieWeitere.length ? (
+          <details className="mb-1.5 rounded border border-slate-200 bg-slate-50 p-1.5">
+            <summary className="cursor-pointer text-[11px] text-slate-500">
+              anderes Bild wählen ({sieWeitere.length}), gilt nur für diesen Lauf
+            </summary>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {sieWeitere.slice(0, 40).map((b) => (
+                <Kachel
+                  key={b.id}
+                  b={b}
+                  gewaehlt={(wahl.bilder ?? []).includes(b.id)}
+                  onWaehlen={() => waehlen("bilder", b.id)}
+                  onGross={() => setGross(b)}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setz({ bilder: [] })}
+              className="mt-1.5 text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
+            >
+              Auswahl auf die zugeordneten Bilder zurücksetzen
+            </button>
+          </details>
+        ) : null}
+
+        {!allein && wahl.akt !== "gurt" ? (
+          <div>
+            <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">
+              {wahl.erSet?.name ?? "du"} · Referenz
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {seineBilder.map((b) => (
+                <Kachel
+                  key={b.id}
+                  b={b}
+                  gewaehlt={(wahl.meine ?? []).includes(b.id)}
+                  auto={plan.er.includes(b.id)}
+                  onWaehlen={() => waehlen("meine", b.id)}
+                  onGross={() => setGross(b)}
+                />
+              ))}
+              {!seineBilder.length ? <span className="text-[11px] text-slate-400">nichts zugeordnet</span> : null}
+            </div>
+            {seineWeitere.length ? (
+              <details className="mt-1.5 rounded border border-slate-200 bg-slate-50 p-1.5">
+                <summary className="cursor-pointer text-[11px] text-slate-500">
+                  anderes Bild wählen ({seineWeitere.length})
+                </summary>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {seineWeitere.slice(0, 40).map((b) => (
                     <Kachel
                       key={b.id}
                       b={b}
                       gewaehlt={(wahl.meine ?? []).includes(b.id)}
-                      auto={plan.er.includes(b.id)}
                       onWaehlen={() => waehlen("meine", b.id)}
                       onGross={() => setGross(b)}
                     />
                   ))}
-                  {!seineBilder.length ? <span className="text-slate-400">nichts zugeordnet</span> : null}
                 </div>
-                <p className="mt-1 text-[10px] text-slate-400">
-                  {plan.er.length
-                    ? "genau ein Bild geht mit, weitere Auswahl wird nicht gesendet"
-                    : "kein Bild vorhanden, bitte eines zuordnen"}
-                </p>
-              </div>
+              </details>
             ) : null}
+            <p className="mt-1 text-[10px] text-slate-400">
+              {plan.er.length
+                ? "genau ein Bild geht mit, weitere Auswahl wird nicht gesendet"
+                : "kein Bild vorhanden, bitte eines zuordnen"}
+            </p>
+          </div>
+        ) : null}
 
-            <details className="rounded border border-slate-200 bg-slate-50 p-1.5">
-              <summary className="cursor-pointer text-slate-400">aus der Bibliothek dauerhaft zuordnen</summary>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {alleBilder
-                  .filter(
-                    (b) =>
-                      (wahl.sieSet && passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id)) ||
-                      (!allein &&
-                        wahl.akt !== "gurt" &&
-                        wahl.erSet &&
-                        passtZuName(b, wahl.erSet.name) &&
-                        !seineBilder.some((x) => x.id === b.id))
-                  )
-                  .slice(0, 40)
-                  .map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => merken(passtZuName(b, wahl.sieSet?.name) ? wahl.sieSet : wahl.erSet, b.id)}
-                      title={b.name || "zuordnen"}
-                      className="h-12 w-12 overflow-hidden rounded border border-slate-200 opacity-80 hover:opacity-100"
-                    >
-                      <SignedImage image={b} className="h-12 w-12 object-cover" />
-                    </button>
-                  ))}
-              </div>
-            </details>
+        <details className="mt-2 rounded border border-slate-200 bg-slate-50 p-1.5">
+          <summary className="cursor-pointer text-[11px] text-slate-400">dauerhaft einer Person zuordnen</summary>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {alleBilder
+              .filter(
+                (b) =>
+                  (wahl.sieSet && passtZuName(b, wahl.sieSet.name) && !sieBilder.some((x) => x.id === b.id)) ||
+                  (!allein &&
+                    wahl.akt !== "gurt" &&
+                    wahl.erSet &&
+                    passtZuName(b, wahl.erSet.name) &&
+                    !seineBilder.some((x) => x.id === b.id))
+              )
+              .slice(0, 40)
+              .map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => merken(passtZuName(b, wahl.sieSet?.name) ? wahl.sieSet : wahl.erSet, b.id)}
+                  title={b.name || "zuordnen"}
+                  className="h-12 w-12 overflow-hidden rounded border border-slate-200 opacity-80 hover:opacity-100"
+                >
+                  <SignedImage image={b} className="h-12 w-12 object-cover" />
+                </button>
+              ))}
           </div>
         </details>
       </Feld>
