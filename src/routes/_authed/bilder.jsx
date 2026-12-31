@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Folder, ImagePlus, Loader2, Upload } from "lucide-react";
@@ -26,7 +26,9 @@ const SORTS = [
   ["-name", "Name Z–A"],
 ];
 
-const PRO_SEITE = 60;
+// Feste Seitengroesse. Es wird immer genau ein Fenster geholt, nie aufaddiert.
+const PRO_SEITE = 50;
+const FENSTER = PRO_SEITE + 1;
 
 const sortAssets = (list, sort) => {
   const direction = sort.startsWith("-") ? -1 : 1;
@@ -44,6 +46,8 @@ const sortAssets = (list, sort) => {
 
 const escapeName = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const rohListe = (antwort) => (Array.isArray(antwort) ? antwort : antwort?.items ?? []);
+
 const KIND_TOAST = {
   environment: "Als Umfeld markiert.",
   toy: "Als Spielzeug markiert.",
@@ -55,18 +59,23 @@ function LibraryPage() {
   const [person, setPerson] = useState("");
   const [sort, setSort] = useState("-created_date");
   const [nurRef, setNurRef] = useState(false);
-  const [seiten, setSeiten] = useState(1);
+  const [seite, setSeite] = useState(1);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [viewing, setViewing] = useState(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const oben = useRef(null);
 
   useEffect(() => {
-    setSeiten(1);
+    setSeite(1);
   }, [kind, person, sort, nurRef]);
 
-  const menge = PRO_SEITE * seiten;
+  useEffect(() => {
+    oben.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [seite]);
+
+  const start = (seite - 1) * PRO_SEITE;
 
   const { data: setsData } = useQuery({
     queryKey: ["identity-sets"],
@@ -100,36 +109,67 @@ function LibraryPage() {
   };
 
   const { data, isPending } = useQuery({
-    queryKey: ["assets", kind, sort, person, seiten],
+    queryKey: ["assets", kind, sort, person, seite],
     queryFn: async () => {
+      const kindFilter = kind === "all" ? null : { kind };
+
       if (person === "__none__") {
-        const page = kind === "all"
-          ? await base44.entities.ImageAsset.list({ sort, limit: menge })
-          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
+        const antwort = kindFilter
+          ? await base44.entities.ImageAsset.filter(kindFilter, sort, FENSTER, start)
+          : await base44.entities.ImageAsset.list(sort, FENSTER, start);
+        const roh = rohListe(antwort);
         const taken = new Set((setsData?.items ?? []).flatMap((set) => set.asset_ids ?? []));
-        return { items: (page.items ?? []).filter((asset) => !taken.has(asset.id)), total: page.total };
+        const offen = roh.filter((asset) => !taken.has(asset.id));
+        return { items: offen.slice(0, PRO_SEITE), mehr: roh.length >= FENSTER };
       }
+
       if (!chosen) {
-        return kind === "all"
-          ? await base44.entities.ImageAsset.list({ sort, limit: menge })
-          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
+        const antwort = kindFilter
+          ? await base44.entities.ImageAsset.filter(kindFilter, sort, FENSTER, start)
+          : await base44.entities.ImageAsset.list(sort, FENSTER, start);
+        const roh = rohListe(antwort);
+        return { items: roh.slice(0, PRO_SEITE), mehr: roh.length >= FENSTER };
       }
+
       const byKind = kind === "all" ? {} : { kind };
       const [byIds, byName] = await Promise.all([
-        chosen.ids.length ? base44.entities.ImageAsset.filter({ ...byKind, id: { $in: chosen.ids } }, { limit: menge }) : null,
-        base44.entities.ImageAsset.filter({ ...byKind, name: { $regex: escapeName(chosen.name), $options: "i" } }, { limit: menge }),
+        chosen.ids.length
+          ? base44.entities.ImageAsset.filter({ ...byKind, id: { $in: chosen.ids } }, sort, FENSTER, start)
+          : [],
+        base44.entities.ImageAsset.filter({ ...byKind, name: { $regex: escapeName(chosen.name), $options: "i" } }, sort, FENSTER, start),
       ]);
+      const idsRoh = rohListe(byIds);
+      const nameRoh = rohListe(byName);
       const merged = new Map();
-      for (const asset of [...(byIds?.items ?? []), ...(byName?.items ?? [])]) merged.set(asset.id, asset);
-      return { items: sortAssets([...merged.values()], sort) };
+      for (const asset of [...idsRoh, ...nameRoh]) merged.set(asset.id, asset);
+      const sortiert = sortAssets([...merged.values()], sort);
+      return {
+        items: sortiert.slice(0, PRO_SEITE),
+        mehr: idsRoh.length >= FENSTER || nameRoh.length >= FENSTER || sortiert.length > PRO_SEITE,
+      };
     },
   });
+
+  // Gesamtzahl nur, wenn das SDK sie kennt. Sonst bleibt die Anzeige bei "Seite N".
+  const { data: gesamt } = useQuery({
+    queryKey: ["assets-gesamt", kind, person],
+    queryFn: async () => {
+      const api = base44.entities.ImageAsset;
+      if (typeof api.count !== "function") return null;
+      try {
+        const roh = await api.count(kind === "all" ? {} : { kind });
+        const zahl = typeof roh === "number" ? roh : roh?.count ?? null;
+        return typeof zahl === "number" ? zahl : null;
+      } catch {
+        return null;
+      }
+    },
+  });
+
   const assets = data?.items ?? [];
   const sichtbar = nurRef ? assets.filter((asset) => asset.ref) : assets;
-
-  const gesamt = Number(data?.total ?? data?.count ?? data?.totalCount ?? 0) || null;
-  const seitenGesamt = gesamt ? Math.max(1, Math.ceil(gesamt / PRO_SEITE)) : null;
-  const mehrDa = gesamt ? assets.length < gesamt : assets.length >= menge;
+  const mehrDa = Boolean(data?.mehr);
+  const seitenGesamt = typeof gesamt === "number" ? Math.max(1, Math.ceil(gesamt / PRO_SEITE)) : null;
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
@@ -189,6 +229,7 @@ function LibraryPage() {
     try {
       await base44.entities.ImageAsset.delete(asset.id);
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["assets-gesamt"] });
     } catch {
       toast.error("Löschen hat nicht geklappt. Bitte nochmal versuchen.");
     }
@@ -223,6 +264,7 @@ function LibraryPage() {
     try {
       for (const file of files) await uploadFile(file);
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["assets-gesamt"] });
       toast.success(files.length === 1 ? "Bild hochgeladen." : `${files.length} Bilder hochgeladen.`);
     } catch {
       toast.error("Der Upload hat nicht geklappt. Bitte nochmal versuchen.");
@@ -232,7 +274,7 @@ function LibraryPage() {
   };
 
   return (
-    <div className="px-4 pb-8 md:h-full md:overflow-y-auto md:px-5">
+    <div ref={oben} className="px-4 pb-8 md:h-full md:overflow-y-auto md:px-5">
       <div className="flex h-16 items-center gap-3">
         <h1 className="text-xl md:text-2xl">Bildbibliothek</h1>
         {busy && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
@@ -292,7 +334,7 @@ function LibraryPage() {
             ? "Hier ist noch kein Bild als Referenzfoto markiert."
             : person === "__none__"
               ? "Alle Bilder sind bereits einer Person zugeordnet."
-              : person ? `Der Ordner ${person} ist leer.` : "Hier erscheinen deine Bilder."}
+              : person ? `Der Ordner ${person} ist auf dieser Seite leer.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
         <>
@@ -335,11 +377,11 @@ function LibraryPage() {
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
             <span className="text-[13px] text-muted-foreground">
-              Seite {seiten}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {sichtbar.length}{gesamt ? ` von ${gesamt}` : ""} Bilder
+              Seite {seite}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {PRO_SEITE} pro Seite · {sichtbar.length} auf dieser Seite
             </span>
             <div className="ml-auto flex gap-2">
-              <Button size="sm" variant="outline" disabled={seiten <= 1} onClick={() => setSeiten((s) => Math.max(1, s - 1))}>Zurück</Button>
-              <Button size="sm" variant="outline" disabled={!mehrDa} onClick={() => setSeiten((s) => s + 1)}>Weiter</Button>
+              <Button size="sm" variant="outline" disabled={seite <= 1} onClick={() => setSeite((s) => Math.max(1, s - 1))}>Zurück</Button>
+              <Button size="sm" variant="outline" disabled={!mehrDa} onClick={() => setSeite((s) => s + 1)}>Weiter</Button>
             </div>
           </div>
         </>
