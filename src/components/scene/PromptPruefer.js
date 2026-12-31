@@ -1,44 +1,43 @@
-// Prueft einen fertigen Prompt gegen die bekannten Fehlerbilder
+// src/components/scene/PromptPruefer.js
+// Prueft einen fertigen Prompt gegen promptNeu: fehlende Angaben, Grenzen,
+// und ob der Pruefer selbst etwas nachziehen wuerde.
+
+import { GRENZE, NEG_MAX, buildNeg, buildPrompt, fehltListe, pruefe } from "@/lib/promptNeu";
+
+// Was am Prompt nicht stimmt, als Liste von Saetzen. Leer heisst: in Ordnung.
 export const pruefePrompt = (prompt, neg, wahl) => {
-  const p = String(prompt || "").toLowerCase();
-  const n = String(neg || "").toLowerCase();
   const hinweise = [];
-  const akt = wahl?.akt;
+  const text = String(prompt ?? "");
+  const negativ = String(neg ?? "");
 
-  if (!prompt) hinweise.push("Prompt ist leer");
+  if (!text.trim()) hinweise.push("Der Prompt ist leer.");
 
-  if ((akt === "penis_v" || akt === "penis_a") && wahl?.tiefe > 0) {
-    if (!/half|all the way|inside her|inside to the base/.test(p)) hinweise.push("Kein Satz zur Tiefe im Prompt");
-    if (!n.includes("shaft lying flat on her belly")) hinweise.push("Negativ gegen Schaft auf dem Bauch fehlt");
+  const fehlt = fehltListe(wahl);
+  if (fehlt.length) hinweise.push(`Es fehlt: ${fehlt.join(", ")}.`);
+
+  if (text.trim()) {
+    const lauf = pruefe(wahl, text, negativ);
+    if (lauf.hinweis) hinweise.push(lauf.hinweis);
+    if (lauf.prompt !== text) hinweise.push("Der Prüfer würde den Prompt ergänzen.");
+    if (lauf.negative !== negativ) hinweise.push("Der Prüfer würde das Negativ ergänzen.");
   }
 
-  if (akt && (akt.startsWith("fingern") || akt.startsWith("er_fingert"))) {
-    if (!p.includes("finger")) hinweise.push("Keine Fingerangabe im Prompt");
-    if (!n.includes("no fingers in her mouth")) hinweise.push("Negativ gegen Finger im Mund fehlt");
-  }
+  if (text.length > GRENZE) hinweise.push(`Prompt über der Grenze: ${text.length} von ${GRENZE} Zeichen.`);
+  if (negativ.length > NEG_MAX) hinweise.push(`Negativ über der Grenze: ${negativ.length} von ${NEG_MAX} Zeichen.`);
 
-  if (akt === "neunundsechzig") {
-    if (!p.includes("vulva")) hinweise.push("Mundziel fehlt, Gefahr von Küssen");
-    if (!n.includes("no second head")) hinweise.push("Negativ gegen zweiten Kopf fehlt");
-    if (!n.includes("no kissing mouths")) hinweise.push("Kussverbot fehlt");
-  }
-
-  if (akt === "lecken" && !p.includes("vulva")) hinweise.push("Mundziel fehlt");
-
-  if ((akt === "toy_v" || akt === "toy_a") && !wahl?.toy) hinweise.push("Toy nicht gewählt");
-
-  if (!p.includes("one woman and one man")) hinweise.push("Personenzahl nicht genannt");
-  if (!n.includes("no second man")) hinweise.push("Negativ gegen zweiten Mann fehlt");
-
-  if (wahl?.haltung && wahl?.cam) {
-    const nah = wahl.cam === "ich_nah";
-    if (!nah && !p.includes("face:")) hinweise.push("Gesichtslage nicht genannt");
-  }
-
-  if (prompt.length > 900) hinweise.push("Prompt nahe der Grenze");
-  if (neg.length > 520) hinweise.push("Negativ nahe der Grenze");
+  // Gegenprobe: was der Baukasten aus derselben Wahl bauen würde.
+  const soll = buildPrompt(wahl);
+  const sollNeg = buildNeg(wahl);
+  if (text.trim() && soll && soll !== text) hinweise.push("Der Prompt weicht vom Baukasten ab.");
+  if (negativ.trim() && sollNeg && sollNeg !== negativ) hinweise.push("Das Negativ weicht vom Baukasten ab.");
 
   return hinweise;
+};
+
+// Kurzfassung fuer die Anzeige: erster Satz oder "in Ordnung".
+export const kurzPruefung = (prompt, neg, wahl) => {
+  const hinweise = pruefePrompt(prompt, neg, wahl);
+  return hinweise.length ? hinweise[0] : "in Ordnung";
 };
 
 export default pruefePrompt;
