@@ -1,6 +1,7 @@
 // src/lib/promptNeu.js
 // Daten, Regeln, Prompt-Bau, Vorschau, Pruefung.
 // Pro Handlung gibt es eine feste Liste brauchbarer Winkel (GUT).
+// Bei Loch r ist er die Bildflaeche: Ankerzeile vor der Kamera.
 
 export const GRENZE = 1000;
 
@@ -134,7 +135,26 @@ export const NEGPLUG = ["no plug in the vulva", "no plug base hidden", "no plug 
 
 export const NEGANAL = ["no shaft in the vulva", "her vulva stays empty and slightly open", "no anus hidden"];
 
-export const NEGRIM = ["no tongue at her own mouth", "no tongue on his scrotum only", "no short tongue", "no tongue in the air", "no gap between tongue and his anus", "no shaft in her mouth", "no face turned away from his ass", "no face hidden behind his thigh", "no hair hanging over her eyes", "no second ass", "no hair between his buttocks", "no cropped tongue"];
+export const NEGRIM = [
+  "no tongue at her own mouth",
+  "no tongue on his scrotum only",
+  "no short tongue",
+  "no tongue in the air",
+  "no gap between tongue and his anus",
+  "no shaft in her mouth",
+  "no face turned away from his ass",
+  "no face hidden behind his thigh",
+  "no hair hanging over her eyes",
+  "no second ass",
+  "no hair between his buttocks",
+  "no cropped tongue",
+  "no penis inside her",
+  "no face in front of his hips",
+  "no body between her face and his anus",
+  "no second woman",
+  "no woman standing in front of him",
+  "no whole woman in frame",
+];
 
 export const NEGRIM_HAND = ["no fist out of frame", "no empty hand", "no fist at the base instead of the shaft", "no hand hanging loose", "no hand hiding her face", "no hand between her face and his anus", "no fist off the shaft", "no shaft out of frame"];
 
@@ -857,7 +877,7 @@ export const gesichtLage = (wahl) => {
 const gesichtsEnglisch = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   if (Number(wahl?.quelle) === 5) return "her face natural and caught unaware";
-  if (a?.loch === "r") return "her face turned up beside the contact, eyes toward the lens";
+  if (a?.loch === "r") return "her eyes up toward the lens, her face right beside the contact";
   const h = haltungVon(wahl?.haltung);
   if (!h) return "her face free, natural";
   if (h.gesicht === "pflicht") return "her face in frame and in the lens";
@@ -874,6 +894,11 @@ const einfuhrSatz = (wahl) => {
   return stufe.text;
 };
 
+// Bei Loch r ist er die Flaeche: Ankerzeile vor der Kamera.
+const RIM_ANKER = "he fills the frame, his buttocks toward the camera, she is small behind him with only her head and shoulders below his hips, his penis hangs soft below, not in use";
+
+const RIM_HAND_ANKER = "he fills the frame, his buttocks toward the camera, she is small behind him with only her head and shoulders below his hips, his shaft hangs below in frame with her fist closed on it";
+
 const RIM_TEXT = "she licks his ass, mouth open, tongue out long and flat on his anus, saliva running down to his scrotum";
 
 const RIM_HAND_TEXT = "she licks his ass and strokes him at once, her tongue flat on his anus, her fist closed around his shaft right beside her face, slow pulls with the wrist, pre-cum at the tip, tongue and fist in the same frame";
@@ -888,7 +913,7 @@ const kontaktSatz = (wahl) => {
     const stufe = D_ZUNGE[wahl?.tiefe ?? 1] || D_ZUNGE[0];
     const eigen = a.id === "rimming_selbst" ? "his own fist around his shaft beside her face, thumb up" : "";
     const hand = a.id === "rimming_hand" ? "her fist stays on the shaft while she licks, both visible" : "";
-    return [text, stufe.text, hand, eigen, "his scrotum hanging beside her mouth", "her face turned up and fully in frame"].filter(Boolean).join(", ");
+    return [text, stufe.text, hand, eigen, "his scrotum hanging beside her mouth"].filter(Boolean).join(", ");
   }
   const teile = [a.text];
   if (a.werkzeug === "toy") {
@@ -900,7 +925,6 @@ const kontaktSatz = (wahl) => {
   }
   if (a.id === "lecken_fingern") teile.push("index finger inside her, tongue on the clitoris");
   if (tiefe) teile.push(tiefe);
-  // Becken und Achse festnageln, damit der Schaft nicht neben dem Koerper endet.
   if (a.werkzeug === "penis" && a.tiefe && (wahl?.tiefe ?? 1) > 0) {
     teile.push("his pelvis square behind the shaft, hips in line, the shaft straight from his body into hers");
   }
@@ -1114,16 +1138,21 @@ export const buildPrompt = (wahl) => {
   const ort = ORTE.find((o) => o.id === wahl?.ort);
   const h = haltungVon(wahl?.haltung);
   const a = AKTE.find((x) => x.id === wahl?.akt);
+  const lochR = a?.loch === "r";
   const teile = [];
+  if (lochR) {
+    teile.push(personenText(wahl));
+    teile.push(a.id === "rimming_hand" ? RIM_HAND_ANKER : RIM_ANKER);
+  }
   teile.push(kameraText(wahl));
   teile.push(FORMAT[formatFuer(camId(wahl))]);
   if (Number(wahl?.quelle) === 1 && !allein(wahl) && camId(wahl) !== "koerper") teile.push(POV_KOERPER);
-  teile.push(personenText(wahl));
+  if (!lochR) teile.push(personenText(wahl));
   if (!allein(wahl) && wahl?.kopf && Number(wahl?.quelle) !== 1) teile.push(kopfSatz(wahl.kopf));
   if (ort) teile.push(ort.text);
   if (h) teile.push(h.text);
   if (a) teile.push(kontaktSatz(wahl));
-  if (!allein(wahl) && !OHNE_PENIS.includes(wahl?.akt)) teile.push(PENIS_MASS);
+  if (!allein(wahl) && !OHNE_PENIS.includes(wahl?.akt) && (!lochR || a?.id === "rimming_hand")) teile.push(PENIS_MASS);
   if (!allein(wahl) && RICHTUNG[wahl?.spielart]) teile.push(RICHTUNG[wahl?.spielart]);
   teile.push(gesichtsEnglisch(wahl));
   if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
@@ -1198,12 +1227,17 @@ export const pruefe = (wahl, prompt, negativ) => {
   const ergaenzt = [];
   let text = String(prompt || "").trim();
   let neg = String(negativ || "").trim();
+  const a = AKTE.find((x) => x.id === wahl?.akt);
+  const lochR = a?.loch === "r";
   const spur = SPUREN.find(([, re]) => re.test(text))?.[0] || null;
   if (allein(wahl) && spur && ["penis", "mund", "finger"].includes(spur) && !/no man/i.test(text)) {
     text = text.replace(/^([^,]+),/, `$1, exactly one woman, no man,`);
     ergaenzt.push("Personenzahl ergänzt");
   }
-  const a = AKTE.find((x) => x.id === wahl?.akt);
+  if (lochR && !/his buttocks toward the camera/i.test(text)) {
+    text = `${text}, ${a.id === "rimming_hand" ? RIM_HAND_ANKER : RIM_ANKER}`;
+    ergaenzt.push("Bildflächen-Anker ergänzt");
+  }
   const tiefen = a?.tiefe ? tiefenFuer(wahl?.akt, wahl?.toy) : [];
   const stufe = tiefen[wahl?.tiefe ?? 0];
   const erwartet = stufe ? (a.werkzeug === "penis" ? (a.loch === "a" ? ANAL_ANKER : TIEFE_ANKER)[wahl?.tiefe ?? 0] || stufe.text : stufe.text) : "";
@@ -1211,7 +1245,6 @@ export const pruefe = (wahl, prompt, negativ) => {
     text = `${text}, ${erwartet}`;
     ergaenzt.push("Tiefe ergänzt");
   }
-  // Eindringen belegen: ohne "inside her" bleibt der Schaft vor dem Koerper stehen.
   if (a?.werkzeug === "penis" && a.tiefe && (wahl?.tiefe ?? 1) > 0) {
     const loch = a.loch === "a" ? "anus" : "vagina";
     if (!new RegExp(`inside her ${loch}`).test(text)) {
@@ -1242,6 +1275,10 @@ export const pruefe = (wahl, prompt, negativ) => {
       neg = [neg, ...NEGEINZEL].filter(Boolean).join(", ");
       ergaenzt.push("Doppelungs-Negative ergänzt");
     }
+  }
+  if (lochR && !/no face in front of his hips/i.test(neg)) {
+    neg = [neg, ...NEGRIM].filter(Boolean).join(", ");
+    ergaenzt.push("Rimming-Negative ergänzt");
   }
   if (wahl?.akt === "toy_a") {
     const t = toyVon(wahl?.toy);
