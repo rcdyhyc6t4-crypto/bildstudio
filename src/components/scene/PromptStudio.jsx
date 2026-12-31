@@ -61,7 +61,7 @@ export default function PromptStudio() {
     enabled: Boolean(model) && refIds.length > 0,
     queryFn: () => estimateRun({ data: { model, resolution, images: Math.max(1, refIds.length) } }),
   });
-  const preis = kosten?.credits_estimate ?? kosten?.credits ?? kosten?.estimate ?? kosten?.usd ?? null;
+  const preis = kosten?.credits ?? kosten?.credits_estimate ?? kosten?.estimate ?? kosten?.usd ?? null;
 
   const bauen = ({ prompt: p, negativ: n, refIds: ids, format: f }) => {
     setPrompt(p ?? "");
@@ -69,6 +69,9 @@ export default function PromptStudio() {
     setRefIds(Array.isArray(ids) ? ids : []);
     setFormat(f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
+    setErgebnis(null);
+    setGespeichert(null);
+    setZuPerson("");
   };
 
   const senden = async () => {
@@ -92,11 +95,11 @@ export default function PromptStudio() {
       }
       if (!daten.length) throw new Error("Referenzbilder ließen sich nicht laden.");
 
-      const text = mitNegativ && negativ ? `${prompt}\n\nnegative: ${negativ}` : prompt;
       const antwort = await editImage({
         data: {
           model,
-          prompt: text.slice(0, 33000),
+          prompt: prompt.slice(0, 33000),
+          negative: mitNegativ ? negativ.slice(0, 2000) : "",
           base: daten[0],
           references: daten.slice(1),
           aspect: format,
@@ -129,7 +132,7 @@ export default function PromptStudio() {
         width: ergebnis.width,
         height: ergebnis.height,
         kind: "result",
-        extra: { prompt, model, resolution },
+        extra: { prompt, negative: negativ, model, resolution },
       });
       setGespeichert(satz);
       qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
@@ -159,12 +162,12 @@ export default function PromptStudio() {
       className="flex flex-col gap-2 overflow-y-auto bg-slate-100 p-3 lg:overflow-hidden"
       style={{ height: "calc(100dvh - 3.5rem)" }}
     >
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[minmax(340px,420px)_1fr]">
-        <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[minmax(340px,420px)_1fr] lg:overflow-hidden">
+        <div className="h-[75vh] min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-sm lg:h-auto">
           <PromptBaukasten wahl={wahl} setWahl={setWahl} onBuild={bauen} />
         </div>
 
-        <div className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex min-h-[60vh] flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:min-h-0">
           <div className="flex shrink-0 flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[11px] text-slate-500">
               Modell
@@ -320,6 +323,7 @@ export default function PromptStudio() {
             {prompt ? (
               <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-400">
                 {prompt.length}/{GRENZE} Zeichen im Prompt
+                {mitNegativ && negativ ? ` · ${negativ.length} Zeichen im Negativ` : ""}
               </p>
             ) : null}
           </div>
