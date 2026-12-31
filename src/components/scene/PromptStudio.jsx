@@ -24,6 +24,7 @@ export default function PromptStudio() {
   const [wahl, setWahl] = useState(leereWahl);
   const [prompt, setPrompt] = useState("");
   const [negativ, setNegativ] = useState("");
+  const [baseId, setBaseId] = useState(null);
   const [refIds, setRefIds] = useState([]);
   const [format, setFormat] = useState("9:16");
 
@@ -56,17 +57,20 @@ export default function PromptStudio() {
   });
   const sets = (setDaten ?? []).filter((s) => s?.name);
 
+  const bildAnzahl = (baseId ? 1 : 0) + refIds.length;
+
   const { data: kosten } = useQuery({
-    queryKey: ["kosten", model, resolution, refIds.length],
-    enabled: Boolean(model) && refIds.length > 0,
-    queryFn: () => estimateRun({ data: { model, resolution, images: Math.max(1, refIds.length) } }),
+    queryKey: ["kosten", model, resolution, bildAnzahl],
+    enabled: Boolean(model) && bildAnzahl > 0,
+    queryFn: () => estimateRun({ data: { model, resolution, images: Math.max(1, bildAnzahl) } }),
   });
   const preis = kosten?.credits ?? kosten?.credits_estimate ?? kosten?.estimate ?? kosten?.usd ?? null;
 
-  const bauen = ({ prompt: p, negativ: n, refIds: ids, format: f }) => {
+  const bauen = ({ prompt: p, negativ: n, base, refs, format: f }) => {
     setPrompt(p ?? "");
     setNegativ(n ?? "");
-    setRefIds(Array.isArray(ids) ? ids : []);
+    setBaseId(base ?? null);
+    setRefIds(Array.isArray(refs) ? refs.filter((id) => id && id !== base) : []);
     setFormat(f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
     setErgebnis(null);
@@ -74,10 +78,17 @@ export default function PromptStudio() {
     setZuPerson("");
   };
 
+  const laden = async (id) => {
+    const satz = await base44.entities.ImageAsset.get(id).catch(() => null);
+    if (!satz) return null;
+    const bild = await assetForEditor(satz).catch(() => null);
+    return bild?.dataUrl || null;
+  };
+
   const senden = async () => {
     if (!prompt || busy) return;
-    if (!refIds.length) {
-      setFehler("Ohne Referenzbild geht es nicht. Wähle eine Person und ein Bild.");
+    if (!baseId) {
+      setFehler("Ohne ihr Basisbild geht es nicht. Wähle eine Person und ein Bild von ihr.");
       return;
     }
     setBusy(true);
@@ -86,22 +97,22 @@ export default function PromptStudio() {
     setGespeichert(null);
     setZuPerson("");
     try {
-      const daten = [];
-      for (const id of refIds.slice(0, 12)) {
-        const satz = await base44.entities.ImageAsset.get(id).catch(() => null);
-        if (!satz) continue;
-        const bild = await assetForEditor(satz).catch(() => null);
-        if (bild?.dataUrl) daten.push(bild.dataUrl);
+      const basis = await laden(baseId);
+      if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
+
+      const refDaten = [];
+      for (const id of refIds.filter((x) => x !== baseId).slice(0, 11)) {
+        const daten = await laden(id);
+        if (daten) refDaten.push(daten);
       }
-      if (!daten.length) throw new Error("Referenzbilder ließen sich nicht laden.");
 
       const antwort = await editImage({
         data: {
           model,
           prompt: prompt.slice(0, 33000),
           negative: mitNegativ ? negativ.slice(0, 2000) : "",
-          base: daten[0],
-          references: daten.slice(1),
+          base: basis,
+          references: refDaten,
           aspect: format,
           resolution,
         },
@@ -220,6 +231,10 @@ export default function PromptStudio() {
             </label>
 
             <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-slate-400">
+              <span className={baseId ? "text-slate-500" : "text-amber-600"}>
+                {baseId ? "1 Basis" : "keine Basis"}
+              </span>
+              <span>·</span>
               <span>{refIds.length} Referenzen</span>
               <span>·</span>
               <span>{format}</span>
@@ -235,7 +250,7 @@ export default function PromptStudio() {
           <button
             type="button"
             onClick={senden}
-            disabled={busy || !prompt}
+            disabled={busy || !prompt || !baseId}
             className="flex shrink-0 items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
