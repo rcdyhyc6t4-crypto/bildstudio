@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
-  AKTE, AUSDRUCK, CAMS, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
+  AKTE, AUSDRUCK, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
   allein as istAllein, buildNeg, buildPrompt, camId, fehltListe, formatFuer, haltungenFuer,
   kamerasFuer, kamerasSortiert, leereWahl, nachziehen, orteFuer, pruefe, quellenFuer,
   refIds as refIdsVon, tiefenFuer, toyLoch, toysFuer, werkzeugArt,
@@ -44,7 +44,7 @@ const holeBilder = async (ids) => {
 };
 
 const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const BEHALTEN = ["quelle", "kopf", "ausdruck", "sperma", "squirt", "bilder", "meine", "sieSet", "erSet"];
+const BEHALTEN = ["ausdruck", "sperma", "squirt", "bilder", "meine", "sieSet", "erSet"];
 const passtSpielart = (a, allein) => (allein ? a.solo === true : a.solo !== true);
 
 function Feld({ nummer, titel, hinweis, children }) {
@@ -127,7 +127,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
     () => (wahl.akt ? haltungenFuer(wahl.ort, wahl.akt) : []),
     [wahl.ort, wahl.akt]
   );
-  const tiefen = useMemo(() => tiefenFuer(wahl.akt, wahl.toy), [wahl.akt, wahl.toy]);
+  const tiefen = useMemo(() => (akt?.tiefe ? tiefenFuer(wahl.akt, wahl.toy) : []), [wahl.akt, wahl.toy, akt?.tiefe]);
   const toys = useMemo(() => {
     if (!wahl.akt) return [];
     return toysFuer(werkzeug === "toy" ? akt?.loch : toyLoch(wahl.akt));
@@ -141,13 +141,16 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
   const cams = useMemo(
     () =>
       wahl.akt
-        ? kamerasSortiert(kamerasFuer(wahl.akt, wahl.ort, wahl.haltung, wahl.kopf), wahl.haltung)
+        ? kamerasSortiert(
+            kamerasFuer(wahl.akt, wahl.ort, wahl.haltung, wahl.kopf, wahl.quelle, allein),
+            wahl.haltung
+          )
         : [],
-    [wahl.akt, wahl.ort, wahl.haltung, wahl.kopf]
+    [wahl.akt, wahl.ort, wahl.haltung, wahl.kopf, wahl.quelle, allein]
   );
   const gruppen = useMemo(() => [...new Set(cams.map((c) => c.gruppe))], [cams]);
-  const kopfListe = KOPF;
   const sichtbar = alleHaltungen ? haltungen : haltungen.slice(0, MAX_HALTUNG);
+  const kopfMoeglich = !allein && Number(wahl.quelle) !== 1;
 
   // ---------- Personen ----------
   const { data: setDaten } = useQuery({
@@ -205,25 +208,15 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
     qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
   };
 
-  // ---------- Aufräumen ----------
+  // ---------- Aufräumen: alles in nachziehen ----------
   useEffect(() => {
     setWahl((w) => {
-      const next = { ...w };
-      if (!w.akt || !AKTE.some((a) => a.id === w.akt)) {
-        next.akt = null;
-        next.haltung = null;
-        next.toy = null;
-      }
-      if (w.haltung && !haltungen.some((h) => h.id === w.haltung)) next.haltung = null;
-      if (w.toy && !toys.some((t) => t.id === w.toy)) next.toy = null;
-      if (w.cam && !cams.some((c) => c.id === w.cam)) next.cam = cams[0]?.id ?? "ich_koerper";
-      if (!cams.length) next.cam = "ich_koerper";
-      Object.assign(next, nachziehen(next) ?? {});
+      const next = nachziehen(w);
       for (const feld of BEHALTEN) if (w[feld] !== undefined) next[feld] = w[feld];
       return gleich(next, w) ? w : next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wahl.akt, wahl.ort, wahl.quelle, wahl.toy, wahl.haltung, wahl.kopf, wahl.spielart, cams.length, haltungen.length, toys.length, tiefen.length]);
+  }, [wahl.akt, wahl.ort, wahl.quelle, wahl.toy, wahl.haltung, wahl.kopf, wahl.spielart, wahl.tiefe, wahl.anzahl, wahl.cam]);
 
   // ---------- Ergebnis ----------
   const roh = useMemo(() => buildPrompt(wahl), [wahl]);
@@ -327,7 +320,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
         </Feld>
       ) : null}
 
-      {wahl.akt && (tiefen.length || toys.length) ? (
+      {wahl.akt && (tiefen.length || toys.length || werkzeug === "finger") ? (
         <Feld
           nummer="5"
           titel="Tiefe und Toy"
@@ -353,11 +346,14 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
           ) : null}
           {werkzeug === "finger" ? (
             <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-slate-200 pt-1.5">
-              {[1, 2].map((n) => (
-                <Chip key={n} aktiv={wahl.anzahl === n} onClick={() => setz({ anzahl: n })}>
-                  {n === 1 ? "ein Finger" : "zwei Finger"}
-                </Chip>
-              ))}
+              {FINGER.filter((f) => f.wer === (akt?.hand === "sie" ? "sie" : "er") && f.loch === (akt?.loch === "a" ? "a" : "v"))
+                .map((f) => f.max)
+                .filter((n, i, arr) => arr.indexOf(n) === i)
+                .map((n) => (
+                  <Chip key={n} aktiv={wahl.anzahl === n} onClick={() => setz({ anzahl: n })}>
+                    {n === 1 ? "ein Finger" : "zwei Finger"}
+                  </Chip>
+                ))}
               {[["l", "links"], ["r", "rechts"]].map(([id, label]) => (
                 <Chip key={id} aktiv={wahl.hand === id} onClick={() => setz({ hand: id })}>
                   {label}
@@ -418,34 +414,34 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
           </div>
 
           {!allein ? (
-            <>
-              <div>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Du</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {maenner.map((s) => (
-                    <Chip
-                      key={s.id}
-                      aktiv={wahl.erSet?.id === s.id}
-                      onClick={() => setWahl((w) => ({ ...w, erSet: w.erSet?.id === s.id ? null : s, meine: [] }))}
-                    >
-                      {s.name}
-                    </Chip>
-                  ))}
-                  {!maenner.length ? <span className="text-[11px] text-slate-400">kein eigener Satz</span> : null}
-                </div>
+            <div>
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Du</p>
+              <div className="flex flex-wrap gap-1.5">
+                {maenner.map((s) => (
+                  <Chip
+                    key={s.id}
+                    aktiv={wahl.erSet?.id === s.id}
+                    onClick={() => setWahl((w) => ({ ...w, erSet: w.erSet?.id === s.id ? null : s, meine: [] }))}
+                  >
+                    {s.name}
+                  </Chip>
+                ))}
+                {!maenner.length ? <span className="text-[11px] text-slate-400">kein eigener Satz</span> : null}
               </div>
+            </div>
+          ) : null}
 
-              <div>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Dein Kopf</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {kopfListe.map((k) => (
-                    <Chip key={k.id} aktiv={wahl.kopf === k.id} onClick={() => setz({ kopf: k.id })}>
-                      {k.label}
-                    </Chip>
-                  ))}
-                </div>
+          {kopfMoeglich ? (
+            <div>
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">Dein Kopf</p>
+              <div className="flex flex-wrap gap-1.5">
+                {KOPF.map((k) => (
+                  <Chip key={k.id} aktiv={wahl.kopf === k.id} onClick={() => setz({ kopf: k.id })}>
+                    {k.label}
+                  </Chip>
+                ))}
               </div>
-            </>
+            </div>
           ) : null}
 
           <div>
@@ -565,12 +561,11 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
       </Feld>
 
       <Feld nummer="10" titel="Prompt">
-        {fehlt.length ? (
-          <p className="mb-1.5 text-[11px] text-amber-700">Es fehlt: {fehlt.join(", ")}</p>
-        ) : null}
+        {fehlt.length ? <p className="mb-1.5 text-[11px] text-amber-700">Es fehlt: {fehlt.join(", ")}</p> : null}
         {geprueft.ergaenzt?.length ? (
           <p className="mb-1.5 text-[11px] text-slate-400">ergänzt: {geprueft.ergaenzt.join(", ")}</p>
         ) : null}
+        {geprueft.hinweis ? <p className="mb-1.5 text-[11px] text-amber-700">{geprueft.hinweis}</p> : null}
 
         <details className="rounded border border-slate-200 bg-slate-50">
           <summary className="flex cursor-pointer items-center justify-between px-2 py-1 text-[11px] text-slate-500">
