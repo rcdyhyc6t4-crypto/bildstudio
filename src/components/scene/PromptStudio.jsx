@@ -9,7 +9,7 @@ import { base44 } from "@/api/base44Client";
 import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
-import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
+import { editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 import * as L from "@/lib/promptNeu";
 
@@ -83,11 +83,9 @@ export default function PromptStudio() {
   const { data: kosten } = useQuery({
     queryKey: ["kosten", model, resolution, refIds.length],
     enabled: Boolean(model) && refIds.length > 0,
-    queryFn: () =>
-      estimateRun({ data: { model, resolution, images: Math.max(1, refIds.length) } }),
+    queryFn: () => estimateRun({ data: { model, resolution, images: Math.max(1, refIds.length) } }),
   });
-  const preis =
-    kosten?.credits_estimate ?? kosten?.credits ?? kosten?.estimate ?? kosten?.usd ?? null;
+  const preis = kosten?.credits_estimate ?? kosten?.credits ?? kosten?.estimate ?? kosten?.usd ?? null;
 
   const bauen = ({ prompt: p, negativ: n, refIds: ids, format: f }) => {
     setPrompt(p ?? "");
@@ -174,21 +172,19 @@ export default function PromptStudio() {
   };
 
   return (
-    <div className="grid h-[calc(100vh-4rem)] min-h-0 grid-cols-1 gap-3 p-3 lg:grid-cols-[minmax(340px,420px)_1fr]">
-      {/* links: der Baukasten */}
-      <div className="min-h-0 rounded-xl border border-white/10 bg-black/30 p-2">
+    <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 gap-3 bg-slate-100 p-3 lg:grid-cols-[minmax(340px,420px)_1fr]">
+      <div className="min-h-0 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
         <PromptBaukasten wahl={wahl} setWahl={setWahl} onBuild={bauen} />
       </div>
 
-      {/* rechts: Ausgabe */}
-      <div className="flex min-h-0 flex-col gap-2 rounded-xl border border-white/10 bg-black/30 p-3">
+      <div className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-[11px] text-white/50">
+          <label className="flex flex-col gap-1 text-[11px] text-slate-500">
             Modell
             <select
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              className="rounded-md border border-white/15 bg-black/50 px-2 py-1 text-xs text-white/80"
+              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
             >
               {modelle.length ? (
                 modelle.map((m) => (
@@ -202,12 +198,12 @@ export default function PromptStudio() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-[11px] text-white/50">
+          <label className="flex flex-col gap-1 text-[11px] text-slate-500">
             Auflösung
             <select
               value={resolution}
               onChange={(e) => setResolution(e.target.value)}
-              className="rounded-md border border-white/15 bg-black/50 px-2 py-1 text-xs text-white/80"
+              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
             >
               {stufen.length
                 ? stufen.map((s) => (
@@ -223,24 +219,24 @@ export default function PromptStudio() {
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 pb-1 text-[11px] text-white/50">
+          <label className="flex items-center gap-1.5 pb-1 text-[11px] text-slate-500">
             <input
               type="checkbox"
               checked={mitNegativ}
               onChange={(e) => setMitNegativ(e.target.checked)}
-              className="h-3.5 w-3.5 accent-emerald-400"
+              className="h-3.5 w-3.5 accent-emerald-600"
             />
             Negative mitgeben
           </label>
 
-          <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-white/40">
+          <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-slate-400">
             <span>{refIds.length} Referenzen</span>
             <span>·</span>
             <span>{format}</span>
             {preis != null ? (
               <>
                 <span>·</span>
-                <span className="text-white/60">ca. {String(preis)}</span>
+                <span className="text-slate-600">ca. {String(preis)}</span>
               </>
             ) : null}
           </div>
@@ -250,14 +246,14 @@ export default function PromptStudio() {
           type="button"
           onClick={senden}
           disabled={busy || !prompt}
-          className="flex items-center justify-center gap-2 rounded-md border border-emerald-400/50 bg-emerald-400/15 px-3 py-2 text-sm font-semibold text-emerald-100 disabled:opacity-40"
+          className="flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {busy ? "läuft" : "Bild erzeugen"}
         </button>
 
         {fehler ? (
-          <p className="rounded border border-rose-400/30 bg-rose-400/10 px-2 py-1.5 text-[11px] text-rose-200">
+          <p className="rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">
             {fehler}
           </p>
         ) : null}
@@ -268,10 +264,10 @@ export default function PromptStudio() {
               <button
                 type="button"
                 onClick={() => setGross(true)}
-                className="relative block w-full overflow-hidden rounded-lg border border-white/15"
+                className="relative block w-full overflow-hidden rounded-lg border border-slate-200"
               >
                 <img src={ergebnis.image} alt="Ergebnis" className="max-h-[52vh] w-full object-contain" />
-                <span className="absolute right-2 top-2 rounded bg-black/60 p-1 text-white/80">
+                <span className="absolute right-2 top-2 rounded bg-white/80 p-1 text-slate-700 shadow">
                   <Maximize2 className="h-3.5 w-3.5" />
                 </span>
               </button>
@@ -281,7 +277,7 @@ export default function PromptStudio() {
                   type="button"
                   onClick={speichern}
                   disabled={Boolean(gespeichert)}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-white/70 disabled:opacity-40"
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40"
                 >
                   {gespeichert ? "gespeichert" : "in die Bibliothek"}
                 </button>
@@ -289,7 +285,7 @@ export default function PromptStudio() {
                 <select
                   value={zuPerson}
                   onChange={(e) => setZuPerson(e.target.value)}
-                  className="rounded-md border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-white/70"
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600"
                 >
                   <option value="">Person wählen…</option>
                   {sets.map((s) => (
@@ -303,7 +299,7 @@ export default function PromptStudio() {
                   type="button"
                   onClick={merken}
                   disabled={!zuPerson}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-white/70 disabled:opacity-40"
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40"
                 >
                   als Referenz zuordnen
                 </button>
@@ -311,24 +307,24 @@ export default function PromptStudio() {
                 <button
                   type="button"
                   onClick={() => setErgebnis(null)}
-                  className="ml-auto flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-[11px] text-white/40"
+                  className="ml-auto flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-400"
                 >
                   <Trash2 className="h-3 w-3" /> verwerfen
                 </button>
               </div>
 
               {gespeichert ? (
-                <p className="text-[11px] text-emerald-200/70">In der Bibliothek abgelegt.</p>
+                <p className="text-[11px] text-emerald-700">In der Bibliothek abgelegt.</p>
               ) : null}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-white/10 text-[11px] text-white/30">
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400">
               {busy ? "Bild wird gerechnet…" : "noch kein Bild"}
             </div>
           )}
 
           {prompt ? (
-            <p className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-[10px] leading-snug text-white/35">
+            <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-400">
               {prompt.length}/{GRENZE} Zeichen im Prompt
             </p>
           ) : null}
@@ -337,13 +333,13 @@ export default function PromptStudio() {
 
       {gross && ergebnis ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           onClick={() => setGross(false)}
         >
           <img
             src={ergebnis.image}
             alt="Ergebnis groß"
-            className="max-h-[92vh] max-w-full rounded-lg border border-white/20 object-contain"
+            className="max-h-[92vh] max-w-full rounded-lg border border-white/40 bg-white object-contain"
           />
         </div>
       ) : null}
