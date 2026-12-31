@@ -1,5 +1,5 @@
 // src/components/scene/PromptBaukasten.jsx
-// Reihenfolge: Wer, was passiert, wo, Stellung, Tiefe, Aufnahme, Winkel,
+// Reihenfolge: Wer, was passiert, wo, Stellung, Tiefe, Aufnahme, Standpunkt,
 // Bildinhalt, Referenzen, Prompt. Es erscheint nur, was zur Handlung passt.
 
 import { useEffect, useMemo, useState } from "react";
@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
-  AKTE, AUSDRUCK, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
+  AKTE, AUSDRUCK, CAMS, FINGER, GRENZE, KOPF, NEG_MAX, QUELLEN, SPERMA, SPIELARTEN, SQUIRT,
   allein as istAllein, buildNeg, buildPrompt, camId, fehltListe, formatFuer, haltungenFuer,
   kamerasFuer, kamerasSortiert, leereWahl, nachziehen, orteFuer, pruefe, quellenFuer,
   refIds as refIdsVon, tiefenFuer, toyLoch, toysFuer, werkzeugArt,
@@ -46,6 +46,7 @@ const holeBilder = async (ids) => {
 const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const BEHALTEN = ["ausdruck", "sperma", "squirt", "bilder", "meine", "sieSet", "erSet"];
 const passtSpielart = (a, allein) => (allein ? a.solo === true : a.solo !== true);
+const GRUPPEN_ORDNUNG = [...new Set(CAMS.map((c) => c.gruppe))];
 
 function Feld({ nummer, titel, hinweis, children }) {
   return (
@@ -138,6 +139,8 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
     return QUELLEN.filter((q) => erlaubt.includes(q.id));
   }, [wahl.akt, wahl.spielart]);
 
+  const quelleAktuell = QUELLEN.find((q) => q.id === Number(wahl.quelle));
+
   const cams = useMemo(
     () =>
       wahl.akt
@@ -148,7 +151,10 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
         : [],
     [wahl.akt, wahl.ort, wahl.haltung, wahl.kopf, wahl.quelle, allein]
   );
-  const gruppen = useMemo(() => [...new Set(cams.map((c) => c.gruppe))], [cams]);
+  const gruppen = useMemo(
+    () => GRUPPEN_ORDNUNG.filter((g) => cams.some((c) => c.gruppe === g)),
+    [cams]
+  );
   const sichtbar = alleHaltungen ? haltungen : haltungen.slice(0, MAX_HALTUNG);
   const kopfMoeglich = !allein && Number(wahl.quelle) !== 1;
 
@@ -365,7 +371,7 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
       ) : null}
 
       {wahl.akt ? (
-        <Feld nummer="6" titel="Wie wird aufgenommen">
+        <Feld nummer="6" titel="Wie wird aufgenommen" hinweis="Die Aufnahme legt fest, welche Standpunkte möglich sind.">
           <div className="flex flex-wrap gap-1.5">
             {quellen.map((q) => (
               <Chip key={q.id} aktiv={wahl.quelle === q.id} onClick={() => setz({ quelle: q.id })}>
@@ -377,7 +383,11 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
       ) : null}
 
       {wahl.akt ? (
-        <Feld nummer="7" titel="Aus welchem Winkel" hinweis={`Format: ${format}`}>
+        <Feld
+          nummer="7"
+          titel="Aus welchem Standpunkt"
+          hinweis={`${quelleAktuell?.label || "offen"} · Format ${format}`}
+        >
           {gruppen.map((gruppe) => (
             <div key={gruppe} className="mb-1.5 last:mb-0">
               <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">{gruppe}</p>
@@ -392,6 +402,11 @@ export default function PromptBaukasten({ wahl: wahlAussen, setWahl: setWahlAuss
               </div>
             </div>
           ))}
+          {!cams.length ? (
+            <span className="text-[11px] text-slate-400">
+              für diese Aufnahme keiner, Aufnahme wechseln
+            </span>
+          ) : null}
         </Feld>
       ) : null}
 
