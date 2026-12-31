@@ -1,7 +1,7 @@
 // src/lib/promptNeu.js
 // Daten, Regeln, Prompt-Bau, Vorschau, Pruefung.
-// Reihenfolge: Kamera, Format, Personen, Mass, Gesicht, Ort, Handlung,
-// Stellung, Haende, Referenzen, Motiv, Fluessigkeit. Gekuerzt wird nur am Ende.
+// Reihenfolge: Kamera, Format, Personen, Ort, Handlung, Stellung, Tiefe,
+// Gesicht, Ausdruck, Haende, Referenzen, Motiv, Fluessigkeit. Gekuerzt wird nur am Ende.
 
 export const GRENZE = 1000;
 export const NEG_MAX = 600;
@@ -36,8 +36,10 @@ export const kurz = (text, max = 90) => {
 };
 
 export const SPIELARTEN = [
-  { id: "allein", label: "Sie allein" },
-  { id: "paar", label: "Ich beide" },
+  { id: "allein", label: "Sie alleine" },
+  { id: "bei_mir", label: "Sie bei mir" },
+  { id: "bei_ihr", label: "Ich bei ihr" },
+  { id: "beide", label: "Wir beide" },
 ];
 export const spielarten = SPIELARTEN;
 export const spielartenFuer = SPIELARTEN;
@@ -46,11 +48,18 @@ export const QUELLEN = [
   { id: 1, label: "Ich nehme auf" },
   { id: 2, label: "Handy steht" },
   { id: 3, label: "Sie nimmt auf" },
+  { id: 4, label: "Ein Dritter nimmt auf" },
 ];
 
-export const allein = (wahl) => (wahl?.spielart || (wahl?.erSet ? "paar" : "allein")) === "allein";
+export const allein = (wahl) => wahl?.spielart === "allein";
 export const alleinPov = () => false;
 export const camId = (wahl) => wahl?.cam || wahl?.kamera || "ich_koerper";
+
+const RICHTUNG = {
+  bei_mir: "at his place, his room, his things around",
+  bei_ihr: "at her place, her room, her things around",
+  beide: "",
+};
 
 export const refsAusSet = (wahl) =>
   allein(wahl) ? [...(wahl?.sieSet?.ref_ids || [])] : [...(wahl?.sieSet?.ref_ids || []), ...(wahl?.meine || [])];
@@ -58,16 +67,17 @@ export const refsAusSet = (wahl) =>
 export const oeffnungVon = (akt) => {
   const id = typeof akt === "string" ? akt : akt?.id;
   if (!id) return null;
-  if (["selbst", "present", "plug", "sperma_mund", "sperma_bauch", "sperma_brust", "sperma_gesicht"].includes(id)) return null;
+  if (["selbst", "present", "plug", "sperma_mund", "sperma_bauch", "sperma_brust", "sperma_gesicht", "creampie"].includes(id)) return null;
   return id.endsWith("_a") ? "a" : id.endsWith("_v") ? "v" : null;
 };
 
+// Handlungen ohne eigenes Loch bleiben immer stehen, nur gleiche Loecher fallen weg.
 export const ohneGleicheOeffnung = (liste, akt) => {
   const o = oeffnungVon(akt);
   if (!o) return liste;
   return liste.filter((e) => {
     const eo = oeffnungVon(e);
-    return eo !== o && eo !== null;
+    return eo === null || eo !== o;
   });
 };
 
@@ -87,6 +97,18 @@ export const NEGALLEIN = [
   "no male leg",
   "no second person",
   "no penis in frame",
+  "no hand without an owner",
+];
+
+export const NEGANATOMIE = [
+  "no three arms",
+  "no three legs",
+  "no extra limb",
+  "no merged legs",
+  "no two heads",
+  "no extra fingers",
+  "no missing fingers",
+  "no extra penis",
   "no hand without an owner",
 ];
 
@@ -130,7 +152,7 @@ export const NEGPENIS = [
 ];
 
 export const NEGACHSE = ["no twisted torso", "no head turned backwards", "no impossible hip angle"];
-export const NEGARM = ["no arm through the body", "no third arm", "no hand without an owner"];
+export const NEGARM = ["no arm through the body", "no third arm"];
 
 export const NEGTOY = [
   "no toy held in the hand instead of inserted",
@@ -209,6 +231,10 @@ export const ORTE = [
   { id: "wiese", label: "Wiese", k: ["lie", "vier"], text: "on a blanket in the grass" },
   { id: "treppe", label: "Treppe", k: ["sitz", "kante"], text: "on a stair step" },
   { id: "auto", label: "Auto", k: ["sitz", "lie"], text: "on the back seat of a car, door open" },
+  { id: "strand", label: "Strand", k: ["lie", "vier", "steh"], text: "on a towel on the sand, dunes behind, low evening light" },
+  { id: "wald", label: "Wald", k: ["lie", "vier", "steh", "wand"], text: "on a blanket on the forest floor, trunks around, dappled light, a tree trunk at her back" },
+  { id: "feld", label: "Feld", k: ["lie", "vier", "steh"], text: "on a blanket in tall grass, open sky, late afternoon" },
+  { id: "garten", label: "Garten, Liege", k: ["lie", "vier", "sitz", "kante"], text: "on a garden lounger, hedge behind, warm evening light" },
 ];
 
 export const CAMS = [
@@ -302,6 +328,12 @@ export const D_FINGER = [
   { id: "ganz", label: "ganz", text: "fingers all the way in, knuckles at the entrance" },
 ];
 
+export const D_LECKEN = [
+  { id: "rand", label: "Zunge am Rand", text: "the flat tongue on the outer labia, wet" },
+  { id: "klit", label: "Zunge an der Klitoris", text: "the tongue tip on her clitoris, lips around it" },
+  { id: "innen", label: "Zunge im Eingang", text: "the tongue pushed into her entrance, nose at her mound" },
+];
+
 export const D_PLUG = [
   { id: "anreiben", label: "anreiben", text: "the plug resting at the entrance" },
   { id: "halb", label: "halb", text: "the plug halfway in, the base still outside" },
@@ -362,7 +394,7 @@ export const AKTE = [
   { id: "vaginal", label: "Du fickst sie", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand", "auto"], loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
   { id: "anal", label: "Du fickst sie anal", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "vier", "steh", "wand"], loch: "a", werkzeug: "penis", tiefe: true, text: "his penis enters her anus" },
   { id: "blasen", label: "Sie bläst dich", solo: false, k: ["lie", "kante", "sitz", "sitz_hoch", "steh", "wand"], loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "she takes his penis in her mouth, lips sealed behind the glans" },
-  { id: "lecken", label: "Du leckst sie", solo: false, k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "mund", mund: "er", text: "his mouth on her vulva, tongue flat on the clitoris" },
+  { id: "lecken", label: "Du leckst sie", solo: false, k: ["lie", "kante", "sitz", "vier", "steh"], loch: "v", werkzeug: "mund", mund: "er", tiefe: true, text: "his mouth on her vulva, tongue flat on the clitoris" },
   { id: "lecken_fingern", label: "Du leckst und fingerst sie", solo: false, k: ["lie", "kante", "steh"], loch: "v", werkzeug: "mund", mund: "er", hand: "er", tiefe: true, text: "his tongue on her clitoris while two fingers are inside her" },
   { id: "neunundsechzig", label: "69", solo: false, k: ["lie", "kante"], loch: "v", werkzeug: "mund", mund: "beide", text: "she lies on top of him, his mouth at her vulva, her mouth at his shaft" },
   { id: "handjob", label: "Sie wichst dich", solo: false, k: ["lie", "kante", "sitz", "steh"], loch: "m", werkzeug: "hand", hand: "sie", text: "her fist closed around his shaft, slow strokes" },
@@ -526,7 +558,7 @@ export const quellenFuer = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const raus = [];
   if (!a || a.hand !== "sie") raus.push(1);
-  raus.push(2);
+  raus.push(2, 4);
   if (!a || a.mund !== "sie") raus.push(3);
   return raus;
 };
@@ -547,7 +579,7 @@ export const tiefenFuer = (akt, toy) => {
     return a.id === "plug" ? D_PLUG : D_DILDO;
   }
   if (a.werkzeug === "penis") return D_PENIS;
-  if (a.werkzeug === "mund") return a.id === "blasen" ? D_MUND : D_FINGER;
+  if (a.werkzeug === "mund") return a.id === "blasen" ? D_MUND : D_LECKEN;
   if (a.werkzeug === "finger") return D_FINGER;
   return [];
 };
@@ -678,7 +710,7 @@ const personenText = (wahl) => {
 };
 
 export const leereWahl = () => ({
-  spielart: "allein",
+  spielart: "beide",
   sieSet: null,
   erSet: null,
   bilder: [],
@@ -735,9 +767,10 @@ export const vorschauText = (wahl) => {
   const ort = ORTE.find((o) => o.id === wahl?.ort);
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const h = haltungVon(wahl?.haltung);
+  const art = SPIELARTEN.find((s) => s.id === wahl?.spielart);
   const zeilen = [];
   zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
-  zeilen.push(`Personen: ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? " allein, kein Mann" : ` und ${wahl?.erSet?.name || "du"}`}`);
+  zeilen.push(`Personen: ${art?.label || "offen"} – ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? ", kein Mann" : ` und ${wahl?.erSet?.name || "du"}`}`);
   zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
   zeilen.push(`Maß: ${allein(wahl) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
@@ -750,6 +783,7 @@ export const vorschauText = (wahl) => {
   if (wahl?.ausdruck) zeilen.push(`Ausdruck: ${AUSDRUCK.find((x) => x.id === wahl.ausdruck)?.label || "offen"}`);
   if (wahl?.squirt) zeilen.push(`Squirt: ${SQUIRT.find((x) => x.id === wahl.squirt)?.label || "offen"}`);
   if (!allein(wahl) && wahl?.sperma) zeilen.push(`Sperma: ${SPERMA.find((x) => x.id === wahl.sperma)?.label || "offen"}`);
+  zeilen.push(`Gesicht: ${gesichtLage(wahl)}`);
   return zeilen;
 };
 
@@ -759,6 +793,15 @@ export const AUSDRUCK = [
   { id: "konzentriert", label: "konzentriert", text: "brows drawn, lips pressed, eyes down at the contact point" },
   { id: "vertraeumt", label: "verträumt", text: "eyes half closed, soft lips, dreamy look" },
   { id: "blick", label: "Blick in die Linse", text: "eyes locked into the lens" },
+  { id: "orgasmus", label: "Orgasmus", text: "she is coming, mouth open, eyes squeezed shut, brows drawn, jaw slack, flush across her chest" },
+  { id: "kurz_davor", label: "kurz davor", text: "right at the edge, eyes screwed shut, breath held, body tense" },
+  { id: "stoehnen", label: "stöhnen", text: "mouth open in a moan, eyes half closed" },
+  { id: "atem", label: "schwer atmen", text: "lips parted, breathing hard through the mouth" },
+  { id: "verbissen", label: "verbissen", text: "teeth together, jaw tight, eyes fixed on one point" },
+  { id: "lippe", label: "Lippe zwischen den Zähnen", text: "lower lip caught between her teeth, eyes narrowed" },
+  { id: "augen_zu", label: "Augen geschlossen", text: "eyes closed, face loose, mouth slightly open" },
+  { id: "augen_rollen", label: "Augen verdreht", text: "eyes rolled back, lids low, mouth open" },
+  { id: "erschoepft", label: "erschöpft", text: "spent, eyes heavy, mouth open, a strand of hair stuck to her cheek" },
 ];
 
 export const ausdruckSatz = (id) => AUSDRUCK.find((a) => a.id === id)?.text || "";
@@ -789,13 +832,14 @@ export const buildPrompt = (wahl) => {
   teile.push(kameraText(wahl));
   teile.push(FORMAT[formatFuer(camId(wahl))]);
   teile.push(personenText(wahl));
+  if (!allein(wahl) && RICHTUNG[wahl?.spielart]) teile.push(RICHTUNG[wahl?.spielart]);
   if (!allein(wahl)) teile.push(PENIS_MASS);
-  teile.push(`face: ${gesichtsEnglisch(wahl)}`);
-  if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   if (ort) teile.push(ort.text);
   if (a) teile.push(kontaktSatz(wahl));
   if (h) teile.push(h.text);
 
+  teile.push(`face: ${gesichtsEnglisch(wahl)}`);
+  if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   teile.push(haendeText(wahl));
   teile.push(refsText(wahl));
   teile.push((allein(wahl) ? MOTIV_ALLEIN : MOTIV_FEST).join(", "));
@@ -809,7 +853,7 @@ export const buildPrompt = (wahl) => {
 export const buildNeg = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const h = haltungVon(wahl?.haltung);
-  const liste = [...(allein(wahl) ? NEGALLEIN : NEGEINZEL)];
+  const liste = [...(allein(wahl) ? NEGALLEIN : NEGEINZEL), ...NEGANATOMIE];
 
   if (wahl?.akt === "neunundsechzig") liste.push(...NEGKOPF);
   if (a?.werkzeug === "penis" && a?.tiefe) liste.push(...NEGEINFUHR);
@@ -827,12 +871,13 @@ export const buildNeg = (wahl) => {
   if (wahl?.ausdruck) liste.push(...NEGAUSDRUCK);
   if (wahl?.squirt) liste.push(...NEGSQUIRT);
   if (!allein(wahl) && wahl?.sperma) liste.push(...NEGSPERMA);
-  liste.push(...NEGACHSE, ...NEGARM);
+  liste.push(...NEGACHSE, ...NEGARM, ...ART_NEG, ...ACHSE_NEG, ...ANSCHNITT_NEG);
 
   liste.push(`format ${formatFuer(camId(wahl))}`);
   if (h?.gesicht === "pflicht") liste.push(...NEGGESICHT);
   if (wahl?.quelle === 1) liste.push("no visible phone", "no hand of a third person");
   if (wahl?.quelle === 2) liste.push("no hand holding the camera");
+  if (wahl?.quelle === 4) liste.push("no phone in frame", "no arm of the camera person");
 
   return schneideListe(liste, NEG_MAX).join(", ");
 };
