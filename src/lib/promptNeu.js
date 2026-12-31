@@ -58,14 +58,8 @@ export const KOPF = [
 ];
 export const kopfSatz = (id) => KOPF.find((k) => k.id === id)?.text || "";
 
-const KOPF_CAMS = {
-  sichtbar: ["handy_vorn", "handy_neben", "sie_handy", "fern_raum", "fern_tuer", "fern_spiegel"],
-  verdeckt: ["ich_koerper", "ich_nah", "ich_detail", "ich_hinten", "ich_oben_fuss", "handy_hinten", "fern_raum", "fern_tuer", "fern_spiegel"],
-};
-
 export const allein = (wahl) => wahl?.spielart === "allein";
 export const alleinPov = () => false;
-export const camId = (wahl) => wahl?.cam || wahl?.kamera || "ich_koerper";
 
 const RICHTUNG = {
   bei_mir: "at his place, his room, his things around",
@@ -216,10 +210,21 @@ export const ART_NEG = ["no wrong hole", "no second act"];
 export const ACHSE_NEG = ["no wrong angle"];
 export const ANSCHNITT_NEG = ["no cropped limbs", "no cut off head"];
 
+// Kein Geraet im Bild, egal welcher Standpunkt.
+export const NEGQUELLE = {
+  1: ["no visible phone", "no hand holding a camera", "no tripod", "no visible mount"],
+  2: ["no hand holding the camera", "no phone in frame", "no tripod", "no visible mount"],
+  3: ["no phone in frame", "no arm of a second person", "no tripod"],
+  4: ["no phone in frame", "no arm of the camera person", "no tripod", "no visible mount"],
+  5: ["no phone in frame", "no eye contact", "no posed framing", "no centred composition", "no tripod"],
+};
+
 export const PENIS_MASS =
   "his penis about 17 cm erect, a little longer than a smartphone, girth average, not thick, glans proportionate to the shaft";
 
 export const PENIS_MASS_TEXT = "etwa 17 cm, etwas länger als ein Handy, normaler Umfang";
+
+export const POV_KOERPER = "his lower body stays in frame, thighs and belly at the lower edge";
 
 export const MOTIV_FEST = [
   "amateur photo, real skin with pores and small flaws",
@@ -257,74 +262,110 @@ export const ORTE = [
   { id: "garten", label: "Garten, Liege", k: ["lie", "vier", "sitz", "kante"], text: "on a garden lounger, hedge behind, warm evening light" },
 ];
 
+// Standpunkte. Reine Positionen, keine Technik. Im Bild nur sie, der
+// Hintergrund und die Handlung.
 export const CAMS = [
-  { id: "ich_koerper", label: "über meinen Körper", gruppe: "Ich filme", klasse: "selbst", gesicht: "vorn" },
-  { id: "ich_nah", label: "ganz nah dran", gruppe: "Ich filme", klasse: "nah", gesicht: "nein" },
-  { id: "ich_oben", label: "von oben herab", gruppe: "Ich filme", klasse: "oben", gesicht: "vorn" },
-  { id: "ich_seitlich", label: "von der Seite", gruppe: "Ich filme", klasse: "seitlich", gesicht: "schulter" },
-  { id: "ich_schraeg", label: "schräg von vorn", gruppe: "Ich filme", klasse: "schraeg", gesicht: "vorn" },
-  { id: "ich_hinten", label: "tief von hinten", gruppe: "Ich filme", klasse: "hinten", gesicht: "nein" },
-  { id: "ich_oben_fuss", label: "von den Füßen", gruppe: "Ich filme", klasse: "fuss", gesicht: "nein" },
-  { id: "ich_detail", label: "Detail, Kontaktstelle", gruppe: "Ich filme", klasse: "detail", gesicht: "nein" },
-  { id: "handy_neben", label: "Handy neben uns", gruppe: "Handy steht", klasse: "seitlich", gesicht: "schulter" },
-  { id: "handy_vorn", label: "Handy vor uns", gruppe: "Handy steht", klasse: "vorn", gesicht: "vorn" },
-  { id: "handy_hinten", label: "Handy hinter uns", gruppe: "Handy steht", klasse: "hinten", gesicht: "nein" },
-  { id: "sie_handy", label: "Sie hält das Handy", gruppe: "Sie filmt", klasse: "sie", gesicht: "vorn" },
-  { id: "fern_raum", label: "aus der Ferne, ganzer Raum", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
-  { id: "fern_tuer", label: "durch den Türspalt", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
-  { id: "fern_spiegel", label: "über den Spiegel", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
+  { id: "v_steh", label: "Vor ihr, stehend", gruppe: "Vor ihr", klasse: "v_steh", gesicht: "vorn" },
+  { id: "v_knie", label: "Vor ihr, kniend", gruppe: "Vor ihr", klasse: "v_knie", gesicht: "vorn" },
+  { id: "v_sitz", label: "Vor ihr, sitzend", gruppe: "Vor ihr", klasse: "v_sitz", gesicht: "vorn" },
+  { id: "v_schraeg", label: "Schräg von vorn", gruppe: "Vor ihr", klasse: "v_schraeg", gesicht: "vorn" },
+  { id: "v_oben", label: "Von oben auf sie herab", gruppe: "Vor ihr", klasse: "v_oben", gesicht: "vorn" },
+  { id: "zw_beine", label: "Zwischen ihren Beinen", gruppe: "Zwischen ihren Beinen", klasse: "zw_beine", gesicht: "nein" },
+  { id: "s_steh", label: "Von der Seite, stehend", gruppe: "Von der Seite", klasse: "s_steh", gesicht: "schulter" },
+  { id: "s_knie", label: "Von der Seite, kniend", gruppe: "Von der Seite", klasse: "s_knie", gesicht: "schulter" },
+  { id: "fuss", label: "Von ihren Füßen", gruppe: "Von unten", klasse: "fuss", gesicht: "nein" },
+  { id: "schulter", label: "Über ihre Schulter", gruppe: "Von hinten", klasse: "schulter", gesicht: "schulter" },
+  { id: "h_steh", label: "Von hinten, stehend", gruppe: "Von hinten", klasse: "h_steh", gesicht: "schulter" },
+  { id: "h_oben", label: "Von hinten, von oben", gruppe: "Von hinten", klasse: "h_oben", gesicht: "nein" },
+  { id: "h_tief", label: "Von hinten, tief", gruppe: "Von hinten", klasse: "h_tief", gesicht: "nein" },
+  { id: "nah", label: "Ganz nah an der Kontaktstelle", gruppe: "Nah", klasse: "nah", gesicht: "nein" },
+  { id: "koerper", label: "Über meinen Körper", gruppe: "Über meinen Körper", klasse: "koerper", gesicht: "vorn" },
+  { id: "fern_raum", label: "Aus der Ferne, ganzer Raum", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
+  { id: "fern_tuer", label: "Durch den Türspalt", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
+  { id: "fern_spiegel", label: "Über den Spiegel", gruppe: "Aus der Ferne", klasse: "fern", gesicht: "nein" },
 ];
 
 export const AUFNAHME = CAMS;
 
+// Alte Winkel-Ids. Werden beim Lesen und beim Laden uebersetzt.
+export const ALT_CAM = {
+  ich_koerper: "koerper",
+  ich_nah: "nah",
+  ich_detail: "nah",
+  ich_oben: "v_oben",
+  ich_seitlich: "s_steh",
+  ich_schraeg: "v_schraeg",
+  ich_hinten: "h_tief",
+  ich_oben_fuss: "fuss",
+  handy_neben: "s_knie",
+  handy_vorn: "v_steh",
+  handy_hinten: "h_steh",
+  sie_handy: "v_steh",
+  fern_raum: "fern_raum",
+  fern_tuer: "fern_tuer",
+  fern_spiegel: "fern_spiegel",
+};
+
+export const migriereCam = (id) => {
+  const roh = typeof id === "string" ? id : id?.id;
+  if (!roh) return "koerper";
+  return ALT_CAM[roh] || roh;
+};
+
+export const camId = (wahl) => migriereCam(wahl?.cam || wahl?.kamera);
+
 export const KAMERA_TEXT = {
-  ich_koerper: "POV from his hand, her body filling the frame",
-  ich_nah: "macro, camera close to the contact point, only that spot sharp",
-  ich_oben: "POV from above, looking down her body",
-  ich_seitlich: "phone at her side, both bodies in profile",
-  ich_schraeg: "phone three-quarter from her front side, slightly raised",
-  ich_hinten: "phone low behind her, her back filling the frame",
-  ich_oben_fuss: "phone at her feet looking up along her body",
-  ich_detail: "extreme close on the contact point, no faces",
-  handy_neben: "phone standing beside them, whole scene in frame",
-  handy_vorn: "phone standing in front, both faces and the contact point in frame",
-  handy_hinten: "phone standing behind her, looking down her back",
-  sie_handy: "she holds the phone herself, slightly crooked, her arm at the edge",
-  fern_raum: "phone far away on a shelf, the whole room in frame, both bodies small",
-  fern_tuer: "phone in the doorway, seen through the door crack, frame edges dark",
+  v_steh: "camera in front of her at chest height, both bodies full in frame, her face and the contact point visible, his lower body at the lower edge",
+  v_knie: "camera low in front of her at kneeling height, looking slightly up along her body, his lower body at the lower edge",
+  v_sitz: "camera in front of her at hip height, sitting viewpoint, her body and his hands in frame",
+  v_schraeg: "camera three-quarter from her front side, slightly raised, both bodies at an angle, no straight-on look",
+  v_oben: "camera above her looking down along her body, her face tipped up into the lens, the contact point below",
+  zw_beine: "camera between her legs, her thighs framing the edges, the contact point centred",
+  s_steh: "camera beside them at hip height, both bodies in profile, nothing between the camera and them",
+  s_knie: "camera beside them low at kneeling height, both bodies in profile",
+  fuss: "camera at her feet looking up along her body, her soles in the foreground, foreshortened",
+  schulter: "camera over her shoulder, her cheek at the edge, looking down her front",
+  h_steh: "camera behind them at hip height, her back filling the frame, her face turned over her shoulder",
+  h_oben: "camera behind and above her, looking down her back and spine",
+  h_tief: "camera low behind her, looking up along her back",
+  nah: "extreme close on the contact point, skin filling the frame, no faces",
+  koerper: "POV over his own body, his chest, belly and thighs in the foreground, she just beyond it",
+  fern_raum: "camera far away, the whole room in frame, both bodies small in it",
+  fern_tuer: "camera in the doorway, seen through the door crack, the frame edges dark",
   fern_spiegel: "shot over a mirror, both bodies reflected, the mirror edge in frame",
 };
 
 export const ALLEIN_KAMERA = {
-  ich_koerper: "POV from her hand over her own body, no man",
-  ich_nah: "macro, camera close to her vulva, no face",
-  ich_oben: "POV from above, her face tipped up into the lens, her hand below, no man",
-  ich_seitlich: "phone beside her, her body in profile, she is alone",
-  ich_schraeg: "phone three-quarter in front of her, she is alone",
-  ich_hinten: "phone low behind her, her back filling the frame",
-  ich_oben_fuss: "phone at her feet looking up along her body",
-  ich_detail: "extreme close on her vulva, no face",
-  handy_neben: "phone standing beside her, her whole body in frame, she is alone",
-  handy_vorn: "phone standing in front of her, her face and body in frame, she is alone",
-  handy_hinten: "phone standing behind her, looking down her back at her hand",
-  sie_handy: "she holds the phone herself, frontal from her hand, she is alone",
-  fern_raum: "phone far away, the whole room in frame, she is small in it",
-  fern_tuer: "phone in the doorway, seen through the door crack, she is alone",
+  v_steh: "camera in front of her at chest height, she holds it out at arm length, her whole body in frame",
+  v_knie: "camera low in front of her, held out low, looking slightly up along her body",
+  v_sitz: "camera in front of her at hip height, she is alone",
+  v_schraeg: "camera three-quarter from her front side, held out slightly, she is alone",
+  v_oben: "camera above her, her face tipped up into the lens, her hand below",
+  zw_beine: "camera between her own legs, her thighs framing the edges",
+  s_steh: "camera beside her, her body in profile, she is alone",
+  s_knie: "camera beside her low, her body in profile, she is alone",
+  fuss: "camera at her feet looking up along her body",
+  schulter: "camera over her shoulder, looking down her front",
+  h_steh: "camera behind her, her back filling the frame, her face over her shoulder",
+  h_oben: "camera behind and above her, looking down her back",
+  h_tief: "camera low behind her, looking up along her back",
+  nah: "extreme close on her vulva, no face",
+  koerper: "POV from her own hand over her own body, no man",
+  fern_raum: "camera far away, the whole room in frame, she is small in it",
+  fern_tuer: "camera in the doorway, seen through the door crack, she is alone",
   fern_spiegel: "shot over a mirror, her body reflected, she is alone",
 };
 
 export const kameraText = (wahl) => {
-  if (allein(wahl)) return ALLEIN_KAMERA[camId(wahl)] || ALLEIN_KAMERA.ich_koerper;
-  return KAMERA_TEXT[camId(wahl)] || KAMERA_TEXT.ich_koerper;
+  if (allein(wahl)) return ALLEIN_KAMERA[camId(wahl)] || ALLEIN_KAMERA.koerper;
+  return KAMERA_TEXT[camId(wahl)] || KAMERA_TEXT.koerper;
 };
 
 export const FORMAT = { quer: "horizontal 4:3", hoch: "vertical 9:16", quadrat: "square 1:1" };
 
-export const formatFuer = (cam) => {
-  const id = typeof cam === "string" ? cam : cam?.id;
-  if (["ich_nah", "ich_seitlich", "ich_detail", "ich_oben_fuss", "handy_neben", "fern_raum", "fern_tuer", "fern_spiegel"].includes(id)) return "quer";
-  return "hoch";
-};
+const QUER_CAMS = ["nah", "s_steh", "s_knie", "fuss", "fern_raum", "fern_tuer", "fern_spiegel"];
+
+export const formatFuer = (cam) => (QUER_CAMS.includes(migriereCam(cam)) ? "quer" : "hoch");
 
 export const TIEFE_TEXT = { 0: "nur die Eichel", 1: "halb", 2: "dreiviertel", 3: "ganz", 4: "Anschlag" };
 
@@ -649,38 +690,42 @@ export const tiefenFuer = (akt, toy) => {
 };
 
 export const SICHTBAR = {
-  ich_koerper: ["v", "a", "m"],
-  ich_nah: ["v", "a", "r", "m"],
-  ich_oben: ["v", "a", "r", "m"],
-  ich_seitlich: ["v", "a", "r", "m"],
-  ich_schraeg: ["v", "a", "r", "m"],
-  ich_hinten: ["v", "a", "r"],
-  ich_oben_fuss: ["v", "a", "m"],
-  ich_detail: ["v", "a", "r", "m"],
-  handy_neben: ["v", "a", "r", "m"],
-  handy_vorn: ["v", "a", "r", "m"],
-  handy_hinten: ["a"],
-  sie_handy: ["v", "a", "m"],
+  v_steh: ["v", "a", "m"],
+  v_knie: ["v", "a", "r", "m"],
+  v_sitz: ["v", "a", "r", "m"],
+  v_schraeg: ["v", "a", "r", "m"],
+  v_oben: ["v", "a", "r", "m"],
+  zw_beine: ["v", "a", "m"],
+  s_steh: ["v", "a", "r", "m"],
+  s_knie: ["v", "a", "r", "m"],
+  fuss: ["v", "a", "m"],
+  schulter: ["v", "a", "r", "m"],
+  h_steh: ["a", "v", "r"],
+  h_oben: ["a", "v", "r"],
+  h_tief: ["a", "v"],
+  nah: ["v", "a", "r", "m"],
+  koerper: ["v", "a", "m"],
   fern_raum: ["v", "a", "r", "m"],
   fern_tuer: ["v", "a", "r", "m"],
   fern_spiegel: ["v", "a", "r", "m"],
 };
 
-export const EDGE = ["ich_nah", "ich_detail"];
-export const istEdge = (cam) => EDGE.includes(typeof cam === "string" ? cam : cam?.id);
-export const zeigbar = (cam, loch) => (SICHTBAR[typeof cam === "string" ? cam : cam?.id] || []).includes(loch);
+export const EDGE = ["nah"];
+export const istEdge = (cam) => EDGE.includes(migriereCam(cam));
+export const zeigbar = (cam, loch) => (SICHTBAR[migriereCam(cam)] || []).includes(loch);
 export const moeglich = (wert) => wert !== null && wert !== undefined && wert !== "";
 
 export const gesichtPflicht = (haltung) => haltung?.gesicht === "pflicht";
 
-// Quelle bestimmt die Winkel. Bei "Sie alleine" filmt sie selbst, also
-// bedeuten die POV-Winkel dort ihre Hand statt seine.
+// Quelle bestimmt die Standpunkte. Sie filtert hart.
+// Bei "Sie alleine" haelt sie selbst, also liegen nur Standpunkte drin,
+// die sie mit ausgestrecktem Arm erreicht.
 const QUELLEN_CAMS = {
-  pov: ["ich_koerper", "ich_nah", "ich_oben", "ich_seitlich", "ich_schraeg", "ich_hinten", "ich_oben_fuss", "ich_detail"],
-  steht: ["handy_neben", "handy_vorn", "handy_hinten"],
-  sie: ["sie_handy"],
-  dritter: ["handy_vorn", "handy_neben", "handy_hinten", "fern_raum", "fern_spiegel"],
-  heimlich: ["fern_raum", "fern_tuer", "fern_spiegel", "handy_hinten"],
+  pov: ["koerper", "nah", "v_oben", "v_schraeg", "v_knie", "zw_beine", "s_steh", "s_knie", "fuss"],
+  steht: ["v_steh", "v_schraeg", "v_oben", "s_steh", "s_knie", "schulter", "h_steh", "h_oben", "h_tief", "nah"],
+  sie: ["koerper", "v_steh", "v_oben", "v_schraeg"],
+  dritter: ["v_steh", "v_knie", "v_sitz", "v_schraeg", "v_oben", "zw_beine", "s_steh", "s_knie", "fuss", "schulter", "h_steh", "h_oben", "h_tief", "nah", "fern_raum", "fern_tuer", "fern_spiegel"],
+  heimlich: ["fern_raum", "fern_tuer", "fern_spiegel", "h_steh", "h_tief", "s_steh"],
 };
 
 export const kamerasFuerQuelle = (quelle, alleinWahl) => {
@@ -693,16 +738,48 @@ export const kamerasFuerQuelle = (quelle, alleinWahl) => {
   return [...QUELLEN_CAMS.pov, ...QUELLEN_CAMS.steht, ...QUELLEN_CAMS.sie];
 };
 
-export const kamerasFuer = (akt, ort, haltung, kopf, quelle, alleinWahl) => {
+export const KOPF_CAMS = {
+  sichtbar: ["v_steh", "v_schraeg", "v_sitz", "s_steh", "schulter", "h_steh", "fern_raum", "fern_tuer", "fern_spiegel"],
+  verdeckt: ["koerper", "nah", "h_tief", "h_oben", "fuss", "v_oben", "zw_beine", "s_knie", "fern_raum", "fern_tuer", "fern_spiegel"],
+};
+
+// Bevorzugte Standpunkte pro Stellung. Ersetzt die alten cams-Listen,
+// ohne die Stellungen selbst anzufassen.
+export const VORRANG = {
+  gu_vier: ["h_steh", "v_schraeg"],
+  gu_loeffel: ["h_oben", "s_steh"],
+  gu_sitz: ["v_schraeg", "v_steh"],
+  e_detail_ein: ["nah"],
+  e_detail_ganz: ["nah"],
+  se_detail: ["nah"],
+  leck_nah_bein: ["nah", "s_steh"],
+  bj_vorn: ["nah", "v_schraeg"],
+  cp_pov: ["koerper", "nah"],
+  cp_hinten: ["h_steh", "nah"],
+  cp_seitlich: ["s_steh", "nah"],
+  rim_pov: ["koerper", "v_oben"],
+  rim_oben_frei: ["fuss", "v_schraeg"],
+};
+
+export const kameraNach = (haltung) => {
   const h = haltungVon(haltung);
+  const roh = VORRANG[haltung] || h?.cams || [];
+  return [...new Set(roh.map(migriereCam))];
+};
+
+export const kamerasFuer = (akt, ort, haltung, kopf, quelle, alleinWahl) => {
   const loch = AKTE.find((a) => a.id === akt)?.loch;
   const erlaubt = new Set(kamerasFuerQuelle(quelle, alleinWahl));
   let tauglich = CAMS.filter((c) => erlaubt.has(c.id) && (loch ? zeigbar(c.id, loch) : true));
   if (!tauglich.length) tauglich = CAMS.filter((c) => (loch ? zeigbar(c.id, loch) : true));
 
-  const vorne = h?.cams?.length ? tauglich.filter((c) => h.cams.includes(c.id)) : [];
-  let liste = [...vorne, ...tauglich.filter((c) => !vorne.includes(c))];
+  const vorne = kameraNach(haltung).filter((id) => tauglich.some((c) => c.id === id));
+  let liste = [
+    ...vorne.map((id) => tauglich.find((c) => c.id === id)),
+    ...tauglich.filter((c) => !vorne.includes(c.id)),
+  ];
 
+  const h = haltungVon(haltung);
   if (h?.gesicht === "pflicht") {
     const nur = liste.filter((c) => ["vorn", "schulter"].includes(c.gesicht));
     if (nur.length) liste = nur;
@@ -713,8 +790,6 @@ export const kamerasFuer = (akt, ort, haltung, kopf, quelle, alleinWahl) => {
   }
   return liste;
 };
-
-export const kameraNach = (haltung) => haltungVon(haltung)?.cams || [];
 
 export const kamerasSortiert = (liste, haltung) => {
   const vor = kameraNach(haltung);
@@ -809,7 +884,7 @@ const haendeText = (wahl) => {
   if (a.werkzeug === "finger" && a.hand === "er") return "his free hand flat on her belly or hip, her hand on his wrist";
   if (a.werkzeug === "finger" && a.hand === "sie") return "her free hand on her breast or thigh, no other hand in frame";
   if (a.id === "blasen") {
-    const pov = Number(wahl?.quelle) === 1 || String(camId(wahl)).startsWith("ich_");
+    const pov = Number(wahl?.quelle) === 1 || camId(wahl) === "koerper";
     return pov
       ? "her hand around the base of his shaft, his other hand out of frame"
       : "one of her hands around the base of his shaft, his hand in her hair";
@@ -855,7 +930,7 @@ export const leereWahl = () => ({
   squirt: null,
   sperma: null,
   quelle: 1,
-  cam: "ich_koerper",
+  cam: "koerper",
   kopf: "verdeckt",
   prompt: "",
   negativ: "",
@@ -878,6 +953,7 @@ export const nachziehen = (wahl) => {
     neu.toy = null;
     neu.tiefe = 0;
     neu.anzahl = 2;
+    neu.cam = migriereCam(neu.cam);
     return neu;
   }
 
@@ -904,9 +980,9 @@ export const nachziehen = (wahl) => {
   if (a.werkzeug !== "finger") neu.anzahl = 2;
   else neu.anzahl = neu.anzahl === 1 ? 1 : 2;
 
-  // Winkel muss zu Quelle, Handlung, Stellung und Kopf passen.
+  // Standpunkt muss zu Quelle, Handlung, Stellung und Kopf passen.
   const cams = kamerasFuer(neu.akt, neu.ort, neu.haltung, neu.kopf, neu.quelle, allein(neu));
-  if (!cams.some((c) => c.id === camId(neu))) neu.cam = cams[0]?.id ?? "ich_koerper";
+  if (!cams.some((c) => c.id === camId(neu))) neu.cam = cams[0]?.id ?? "koerper";
 
   if (allein(neu)) neu.sperma = null;
   return neu;
@@ -931,8 +1007,10 @@ export const vorschauText = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const h = haltungVon(wahl?.haltung);
   const art = SPIELARTEN.find((s) => s.id === wahl?.spielart);
+  const quelle = QUELLEN.find((q) => q.id === Number(wahl?.quelle));
   const zeilen = [];
-  zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
+  zeilen.push(`Standpunkt: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
+  zeilen.push(`Aufnahme: ${quelle?.label || "offen"}`);
   zeilen.push(`Personen: ${art?.label || "offen"} – ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? ", kein Mann" : ` und ${wahl?.erSet?.name || "du"}`}`);
   zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
   zeilen.push(`Maß: ${allein(wahl) || OHNE_PENIS.includes(wahl?.akt) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
@@ -996,6 +1074,7 @@ export const buildPrompt = (wahl) => {
 
   teile.push(kameraText(wahl));
   teile.push(FORMAT[formatFuer(camId(wahl))]);
+  if (Number(wahl?.quelle) === 1 && !allein(wahl)) teile.push(POV_KOERPER);
   teile.push(personenText(wahl));
   if (!allein(wahl) && RICHTUNG[wahl?.spielart]) teile.push(RICHTUNG[wahl?.spielart]);
   if (!allein(wahl) && wahl?.kopf && Number(wahl?.quelle) !== 1) teile.push(kopfSatz(wahl.kopf));
@@ -1064,11 +1143,10 @@ export const buildNeg = (wahl) => {
 
   liste.push(`format ${formatFuer(camId(wahl))}`);
   if (h?.gesicht === "pflicht") liste.push(...NEGGESICHT);
-  if (wahl?.kopf === "verdeckt") liste.push("no male face", "no male head in frame");
-  if (Number(wahl?.quelle) === 1) liste.push("no visible phone", "no hand of a third person");
-  if (Number(wahl?.quelle) === 2) liste.push("no hand holding the camera");
-  if (Number(wahl?.quelle) === 4) liste.push("no phone in frame", "no arm of the camera person");
-  if (Number(wahl?.quelle) === 5) liste.push("no eye contact", "no posed framing", "no centred composition");
+  if (wahl?.kopf === "verdeckt" && !allein(wahl) && Number(wahl?.quelle) !== 1) {
+    liste.push("no male face", "no male head in frame");
+  }
+  liste.push(...(NEGQUELLE[Number(wahl?.quelle)] || []));
 
   return schneideListe(liste, NEG_MAX).join(", ");
 };
