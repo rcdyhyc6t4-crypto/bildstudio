@@ -4,15 +4,18 @@
 // zurueck, damit sie einzeln nachvollziehbar sind.
 
 import {
-  AKTE, CAMS, GRENZE, NEG_MAX, ORTE, SPIELARTEN,
-  akteFuerPosition, allein, baueAlles, camId, haltungVon, kamerasFuer,
-  nachziehen, positionenFuer, pruefeWahl, zeigbar,
+  AKTE, CAMS, ER_LAGEN, GRENZE, KLEIDUNG, NEG_MAX, ORTE, SIE_LAGEN, SPIELARTEN,
+  akteFuerPosition, allein, baueAlles, buildNeg, camId, haltungVon, kamerasFuer,
+  lageText, nachziehen, positionenFuer, pruefeWahl, zeigbar,
 } from "@/lib/promptNeu";
 
 const MAX = 300;
 
 const ortIds = () => ORTE.map((o) => o.id);
 const spielIds = () => SPIELARTEN.map((s) => s.id);
+const sieIds = new Set(SIE_LAGEN.map((l) => l.id));
+const erIds = new Set(ER_LAGEN.map((l) => l.id));
+const kleidIds = new Set(KLEIDUNG.map((k) => k.id));
 
 function grund(w, r) {
   const m = [];
@@ -35,6 +38,15 @@ function grund(w, r) {
 
   if (p.length > GRENZE) m.push(`Prompt zu lang: ${p.length}/${GRENZE}`);
   if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
+
+  // Die Stellung muss als Lage im Prompt stehen, nicht nur als Name.
+  if (h && !p.includes(lageText(h))) m.push("Lage fehlt im Prompt");
+  if (a?.sichtbar && !p.includes(a.sichtbar)) m.push("Sichtbarkeit fehlt im Prompt");
+  if (a?.text && !p.includes(a.text)) m.push("Handlungstext fehlt im Prompt");
+
+  // Kleidung muss im Prompt stehen.
+  const kleid = KLEIDUNG.find((k) => k.id === w.kleidung) ?? KLEIDUNG[0];
+  if (!p.includes(kleid.text)) m.push("Kleidung fehlt im Prompt");
 
   if (/fick|stoss|doggy|missio|reiten|anal|dildo|plug|gurt/.test(w.akt ?? "") && /liegt auf|oben auf|aufgelegt/.test(p)) {
     m.push("Toy oder Glied liegt auf statt innen");
@@ -134,7 +146,12 @@ export function orteProbe() {
 
   for (const ort of ortIds()) {
     for (const spielart of spielIds()) {
-      for (const h of positionenFuer(ort, spielart)) {
+      const stellungen = positionenFuer(ort, spielart);
+      if (!stellungen.length) {
+        schiebe(bericht, `${ort}/${spielart}`, ["Ort ohne Stellung"]);
+        continue;
+      }
+      for (const h of stellungen) {
         const w = nachziehen({ spielart, ort, haltung: h.id });
         const r = baueAlles(w);
         const p = String(r.prompt ?? "");
@@ -219,12 +236,89 @@ export function wahlProbe() {
   return bericht.fehler;
 }
 
+/* --------------------------------------------------------------- Lagenprobe */
+
+export function lagenProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+
+  for (const h of (await import("@/lib/promptNeu")).HALTUNGEN) {
+    const m = [];
+    if (!sieIds.has(h.sie)) m.push(`Frau-Lage unbekannt: ${h.sie}`);
+    if (h.spielart === "allein") {
+      if (h.er) m.push("Allein mit Mann-Lage");
+    } else if (!erIds.has(h.er)) {
+      m.push(`Mann-Lage unbekannt: ${h.er}`);
+    }
+    if (!h.orte.length) m.push("kein Ort");
+    if (!h.akt.length) m.push("keine Handlung");
+    schiebe(bericht, h.id, m);
+  }
+
+  return bericht.fehler;
+}
+
+/* ------------------------------------------------------------- Negativprobe */
+
+export function negativProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+
+  for (const ort of ortIds()) {
+    for (const spielart of spielIds()) {
+      for (const h of positionenFuer(ort, spielart)) {
+        for (const a of akteFuerPosition(h.id, spielart)) {
+          const w = nachziehen({ spielart, ort, haltung: h.id, akt: a.id });
+          const n = buildNeg(w);
+          const m = [];
+          const rec = AKTE.find((x) => x.id === a.id);
+
+          if (rec?.loch === "a" && /kein Analverkehr/i.test(n)) m.push("Analverbot im Analakt");
+          if (rec?.loch !== "a" && !/kein Analverkehr/i.test(n)) m.push("Analverbot fehlt");
+          if (a.id === "gurt" && /Gurt sichtbar/i.test(n)) m.push("Gurt im Negativ beim Pegging");
+          if (a.id !== "gurt" && !/Gurt sichtbar/i.test(n)) m.push("Gurt nicht ausgeschlossen");
+          if (/rimm|lecken_a/.test(a.id) && /gesicht/i.test(n)) m.push("Gesicht im Negativ");
+          if (allein(w) && !/keine zweite Person/i.test(n)) m.push("Allein ohne Ausschluss der zweiten Person");
+          if (!allein(w) && /keine zweite Person/i.test(n)) m.push("Paar mit Ausschluss der zweiten Person");
+          if (w.toy && !/Toy ausserhalb/i.test(n)) m.push("Toy nicht ausgeschlossen");
+          if (!w.toy && !allein(w) && !/kein Toy im Bild/i.test(n)) m.push("Toy nicht ausgeschlossen");
+          if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
+
+          schiebe(bericht, `${ort}/${spielart}/${h.id}/${a.id}`, m);
+        }
+      }
+    }
+  }
+
+  return bericht.fehler;
+}
+
+/* ------------------------------------------------------------- Kleidungsprobe */
+
+export function kleidungProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+
+  for (const k of KLEIDUNG) {
+    const m = [];
+    if (!k.id || !k.text) m.push("Kleidung ohne Text");
+    if (!kleidIds.has(k.id)) m.push(`Kleidung unbekannt: ${k.id}`);
+    const w = nachziehen({ spielart: "beide", ort: "bett", haltung: "missio", akt: "ficken", kleidung: k.id });
+    const r = baueAlles(w);
+    if (!String(r.prompt ?? "").includes(k.text)) m.push("Kleidung fehlt im Prompt");
+    if (k.neg && !String(r.negative ?? "").includes(k.neg.split(", ")[0])) m.push("Kleidung fehlt im Negativ");
+    schiebe(bericht, k.id, m);
+  }
+
+  return bericht.fehler;
+}
+
 export function alles() {
   return {
     orte: orteProbe(),
     kurz: kurzLauf(),
     rimming: rimmingProbe(),
     wahl: wahlProbe(),
+    lagen: lagenProbe(),
+    negativ: negativProbe(),
+    kleidung: kleidungProbe(),
     lang: langLauf(),
   };
 }
