@@ -1,16 +1,19 @@
 // src/lib/promptNeu.js
 // Daten, Regeln, Prompt-Bau, Vorschau, Pruefung, Selbstpruefung.
-// Aufbau: Ort -> Stellung (Hashtag) -> Handlung. Die Stellung ist der Fuehrer,
-// sie traegt selbst, welche Handlungen in ihr anatomisch gehen und an welchen
-// Orten sie ueberhaupt moeglich ist. Handlung und Winkel folgen daraus.
-// PAAR laesst nur Paare zu, die koerperlich zusammenpassen.
+// Aufbau: Spielart -> Ort -> Stellungsgruppe (Hashtag) -> Variante -> Handlung.
+// Die Stellung ist der Fuehrer, sie traegt ihre Handlungen und ihre Orte selbst.
+// wer: beide = es braucht beide (Missionar, Doggy, Reiten, Sperma),
+// bei_mir = nur sie an ihm, bei_ihr = nur du an ihr, allein = ohne Mann.
+// Promptaufbau nach ByteDance-Vorgabe: Auftrag, Personen, Haltung, Handlung,
+// Koerper, Umgebung, Licht, Kamera, Bildaufbau, Gesicht, Haende, Fluessigkeit,
+// Stil, Ausschluesse. Unter 600 Woertern bleiben, Ausrichtung in Worten nennen.
 // GUT ist die Matrix: je Handlung nur Winkel, die den Kontakt wirklich zeigen.
-// Bei Loch r ist er die Bildflaeche: Ankerzeile nach der Kamera.
-// Stellungskatalog steht am Dateiende, damit die Logik nie dahinter liegt.
+// Bei Loch r ist er die Bildflaeche: Ankerzeile nach der Handlung.
+// Der Katalog steht am Dateiende, damit die Logik nie dahinter liegt.
 
-export const GRENZE = 1000;
+export const GRENZE = 3000;
 
-export const NEG_MAX = 1200;
+export const NEG_MAX = 1500;
 
 export const schneide = (text, max) => {
   const s = String(text || "").trim();
@@ -42,10 +45,10 @@ export const kurz = (text, max = 90) => {
 };
 
 export const SPIELARTEN = [
-  { id: "allein", label: "Sie alleine" },
+  { id: "beide", label: "Wir beide" },
   { id: "bei_mir", label: "Sie bei mir" },
   { id: "bei_ihr", label: "Ich bei ihr" },
-  { id: "beide", label: "Wir beide" },
+  { id: "allein", label: "Sie alleine" },
 ];
 
 export const spielarten = SPIELARTEN;
@@ -158,7 +161,6 @@ export const NEGPROST = [
 
 export const NEGHODEN = ["no tongue on the shaft instead of the scrotum", "no ball inside the mouth", "no scrotum pulled up", "no tongue in the air", "no face turned away from the scrotum"];
 
-// Rimming: der After ist das Motiv, die Zunge muss zu sehen sein.
 export const NEGRIM = [
   "no tongue at her own mouth",
   "no tongue on his scrotum only",
@@ -232,11 +234,22 @@ export const PENIS_MASS_TEXT = "etwa 17 cm, normaler Umfang";
 
 export const POV_KOERPER = "his lower body stays in frame";
 
-export const MOTIV_FEST = ["amateur photo, real skin with pores", "natural light, no studio look", "both shaved smooth, pubis and vulva hairless"];
+export const AUSSEN = ["garten", "wiese", "strand", "wald", "feld", "auto"];
 
-export const MOTIV_ALLEIN = ["amateur photo, real skin with pores", "natural light, no studio look", "vulva hairless, no hair"];
+export const LICHT_INNEN = "soft window light from the side, gentle shadows across the skin, no studio look";
 
-export const MOTIV_ALLEIN_POV = MOTIV_ALLEIN;
+export const LICHT_AUSSEN = "low evening sun, long soft shadows, a warm rim light along the bodies";
+
+export const STIL_FEST = ["amateur photo, real skin with pores, fine detail", "true-to-life color, slightly grainy"];
+
+export const AUSSCHLUSS = ["no text", "no logo", "no watermark", "no border", "no collage", "no split screen", "no before-after"];
+
+// Bleiben fuer Aufrufer, die sie noch lesen.
+export const MOTIV_FEST = STIL_FEST;
+
+export const MOTIV_ALLEIN = STIL_FEST;
+
+export const MOTIV_ALLEIN_POV = STIL_FEST;
 
 // k ist nur noch Beschreibung. Was wirklich geht, steht in den Stellungen.
 export const ORTE = [
@@ -629,37 +642,37 @@ export const refPlan = (wahl) => {
   return { base, refs, sie, er, mitMann };
 };
 
-// Handlungen. wer: sie = sie macht es an ihm, er = du machst es an ihr,
-// beide = gemeinsam, allein = ohne Mann.
+// Handlungen. wer: beide = es braucht beide, bei_mir = sie an ihm,
+// bei_ihr = du an ihr, allein = ohne Mann.
 export const AKTE = [
-  { id: "vaginal", wer: "er", label: "Du fickst sie", solo: false, loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
-  { id: "anal", wer: "er", label: "Du fickst sie anal", solo: false, loch: "a", werkzeug: "penis", tiefe: true, text: "his penis enters her anus" },
-  { id: "lecken", wer: "er", label: "Du leckst sie", solo: false, loch: "v", werkzeug: "mund", mund: "er", tiefe: true, text: "his mouth on her vulva, tongue flat on the clitoris" },
-  { id: "lecken_fingern", wer: "er", label: "Du leckst und fingerst sie", solo: false, loch: "v", werkzeug: "mund", mund: "er", hand: "er", tiefe: true, text: "his tongue on her clitoris while two fingers are inside her" },
-  { id: "fingern_v", wer: "er", label: "Du fingerst sie", solo: false, loch: "v", werkzeug: "finger", hand: "er", tiefe: true, text: "his fingers inside her vagina" },
-  { id: "fingern_a", wer: "er", label: "Du fingerst ihr Poloch", solo: false, loch: "a", werkzeug: "finger", hand: "er", tiefe: true, text: "his index finger inside her anus" },
-  { id: "creampie", wer: "er", label: "Du kommst in sie", solo: false, loch: "v", werkzeug: "penis", text: "his cum runs out of her" },
-  { id: "blasen", wer: "sie", label: "Sie bläst dich", solo: false, loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "she takes his penis in her mouth" },
-  { id: "handjob", wer: "sie", label: "Sie wichst dich", solo: false, loch: "m", werkzeug: "hand", hand: "sie", text: "her fist closed around his shaft, slow strokes" },
-  { id: "hoden_lecken", wer: "sie", label: "Sie leckt deine Eier", solo: false, loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "her tongue on his scrotum, one ball taken into her mouth" },
-  { id: "prostata_fingern", wer: "sie", label: "Sie fingert an deiner Prostata", solo: false, loch: "r", werkzeug: "finger", hand: "sie", tiefe: true, text: "her fingers inside his anus, curled up against his prostate, slow come-here motion" },
-  { id: "prostata_blasen", wer: "sie", label: "Sie fingert dich und bläst", solo: false, loch: "r", werkzeug: "mund", mund: "sie", hand: "sie", tiefe: true, text: "her mouth on his shaft while two fingers work his prostate from behind" },
-  { id: "rimming", wer: "sie", label: "Sie leckt deinen Arsch", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass" },
-  { id: "rimming_hand", wer: "sie", label: "Sie leckt deinen Arsch und wichst", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while stroking him" },
-  { id: "rimming_blasen", wer: "sie", label: "Sie rimmt und bläst dich", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass, then takes his shaft straight from his anus into her mouth" },
-  { id: "rimming_selbst", wer: "sie", label: "Sie rimmt, du wichst", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while he strokes himself" },
-  { id: "ass_lecken", wer: "sie", label: "Sie leckt dir die Backen", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his buttocks, tongue flat over the cheek, mouth open" },
-  { id: "po_fingern", wer: "sie", label: "Sie fingert in deinem Po", solo: false, loch: "r", werkzeug: "finger", hand: "sie", tiefe: true, text: "her finger inside his anus" },
-  { id: "dildo_po", wer: "sie", label: "Sie fickt dich mit dem Dildo", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she pushes the dildo into his anus" },
-  { id: "dildo_po_wichsen", wer: "sie", label: "Sie fickt dich mit dem Dildo und wichst", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she works the dildo in his anus and strokes his shaft with the other hand" },
-  { id: "dildo_po_blasen", wer: "sie", label: "Dildo im Po, sie bläst dich", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "the dildo sits in his anus, her mouth on his shaft" },
-  { id: "pegging", wer: "sie", label: "Sie nimmt dich mit dem Gurt", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she enters his anus with the strap-on" },
-  { id: "facesitting", wer: "sie", label: "Sie setzt sich auf dein Gesicht", solo: false, loch: "v", werkzeug: "mund", mund: "er", tiefe: true, text: "she sits on his face, his tongue in her vulva" },
-  { id: "facesitting_hand", wer: "sie", label: "Sie reitet dein Gesicht und wichst dich", solo: false, loch: "v", werkzeug: "mund", mund: "er", hand: "sie", tiefe: true, text: "she sits on his face and strokes his shaft at the same time" },
-  { id: "sperma_mund", wer: "sie", label: "Du spritzt in ihren Mund", solo: false, loch: "m", werkzeug: "penis", text: "he comes into her mouth" },
-  { id: "sperma_bauch", wer: "sie", label: "Du spritzt auf ihren Bauch", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her belly" },
-  { id: "sperma_brust", wer: "sie", label: "Du spritzt auf ihre Brust", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her breasts" },
-  { id: "sperma_gesicht", wer: "sie", label: "Du spritzt ihr ins Gesicht", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her face" },
+  { id: "vaginal", wer: "beide", label: "Du fickst sie", solo: false, loch: "v", werkzeug: "penis", tiefe: true, text: "his penis enters her vagina" },
+  { id: "anal", wer: "beide", label: "Du fickst sie anal", solo: false, loch: "a", werkzeug: "penis", tiefe: true, text: "his penis enters her anus" },
+  { id: "lecken", wer: "bei_ihr", label: "Du leckst sie", solo: false, loch: "v", werkzeug: "mund", mund: "er", tiefe: true, text: "his mouth on her vulva, tongue flat on the clitoris" },
+  { id: "lecken_fingern", wer: "bei_ihr", label: "Du leckst und fingerst sie", solo: false, loch: "v", werkzeug: "mund", mund: "er", hand: "er", tiefe: true, text: "his tongue on her clitoris while two fingers are inside her" },
+  { id: "fingern_v", wer: "bei_ihr", label: "Du fingerst sie", solo: false, loch: "v", werkzeug: "finger", hand: "er", tiefe: true, text: "his fingers inside her vagina" },
+  { id: "fingern_a", wer: "bei_ihr", label: "Du fingerst ihr Poloch", solo: false, loch: "a", werkzeug: "finger", hand: "er", tiefe: true, text: "his index finger inside her anus" },
+  { id: "creampie", wer: "beide", label: "Du kommst in sie", solo: false, loch: "v", werkzeug: "penis", text: "his cum runs out of her" },
+  { id: "blasen", wer: "bei_mir", label: "Sie bläst dich", solo: false, loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "she takes his penis in her mouth" },
+  { id: "handjob", wer: "bei_mir", label: "Sie wichst dich", solo: false, loch: "m", werkzeug: "hand", hand: "sie", text: "her fist closed around his shaft, slow strokes" },
+  { id: "hoden_lecken", wer: "bei_mir", label: "Sie leckt deine Eier", solo: false, loch: "m", werkzeug: "mund", mund: "sie", tiefe: true, text: "her tongue on his scrotum, one ball taken into her mouth" },
+  { id: "prostata_fingern", wer: "bei_mir", label: "Sie fingert an deiner Prostata", solo: false, loch: "r", werkzeug: "finger", hand: "sie", tiefe: true, text: "her fingers inside his anus, curled up against his prostate, slow come-here motion" },
+  { id: "prostata_blasen", wer: "bei_mir", label: "Sie fingert dich und bläst", solo: false, loch: "r", werkzeug: "mund", mund: "sie", hand: "sie", tiefe: true, text: "her mouth on his shaft while two fingers work his prostate from behind" },
+  { id: "rimming", wer: "bei_mir", label: "Sie leckt deinen Arsch", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass" },
+  { id: "rimming_hand", wer: "bei_mir", label: "Sie leckt deinen Arsch und wichst", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while stroking him" },
+  { id: "rimming_blasen", wer: "bei_mir", label: "Sie rimmt und bläst dich", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass, then takes his shaft straight from his anus into her mouth" },
+  { id: "rimming_selbst", wer: "bei_mir", label: "Sie rimmt, du wichst", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his ass while he strokes himself" },
+  { id: "ass_lecken", wer: "bei_mir", label: "Sie leckt dir die Backen", solo: false, loch: "r", werkzeug: "zunge", tiefe: true, text: "she licks his buttocks, tongue flat over the cheek, mouth open" },
+  { id: "po_fingern", wer: "bei_mir", label: "Sie fingert in deinem Po", solo: false, loch: "r", werkzeug: "finger", hand: "sie", tiefe: true, text: "her finger inside his anus" },
+  { id: "dildo_po", wer: "bei_mir", label: "Sie fickt dich mit dem Dildo", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she pushes the dildo into his anus" },
+  { id: "dildo_po_wichsen", wer: "bei_mir", label: "Sie fickt dich mit dem Dildo und wichst", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she works the dildo in his anus and strokes his shaft with the other hand" },
+  { id: "dildo_po_blasen", wer: "bei_mir", label: "Dildo im Po, sie bläst dich", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "the dildo sits in his anus, her mouth on his shaft" },
+  { id: "pegging", wer: "bei_mir", label: "Sie nimmt dich mit dem Gurt", solo: false, loch: "r", werkzeug: "toy", tiefe: true, text: "she enters his anus with the strap-on" },
+  { id: "facesitting", wer: "bei_mir", label: "Sie setzt sich auf dein Gesicht", solo: false, loch: "v", werkzeug: "mund", mund: "er", tiefe: true, text: "she sits on his face, his tongue in her vulva" },
+  { id: "facesitting_hand", wer: "bei_mir", label: "Sie reitet dein Gesicht und wichst dich", solo: false, loch: "v", werkzeug: "mund", mund: "er", hand: "sie", tiefe: true, text: "she sits on his face and strokes his shaft at the same time" },
+  { id: "sperma_mund", wer: "beide", label: "Du spritzt in ihren Mund", solo: false, loch: "m", werkzeug: "penis", text: "he comes into her mouth" },
+  { id: "sperma_bauch", wer: "beide", label: "Du spritzt auf ihren Bauch", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her belly" },
+  { id: "sperma_brust", wer: "beide", label: "Du spritzt auf ihre Brust", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her breasts" },
+  { id: "sperma_gesicht", wer: "beide", label: "Du spritzt ihr ins Gesicht", solo: false, loch: "m", werkzeug: "penis", text: "he comes on her face" },
   { id: "neunundsechzig", wer: "beide", label: "69", solo: false, loch: "v", werkzeug: "mund", mund: "beide", text: "she lies on top of him, his mouth at her vulva, her mouth at his shaft" },
   { id: "selbst", wer: "allein", label: "Sie befriedigt sich", solo: true, loch: "v", werkzeug: "finger", hand: "sie", text: "she masturbates herself, fingers spreading her labia" },
   { id: "present", wer: "allein", label: "Sie präsentiert sich", solo: true, loch: "v", werkzeug: "keins", text: "she presents her vulva, lips held open with two fingers" },
@@ -679,8 +692,8 @@ export const werkzeugArt = (wahl) => werkzeugFuer(wahl?.akt);
 
 const werVon = (akt) => AKTE.find((a) => a.id === (typeof akt === "string" ? akt : akt?.id))?.wer || null;
 
-// Spielart und wer heissen verschieden: bei_mir heisst wer "sie", bei_ihr "er".
-const WER_VON_SPIELART = { allein: "allein", bei_mir: "sie", bei_ihr: "er", beide: "beide" };
+// Spielart und wer sind jetzt dieselben Werte.
+const WER_VON_SPIELART = { allein: "allein", bei_mir: "bei_mir", bei_ihr: "bei_ihr", beide: "beide" };
 
 export const aktPasst = (akt, spielart) => {
   const w = werVon(akt);
@@ -692,7 +705,7 @@ export const werPasst = (liste, spielart) => liste.filter((a) => aktPasst(a, spi
 
 export const werPasstAkt = (akt, spielart) => aktPasst(akt, spielart);
 
-export const akteFuerSpielart = (spielart) => AKTE.filter((a) => aktPasst(a, spielart));
+export const akteFuerSpielart = (spielart) => AKTE.filter((a) => aktPasst(a.id, spielart));
 
 export const REQ = {
   vaginal: ["contact"],
@@ -900,9 +913,10 @@ const KNIE = ["bett", "sofa", "boden", "garten", "wiese", "strand", "wald", "fel
 const STEH = ["wand", "dusche", "boden", "wiese", "strand", "wald", "feld"];
 const KANTE = ["bettkante", "tisch", "sofa", "stuhl", "treppe", "whirlpool", "garten"];
 
-// Stellung: id, Hashtag, Handlungen, Haltungen, Orte, Gesicht, Winkel, Zusatz.
-const ST = (id, label, akt, er, sie, orte, gesicht, cams, extra = "") => {
+// Stellung: Gruppe, id, Hashtag, Handlungen, Haltungen, Orte, Gesicht, Winkel, Zusatz.
+const ST = (g, id, label, akt, er, sie, orte, gesicht, cams, extra = "") => {
   const h = {
+    g,
     id,
     label,
     akt: Array.isArray(akt) ? akt : [akt],
@@ -925,8 +939,7 @@ export const haltungVon = (id) => HALTUNGEN.find((h) => h.id === id) || null;
 
 const aktPasstH = (h, akt) => h.akt.includes(akt);
 
-const stellePasstArt = (h, spielart) =>
-  spielart === "allein" ? h.akt.some((a) => werVon(a) === "allein") : h.akt.some((a) => aktPasst(a, spielart));
+const stellePasstArt = (h, spielart) => h.akt.some((a) => aktPasst(a, spielart));
 
 // Stellungen, die an diesem Ort fuer diese Spielart ueberhaupt in Frage kommen.
 export const positionenFuer = (ort, spielart) =>
@@ -976,6 +989,40 @@ export const orteFuerPosition = (haltung) => {
   const h = haltungVon(haltung);
   if (!h) return ORTE;
   return ORTE.filter((o) => h.orte.includes(o.id));
+};
+
+// ---------------------------------------------------------------- Gruppen
+// Ein Hashtag je Stellungsfamilie. Die Auswahl laeuft erst ueber die Gruppe.
+export const GRUPPEN = [
+  { id: "missionar", label: "Missionar" },
+  { id: "doggy", label: "Doggy" },
+  { id: "loeffel", label: "Löffelchen" },
+  { id: "reiten", label: "Sie reitet" },
+  { id: "kante", label: "Über die Kante" },
+  { id: "getragen", label: "Getragen" },
+  { id: "creampie", label: "Creampie" },
+  { id: "sperma", label: "Sperma" },
+  { id: "sechzig", label: "69" },
+  { id: "lecken", label: "Lecken" },
+  { id: "fingern", label: "Fingern" },
+  { id: "blasen", label: "Blasen" },
+  { id: "handjob", label: "Handjob" },
+  { id: "prostata", label: "Prostata" },
+  { id: "rimming", label: "Rimming" },
+  { id: "pegging", label: "Pegging" },
+  { id: "facesitting", label: "Facesitting" },
+  { id: "allein", label: "Sie alleine" },
+];
+
+export const gruppeLabel = (id) => GRUPPEN.find((g) => g.id === id)?.label || "";
+
+// Gruppen mit ihren Varianten, nach Ort und Spielart gefiltert.
+export const gruppenFuer = (ort, spielart) => {
+  const da = positionenFuer(ort, spielart);
+  return GRUPPEN.map((g) => ({
+    ...g,
+    positionen: da.filter((h) => h.g === g.id),
+  })).filter((g) => g.positionen.length);
 };
 
 // Alte Stellungs-Ids auf die neuen.
@@ -1518,7 +1565,7 @@ export const nachziehen = (wahl) => {
   if (!posOk) neu.haltung = null;
 
   const h2 = haltungVon(neu.haltung);
-  const erlaubt = h2 ? h2.akt.filter((a) => (neu.spielart === "allein" ? werVon(a) === "allein" : aktPasst(a, neu.spielart))) : [];
+  const erlaubt = h2 ? h2.akt.filter((a) => aktPasst(a, neu.spielart)) : [];
   if (!neu.akt || !erlaubt.includes(neu.akt)) neu.akt = erlaubt[0] ?? null;
   if (!neu.akt) {
     neu.haltung = null;
@@ -1625,7 +1672,37 @@ export const vorschauText = (wahl) => {
   return zeilen;
 };
 
-// Reihenfolge nach Wichtigkeit. Was hinten steht, faellt zuerst.
+// ---------------------------------------------------------------- Prompt
+// Reihenfolge nach ByteDance: Auftrag, Personen, Haltung, Handlung, Koerper,
+// Umgebung, Licht, Kamera, Bildaufbau, Gesicht, Haende, Fluessigkeit, Stil,
+// Ausschluesse. Ausrichtung steht als Wort im Auftrag.
+const auftragSatz = (wahl) => `An amateur photo in ${FORMAT[formatFuer(camId(wahl))]}`;
+
+const lichtSatz = (wahl) => (AUSSEN.includes(wahl?.ort) ? LICHT_AUSSEN : LICHT_INNEN);
+
+const RAHMEN = {
+  v_steh: "she fills the middle of the frame, her face in the upper third, the contact below it",
+  v_knie: "she fills the middle of the frame seen slightly from below, the contact low",
+  v_sitz: "her body from the hips up, the contact at the lower edge",
+  v_schraeg: "both bodies running diagonally across the frame, her face upper left",
+  v_oben: "her face at the top of the frame, the contact in the lower half",
+  zw_beine: "her thighs along both edges, the contact centred",
+  s_steh: "both bodies in profile across the middle of the frame",
+  s_knie: "both bodies in profile low in the frame",
+  fuss: "her feet large at the bottom, the contact above them",
+  schulter: "her shoulder at the left edge, the contact centre right",
+  h_steh: "her back fills the frame, her face at the upper right",
+  h_oben: "her back from shoulders to hips, the contact at the bottom edge",
+  h_tief: "her legs from behind, the contact in the upper half",
+  nah: "the contact centred, skin to all four edges",
+  koerper: "his belly and shaft along the bottom edge, she fills the rest of the frame",
+  fern_raum: "both bodies small in the middle of the frame, the room around them",
+  fern_tuer: "the dark door frame as a border, both bodies inside it",
+  fern_spiegel: "the mirror filling the frame, both bodies reflected in it",
+};
+
+const rahmenSatz = (wahl) => RAHMEN[camId(wahl)] || RAHMEN.koerper;
+
 export const buildPrompt = (wahl) => {
   const ort = ORTE.find((o) => o.id === wahl?.ort);
   const h = haltungVon(wahl?.haltung);
@@ -1633,26 +1710,27 @@ export const buildPrompt = (wahl) => {
   const lochR = a?.loch === "r";
   const prost = a?.id === "prostata_fingern" || a?.id === "prostata_blasen";
   const teile = [];
-  if (lochR) teile.push(personenText(wahl));
-  teile.push(kameraText(wahl));
-  teile.push(FORMAT[formatFuer(camId(wahl))]);
-  // Der Anker kommt nach der Kamera, damit er ihre Richtung nicht umwirft.
-  if (lochR) teile.push(prost ? PROST_ANKER_FRAME : a.id === "rimming_hand" ? RIM_HAND_ANKER : RIM_ANKER);
-  if (Number(wahl?.quelle) === 1 && !allein(wahl) && camId(wahl) !== "koerper") teile.push(POV_KOERPER);
-  if (!lochR) teile.push(personenText(wahl));
-  if (!allein(wahl) && wahl?.kopf && Number(wahl?.quelle) !== 1) teile.push(kopfSatz(wahl.kopf));
-  if (ort) teile.push(ort.text);
+
+  teile.push(auftragSatz(wahl));
+  teile.push(personenText(wahl));
   if (h) teile.push(h.text);
   if (a) teile.push(kontaktSatz(wahl));
+  if (lochR) teile.push(prost ? PROST_ANKER_FRAME : a.id === "rimming_hand" ? RIM_HAND_ANKER : RIM_ANKER);
   if (!allein(wahl) && !OHNE_PENIS.includes(wahl?.akt) && (!lochR || a?.id === "rimming_hand" || prost)) teile.push(PENIS_MASS);
-  if (!allein(wahl) && RICHTUNG[wahl?.spielart]) teile.push(RICHTUNG[wahl?.spielart]);
+  teile.push(refsText(wahl));
+  if (ort) teile.push(ort.text);
+  teile.push(lichtSatz(wahl));
+  teile.push(kameraText(wahl));
+  teile.push(rahmenSatz(wahl));
+  if (Number(wahl?.quelle) === 1 && !allein(wahl) && camId(wahl) !== "koerper") teile.push(POV_KOERPER);
+  if (!allein(wahl) && wahl?.kopf && Number(wahl?.quelle) !== 1) teile.push(kopfSatz(wahl.kopf));
   teile.push(gesichtsEnglisch(wahl));
   if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   teile.push(haendeText(wahl));
-  teile.push(refsText(wahl));
-  teile.push((allein(wahl) ? MOTIV_ALLEIN : MOTIV_FEST).join(", "));
   if (wahl?.squirt) teile.push(squirtSatz(wahl.squirt));
   if (!allein(wahl) && wahl?.sperma) teile.push(spermaSatz(wahl.sperma));
+  teile.push(...STIL_FEST);
+  teile.push(...AUSSCHLUSS);
   teile.push("off-centre, slightly crooked");
   return schneide(teile.filter(Boolean).join(", "), GRENZE);
 };
@@ -1713,7 +1791,7 @@ export const buildNeg = (wahl) => {
   if (!allein(wahl) && wahl?.sperma) liste.push(...NEGSPERMA);
   liste.push(...NEGACHSE, ...NEGARM, ...ART_NEG, ...ACHSE_NEG);
   if (!istEdge(camId(wahl))) liste.push(...ANSCHNITT_NEG);
-  return schneideListe(liste, NEG_MAX).join(", ");
+  return schneideListe([...new Set(liste)], NEG_MAX).join(", ");
 };
 
 const SPUREN = [
@@ -1860,166 +1938,173 @@ export const baueAlles = (wahl) => {
 };
 
 // ---------------------------------------------------------------- Stellungen
-// Hashtags. Jede Stellung traegt ihre Handlungen und ihre Orte selbst.
-// "Sie bei mir" heisst: sie macht es an ihm, also steht sie hinter oder vor ihm.
+// Hashtags in Gruppen. Jede Stellung traegt ihre Handlungen und ihre Orte selbst.
 
-// Ich bei ihr, vorn
-ST("p_missionar", "#Missionar", ["vaginal", "anal"], "liegt_zwischen", "liegt", [...LIEGEN, "auto"], "pflicht", ["v_steh", "v_schraeg"], "her hands hold her own breasts, her eyes down into the lens, his chest close over hers");
-ST("p_missionar_beine", "#Missionar, Beine hoch", ["vaginal", "anal"], "kniet", "liegt", LIEGEN, "pflicht", ["v_schraeg", "s_steh"], "her ankles on his shoulders, his hands on her calves, her hands on his forearms, eyes in the lens");
-ST("p_seitlich", "#Seitlich", ["vaginal", "anal"], "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "her top knee drawn up, his hand flat on her thigh");
-ST("p_schraeg", "#Schräg von vorn", ["vaginal", "anal"], "kniet_zwischen", "liegt", LIEGEN, "frei", ["v_schraeg", "s_steh"], "her torso lifted on her elbows, hair falling forward, his hands on her hips");
-ST("p_vorn", "#Von vorn, du oben", ["vaginal", "anal"], "liegt_ueber", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "her body filling the frame, his head cut at the bottom edge, her face in the lens, one hand on his cheek");
-ST("p_ueber_schulter", "#Über die Schulter", ["vaginal", "anal"], "kniet_davor", "liegt", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "his back and arm in the foreground, her legs up, his hand flat on her vulva, facing him");
-ST("p_detail_ein", "#Nur die Eichel", ["vaginal", "anal"], "kniet_davor", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "only the glans at the entrance, her fingers spreading her own lips around it");
-ST("p_detail_ganz", "#Anschlag, Detail", ["vaginal", "anal"], "liegt_zwischen", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "base at the entrance, no shaft visible, her fingers spreading herself open, scrotum below");
+// Missionar und vorn liegend
+ST("missionar", "p_missionar", "#Missionar", ["vaginal", "anal"], "liegt_zwischen", "liegt", [...LIEGEN, "auto", "badewanne"], "pflicht", ["v_steh", "v_schraeg"], "her hands hold her own breasts, her eyes down into the lens, his chest close over hers");
+ST("missionar", "p_missionar_beine", "#Missionar, Beine hoch", ["vaginal", "anal"], "kniet", "liegt", LIEGEN, "pflicht", ["v_schraeg", "s_steh"], "her ankles on his shoulders, his hands on her calves, her hands on his forearms, eyes in the lens");
+ST("missionar", "p_seitlich", "#Seitlich", ["vaginal", "anal"], "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "her top knee drawn up, his hand flat on her thigh");
+ST("missionar", "p_schraeg", "#Schräg von vorn", ["vaginal", "anal"], "kniet_zwischen", "liegt", LIEGEN, "frei", ["v_schraeg", "s_steh"], "her torso lifted on her elbows, hair falling forward, his hands on her hips");
+ST("missionar", "p_vorn", "#Von vorn, du oben", ["vaginal", "anal"], "liegt_ueber", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "her body filling the frame, his head cut at the bottom edge, her face in the lens, one hand on his cheek");
+ST("missionar", "p_ueber_schulter", "#Über die Schulter", ["vaginal", "anal"], "kniet_davor", "liegt", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "his back and arm in the foreground, her legs up, his hand flat on her vulva, facing him");
+ST("missionar", "p_detail_ein", "#Nur die Eichel", ["vaginal", "anal"], "kniet_davor", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "only the glans at the entrance, her fingers spreading her own lips around it");
+ST("missionar", "p_detail_ganz", "#Anschlag, Detail", ["vaginal", "anal"], "liegt_zwischen", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "base at the entrance, no shaft visible, her fingers spreading herself open, scrotum below");
 
 // Hinter ihr
-ST("p_doggy", "#Doggy", ["vaginal", "anal", "fingern_v", "fingern_a"], "kniet_hinter", "vier", KNIE, "pflicht", ["h_steh", "s_steh"], "her back arched low, one hand reaching back spreading her own buttock, her face turned over her shoulder into the lens");
-ST("p_doggy_stehend", "#Doggy stehend", ["vaginal", "anal"], "steht_vorn", "steht_vorn", STEH, "frei", ["h_steh", "s_steh"], "both upright, her palms on her own thighs, her face turned back over her shoulder");
-ST("p_doggy_bein", "#Ein Bein hoch", ["vaginal", "anal"], "steht_vorn", "steht_vorn", STEH, "frei", ["s_steh", "v_schraeg"], "she stands bent forward away from him, one foot raised, her hand spreading her own buttock, face over her shoulder");
-ST("p_wand", "#An der Wand", ["vaginal", "anal"], "steht_vorn", "steht_vorn", ["wand", "dusche", "wald"], "frei", ["s_steh", "nah"], "she stands with her palms flat on the wall, his hips against her");
-ST("p_loeffel", "#Löffelchen", ["vaginal", "anal", "fingern_v"], "liegt", "liegt", [...LIEGEN, "auto"], "frei", ["v_oben", "s_steh"], "both on their side, his chest at her back, his hand flat on her buttock, her top leg raised and held");
-ST("p_getragen", "#Ich hebe sie hoch", ["vaginal", "anal"], "steht", "steht_vor", STEH, "pflicht", ["v_steh", "v_schraeg"], "he holds her up, his hands under her thighs, her legs around his hips, her hand flat on her own vulva, tongue out");
+ST("doggy", "p_doggy", "#Doggy", ["vaginal", "anal", "fingern_v", "fingern_a"], "kniet_hinter", "vier", KNIE, "pflicht", ["h_steh", "s_steh"], "her back arched low, one hand reaching back spreading her own buttock, her face turned over her shoulder into the lens");
+ST("doggy", "p_doggy_stehend", "#Doggy stehend", ["vaginal", "anal"], "steht_vorn", "steht_vorn", STEH, "frei", ["h_steh", "s_steh"], "both upright, her palms on her own thighs, her face turned back over her shoulder");
+ST("doggy", "p_doggy_bein", "#Ein Bein hoch", ["vaginal", "anal"], "steht_vorn", "steht_vorn", STEH, "frei", ["s_steh", "v_schraeg"], "she stands bent forward away from him, one foot raised, her hand spreading her own buttock, face over her shoulder");
+ST("doggy", "p_wand", "#An der Wand", ["vaginal", "anal"], "steht_vorn", "steht_vorn", ["wand", "dusche", "wald"], "frei", ["s_steh", "nah"], "she stands with her palms flat on the wall, his hips against her");
 
-// Sie oben
-ST("p_reiten", "#Sie reitet", ["vaginal", "anal"], "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "pflicht", ["koerper", "v_steh"], "she rides him facing him, her hands flat on his chest, her breasts hanging, her eyes down into the lens");
-ST("p_reiten_rev", "#Reverse Cowgirl", ["vaginal", "anal"], "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["koerper", "h_tief"], "she rides him with her back to him, her spine long, one hand spreading her own buttock, one on his thigh, her head turned so her profile shows");
-ST("p_reiten_finger", "#Reverse, Finger im Po", "anal", "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["s_steh", "nah"], "she sits backwards on him, her hands on his thighs, his index finger in her anus, her face over her shoulder");
-ST("p_reiten_offen", "#Reverse, Arsch offen", "anal", "liegt_beine", "sitzt_auf", LIEGEN, "frei", ["h_steh", "h_tief"], "she sits backwards on him, both his hands spreading her buttocks, her anus open above the base");
-ST("p_reiten_plug", "#Reverse mit Plug", ["anal", "vaginal"], "liegt_beine", "sitzt_auf", LIEGEN, "frei", ["v_schraeg", "s_steh"], "she sits backwards on him, a jewelled plug in her anus, her hands on his chest");
+// Loeffelchen
+ST("loeffel", "p_loeffel", "#Löffelchen", ["vaginal", "anal", "fingern_v"], "liegt", "liegt", [...LIEGEN, "auto"], "frei", ["v_oben", "s_steh"], "both on their side, his chest at her back, his hand flat on her buttock, her top leg raised and held");
 
-// Über die Kante
-ST("p_kante", "#Über die Kante", ["vaginal", "anal"], "kniet_davor", "sitzt_kante", KANTE, "nein", ["v_schraeg", "s_steh"], "she sits at the edge facing him, one leg raised and held by his arm, leaning back on one hand");
+// Sie reitet
+ST("reiten", "p_reiten", "#Sie reitet", ["vaginal", "anal"], "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "pflicht", ["koerper", "v_steh"], "she rides him facing him, her hands flat on his chest, her breasts hanging, her eyes down into the lens");
+ST("reiten", "p_reiten_rev", "#Reverse Cowgirl", ["vaginal", "anal"], "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["koerper", "h_tief"], "she rides him with her back to him, her spine long, one hand spreading her own buttock, one on his thigh, her head turned so her profile shows");
+ST("reiten", "p_reiten_finger", "#Reverse, Finger im Po", "anal", "liegt_beine", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["s_steh", "nah"], "she sits backwards on him, her hands on his thighs, his index finger in her anus, her face over her shoulder");
+ST("reiten", "p_reiten_offen", "#Reverse, Arsch offen", "anal", "liegt_beine", "sitzt_auf", LIEGEN, "frei", ["h_steh", "h_tief"], "she sits backwards on him, both his hands spreading her buttocks, her anus open above the base");
+ST("reiten", "p_reiten_plug", "#Reverse mit Plug", ["anal", "vaginal"], "liegt_beine", "sitzt_auf", LIEGEN, "frei", ["v_schraeg", "s_steh"], "she sits backwards on him, a jewelled plug in her anus, her hands on his chest");
 
-// Ich lecke sie
-ST("p_leck_liegend", "#Ich lecke sie", ["lecken", "lecken_fingern"], "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "his face in profile between her thighs, long tongue on her vulva");
-ST("p_leck_klit", "#Zunge an der Klitoris", ["lecken", "lecken_fingern"], "kniet_davor", "liegt", [...LIEGEN, "auto"], "nein", ["nah", "v_schraeg"], "his mouth on her clitoris, her fingers spreading her lips");
-ST("p_leck_stehend", "#Sie steht, ich knie", "lecken", "kniet_davor", "steht_vor", STEH, "pflicht", ["s_steh", "v_steh"], "she stands with her hands braced in front of her, legs apart, looking down at him");
-ST("p_leck_kante", "#Sie sitzt auf der Kante", ["lecken", "lecken_fingern"], "kniet_davor", "sitzt_kante", KANTE, "pflicht", ["v_steh", "v_schraeg"], "she sits back with both legs raised over the edge, tongue on her vulva, eyes in the lens");
-ST("p_leck_pov", "#POV, ich lecke", "lecken", "liegt", "sitzt_auf", LIEGEN, "frei", ["koerper", "v_oben"], "his tongue on her vulva, her thighs around his head, her hand in his hair");
-ST("p_leck_beine_hoch", "#Beine hoch, ich lecke", "lecken", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "both legs straight up, his head between her thighs, her hands holding her own knees");
-ST("p_leck_kopf_ueber", "#Kopf über, ich lecke", "lecken", "liegt_ueber", "liegt", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "he lies over her from above, tongue on her vulva, her face upside down below");
-ST("p_leck_sitzt", "#Sie sitzt auf meinem Gesicht", "lecken", "liegt", "sitzt_auf", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "she sits on his face facing his feet, his tongue up into her vulva, her hands on his chest");
-ST("p_leck_sitzt_rev", "#Sie sitzt rückwärts auf meinem Gesicht", "lecken", "liegt", "sitzt_auf", LIEGEN, "nein", ["fuss"], "she sits on his face with her back to him, her spine long, his tongue from behind");
-ST("p_leck_hockt", "#Sie hockt über meinem Gesicht", "lecken", "liegt", "hockt_ueber", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "she squats upright over his face, her hands braced on his thighs, mouth wide, eyes in the lens");
-ST("p_leck_steht_ueber", "#Sie steht über mir", ["lecken", "lecken_fingern"], "liegt", "steht_ueber", LIEGEN, "pflicht", ["v_schraeg", "s_steh"], "she stands over him, her hand on his head, tongue at her vulva");
-ST("p_leck_detail", "#Zunge am Kitzler, nah", "lecken", "kniet_daneben", "liegt", LIEGEN, "nein", ["nah", "s_steh"], "her leg over his head, tongue tip at her clitoris, nose at her mound");
-ST("p_leck_wand", "#Sie lehnt an der Wand, ich knie", "lecken", "kniet_davor", "steht_vor", ["wand", "dusche", "wald"], "frei", ["s_steh", "v_schraeg"], "she leans back against the wall with one foot on his shoulder, his tongue on her vulva, eyes down at him");
-ST("p_lf_hock", "#Sie hockt, Finger drin", "lecken_fingern", "liegt", "hockt_ueber", LIEGEN, "nein", ["s_steh", "nah"], "his tongue on her clitoris, index finger inside her, her hands on his head");
-ST("p_lf_becken", "#Sie steht über mir, Finger drin", "lecken_fingern", "liegt", "steht_ueber", LIEGEN, "pflicht", ["s_steh", "v_oben"], "she stands over him, one leg straight, his tongue and finger on her, hand braced behind her");
-
-// Ich finger sie
-ST("p_fv_blick", "#Finger, ich schaue ihr zu", "fingern_v", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "two fingers spread inside her, thumb on her clitoris, his eyes on her face");
-ST("p_fv_seitlich", "#Finger seitlich an der Kante", "fingern_v", "kniet_daneben", "sitzt_kante", KANTE, "frei", ["s_steh", "v_schraeg"], "she leans back, legs up, his fingers spread at her vulva, her hand on her knee");
-ST("p_fv_loeffel", "#Finger von hinten", "fingern_v", "liegt", "liegt", LIEGEN, "nein", ["v_oben", "s_steh"], "he lies behind her, his hand from above between her legs, two fingers spread, her leg raised");
-ST("p_fv_oben", "#Finger von oben", "fingern_v", "kniet_davor", "liegt", [...LIEGEN, "bettkante"], "nein", ["v_oben", "zw_beine"], "his hand from above, two fingers spread at her labia and inside, thumb on the clitoris");
-ST("p_fv_ueber", "#Ich beuge mich über sie", "fingern_v", "kniet_davor", "liegt", LIEGEN, "pflicht", ["v_schraeg", "v_steh"], "he bends over her, hand from above, his face over hers");
-ST("p_fa_poloch", "#Finger in ihren Po", "fingern_a", "kniet_daneben", "liegt_bauch", LIEGEN, "nein", ["fuss", "h_tief"], "her hips rolled up, his index finger in her anus, his other hand flat on her belly");
-
-// Sie bläst, sie wichst, sie leckt die Eier
-ST("p_bj_seitlich", "#Blowjob, sie liegt neben mir", "blasen", "liegt", "kniet_daneben", LIEGEN, "frei", ["s_steh", "s_knie"], "head tipped up, lips behind the corona, eyes up at him");
-ST("p_bj_ueber", "#Blowjob, sie über mir", "blasen", "liegt", "liegt_ueber", LIEGEN, "frei", ["v_oben", "v_schraeg"], "she lies across his hip, head over his lap, shaft half in her mouth, hand at the base");
-ST("p_bj_detail", "#Zunge am Schaft, nah", "blasen", "steht", "kniet_davor", STEH, "nein", ["nah"], "tongue flat under the glans, glans resting on it, saliva on the shaft");
-ST("p_bj_tief", "#Blowjob tief", "blasen", "steht", "kniet_davor", STEH, "frei", ["s_steh", "s_knie"], "shaft deep in her mouth, nose at his pubic bone, saliva running");
-ST("p_bj_tief_blick", "#Blowjob tief, Blick in die Linse", "blasen", "steht", "kniet_davor", STEH, "pflicht", ["v_schraeg", "v_steh"], "shaft to the base, nose against him, eyes up, saliva dripping");
-ST("p_bj_stehend", "#Sie kniet vor mir", "blasen", "steht", "kniet_davor", STEH, "frei", ["s_steh", "s_knie"], "he stands upright, she kneels in front of him, breasts against his thigh");
-ST("p_bj_sitzt", "#Ich sitze, sie kniet", "blasen", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_steh", "v_schraeg"], "he sits back, she kneels between his knees, eyes up into the lens");
-ST("p_bj_pov_knie", "#POV, sie kniet vor mir", "blasen", "steht", "kniet_davor", STEH, "pflicht", ["koerper"], "she kneels in front of him, her face close over his lap, eyes up into the lens");
-ST("p_bj_pov_lieg", "#POV, sie über mir", "blasen", "liegt", "liegt_ueber", [...LIEGEN, "auto"], "pflicht", ["koerper"], "he lies on his back, she leans over his lap from above, her face over the shaft, eyes up");
-ST("p_bj_perineum", "#Blowjob, Finger am Damm", "blasen", "liegt", "kniet_daneben", LIEGEN, "nein", ["v_oben", "nah"], "her index finger at his perineum, his scrotum between shaft and finger");
-ST("p_bj_whirlpool", "#Blowjob im Whirlpool", "blasen", "sitzt", "kniet_davor", ["whirlpool"], "frei", ["s_steh", "v_schraeg"], "he sits at the edge, she kneels in the water, tongue up his shaft, wet skin");
-ST("p_hj_steht", "#Handjob, sie steht neben mir", "handjob", "steht", "steht_daneben", STEH, "frei", ["s_steh", "v_schraeg"], "her fist closed low on the shaft, glans free above her fingers, thumb up");
-ST("p_hj_sitzt", "#Handjob, sie kniet vor mir", "handjob", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "her fist just under the glans, looking down at it, eyes then up into the lens");
-ST("p_hj_lieg", "#Handjob, ich liege", "handjob", "liegt", "kniet_daneben", [...LIEGEN, "badewanne"], "frei", ["s_steh", "v_oben"], "her fist around the shaft, her other hand flat on his belly");
-ST("p_hj_pov", "#POV, Handjob", "handjob", "liegt", "kniet_daneben", [...LIEGEN, "auto"], "pflicht", ["koerper"], "she works his shaft in the foreground, her face just beyond, eyes up into the lens");
-ST("p_hod_knie", "#Sie leckt meine Eier", "hoden_lecken", "steht", "kniet_davor", STEH, "frei", ["s_knie", "v_knie"], "her tongue under his scrotum, one ball drawn into her mouth, his shaft resting on her nose");
-ST("p_hod_lieg", "#Eier lecken, ich liege", "hoden_lecken", "liegt", "kniet_daneben", LIEGEN, "frei", ["fuss", "v_oben"], "her mouth on his scrotum from below, tongue flat, his shaft lying on her cheek");
-
-// Sie hinter mir: Prostata, Po, Rimming, Toys
-ST("p_prost_tisch", "#Ich lehne am Tisch, sie fingert", ["prostata_fingern", "po_fingern"], "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["h_tief", "s_steh"], "he braces his forearms on the surface, hips pushed back, her free hand reaches under and strokes his hanging shaft");
-ST("p_prost_vier", "#Auf allen vieren, sie fingert", ["prostata_fingern", "po_fingern", "dildo_po"], "vier", "kniet_hinter", KNIE, "frei", ["h_tief", "s_steh"], "his head down on his forearms, her free hand under him on his shaft, slow strokes");
-ST("p_prost_ruecken", "#Rückenlage, Beine hoch, sie fingert", ["prostata_fingern", "po_fingern", "dildo_po_wichsen"], "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_knie", "koerper"], "his knees drawn up and open, her fingers in from below, his shaft lying over his belly");
-ST("p_prost_sitz", "#Ich sitze vornüber, sie fingert", ["prostata_fingern", "po_fingern"], "sitzt_vorn", "kniet_davor", KANTE, "frei", ["v_knie", "s_steh"], "he leans back on his elbows, knees apart, her hand reaching under between his legs, his shaft over her wrist");
-ST("p_prost_stand", "#Ich stehe, sie fingert von hinten", ["prostata_fingern", "po_fingern"], "steht", "kniet_daneben", STEH, "frei", ["s_steh", "nah"], "he stands with one foot raised, her hand from behind between his legs, his shaft in her other hand");
-ST("p_pb_seitlich", "#Sie bläst, Finger am Po", ["prostata_blasen", "dildo_po_blasen"], "steht_vorn", "kniet_hinter", ["tisch", "bettkante", "dusche", "wald", "wand"], "frei", ["s_steh", "s_knie"], "her mouth on his shaft from behind between his thighs, her fingers working his anus, saliva running");
-ST("p_pb_vier", "#Sie bläst von hinten, Po offen", ["prostata_blasen", "dildo_po_blasen"], "vier", "kniet_hinter", KNIE, "frei", ["h_tief", "s_knie"], "he is on all fours, her mouth under him on his shaft, her fingers at his anus");
-ST("p_pb_pov", "#POV, sie bläst und fingert", ["prostata_blasen", "dildo_po_blasen"], "liegt_beine", "kniet_zwischen", LIEGEN, "pflicht", ["koerper"], "she kneels between his raised thighs, her mouth on his shaft in the foreground, her fingers at his anus beyond");
-ST("p_rim_stand", "#Ich beuge mich vor, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "steht_vorn", "kniet_hinter", STEH, "frei", ["s_steh", "v_knie"], "she kneels behind him, his hands braced on his knees, legs apart, her face turned up at his anus");
-ST("p_rim_wand", "#Ich lehne an der Wand, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "lehnt", "kniet_hinter", ["wand", "dusche", "wald"], "frei", ["s_steh", "v_knie"], "she kneels behind him, both palms against the wall, hips pushed back, her face turned up at his anus");
-ST("p_rim_bett", "#Ich stütze mich auf, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "kniet_vorn", "kniet_hinter", KNIE, "frei", ["h_tief", "s_knie"], "she kneels behind him, he on his elbows, back low, her face turned up at his anus");
-ST("p_rim_ruecken", "#Rückenlage, Beine hoch, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "v_knie"], "she kneels between his legs, his legs raised and spread, buttocks lifted, her face turned up at his anus");
-ST("p_rim_bauch", "#Bauchlage, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "liegt_bauch", "kniet_zwischen", [...LIEGEN, "auto", "badewanne"], "frei", ["h_tief", "nah"], "she kneels between his legs, he lies on his stomach, hips on a pillow, her face turned up at his anus");
-ST("p_rim_sitz", "#Ich sitze vornüber, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "sitzt_vorn", "kniet_davor", KANTE, "frei", ["v_knie", "s_steh"], "she kneels in front of him, he sits low over his knees, her face turned up at his anus");
-ST("p_rim_hockt", "#Sie liegt, ich hocke über ihr", ["rimming", "rimming_hand"], "hockt", "liegt", LIEGEN, "frei", ["v_oben", "s_steh"], "she lies on her back, head tipped back, he crouches over her face, knees wide");
-ST("p_rim_pov", "#POV, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen"], "liegt", "kniet_zwischen", LIEGEN, "frei", ["koerper"], "she kneels between his legs, her face between his thighs, he looks down over his own body");
-ST("p_rim_selbst", "#Sie rimmt, ich wichse", "rimming_selbst", "steht_vorn", "kniet_hinter", STEH, "frei", ["s_steh", "v_knie"], "her tongue at his anus, his own fist on his shaft in front of her face");
-ST("p_dp_tisch", "#Dildo im Po, ich lehne", "dildo_po", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "h_tief"], "the glass dildo in his anus, her hand on the base, her other hand spreading his buttock");
-ST("p_dp_steht", "#Dildo im Po, sie steht neben mir", "dildo_po", "steht_vorn", "steht_daneben", STEH, "frei", ["s_steh", "v_schraeg"], "she stands beside his hip, the dildo in his anus, her arm across his back");
-ST("p_dp_vier", "#Dildo im Po, auf allen vieren", "dildo_po", "vier", "kniet_hinter", KNIE, "frei", ["h_steh", "h_tief"], "on all fours, the dildo in his anus, her fist on the base");
-ST("p_dpw_tisch", "#Dildo und Handjob am Tisch", "dildo_po_wichsen", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "v_knie"], "the dildo in his anus, her other fist on his shaft, both hands working");
-ST("p_dpw_ruecken", "#Dildo und Handjob, Rückenlage", "dildo_po_wichsen", "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "koerper"], "the dildo seated in his anus, her fist stroking his shaft over his belly");
-ST("p_dpb_tisch", "#Dildo drin, sie bläst am Tisch", "dildo_po_blasen", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "v_knie"], "the dildo stays in his anus, her mouth on his shaft from behind, ass to mouth");
-ST("p_dpb_ruecken", "#Dildo drin, sie bläst von oben", "dildo_po_blasen", "liegt_beine", "kniet_zwischen", LIEGEN, "pflicht", ["v_oben", "koerper"], "the dildo in his anus, her mouth over his glans from above, her eyes up");
-ST("p_peg_vier", "#Pegging, auf allen vieren", "pegging", "vier", "kniet_hinter", KNIE, "frei", ["h_steh", "h_tief"], "her harness at his buttocks, both hands on his hips, the strap-on inside him");
-ST("p_peg_tisch", "#Pegging, ich lehne", "pegging", "steht_vorn", "steht_vorn", ["tisch", "bettkante", "wand"], "frei", ["s_steh", "v_schraeg"], "he leans over the surface, she stands behind him, harness against his buttocks, her hands on his hips");
-ST("p_peg_ruecken", "#Pegging, Rückenlage", "pegging", "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "koerper"], "his legs raised over her arms, the harness flat against him, her hips between his thighs");
-
-// Facesitting
-ST("p_fs_vorn", "#Sie sitzt auf meinem Gesicht", "facesitting", "liegt", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["v_oben", "fuss"], "her weight on his face, her hands behind her on his chest, her head turned down over her shoulder");
-ST("p_fs_rev", "#Sie sitzt rückwärts auf meinem Gesicht", "facesitting", "liegt", "sitzt_auf", LIEGEN, "frei", ["fuss", "v_schraeg"], "she sits with her back to him, her spine long, his hands on her buttocks");
-ST("p_fs_hockt", "#Sie hockt über meinem Gesicht", "facesitting", "liegt", "hockt_ueber", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "she squats over his mouth, hands braced on his chest, eyes down into the lens");
-ST("p_fs_hand", "#Sie reitet mein Gesicht und wichst", "facesitting_hand", "liegt", "sitzt_auf", LIEGEN, "frei", ["v_oben", "koerper"], "she sits on his face and strokes his shaft at once, her wrist working, her head tipped back");
-
-// Sperma
-ST("p_sp_mund", "#Du spritzt in ihren Mund", "sperma_mund", "steht", "kniet_davor", STEH, "pflicht", ["v_schraeg", "v_steh"], "her mouth open, tongue out flat, his glans on it, cum pooled, strings to her chin");
-ST("p_sp_bauch", "#Du spritzt auf ihren Bauch", "sperma_bauch", "liegt", "sitzt_auf", [...LIEGEN, "auto"], "pflicht", ["v_schraeg", "v_steh"], "she sits over his lap, her fist under the glans, cum spattered on his belly");
-ST("p_sp_brust", "#Du spritzt auf ihre Brust", "sperma_brust", "liegt", "kniet_daneben", LIEGEN, "frei", ["fuss", "v_schraeg"], "she lies back, cum on both breasts, her fist holding the shaft upright, tongue between the lips");
-ST("p_sp_brust_zunge", "#Brust, Zunge raus", "sperma_brust", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "cum on breasts and shoulders, tongue out with a drop on it, glans at her tongue");
-ST("p_sp_gesicht", "#Du spritzt ihr ins Gesicht", "sperma_gesicht", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "cum on forehead, cheek and nose bridge, one drop on the closed lid, a string from her chin");
-ST("p_sp_gesicht_oben", "#Gesicht, von oben", "sperma_gesicht", "liegt_ueber", "liegt", LIEGEN, "frei", ["v_oben", "v_steh"], "she lies back, her face turned up, cum across it, one eye squeezed, tongue out");
+// Kante und getragen
+ST("kante", "p_kante", "#Über die Kante", ["vaginal", "anal"], "kniet_davor", "sitzt_kante", KANTE, "nein", ["v_schraeg", "s_steh"], "she sits at the edge facing him, one leg raised and held by his arm, leaning back on one hand");
+ST("getragen", "p_getragen", "#Ich hebe sie hoch", ["vaginal", "anal"], "steht", "steht_vor", STEH, "pflicht", ["v_steh", "v_schraeg"], "he holds her up, his hands under her thighs, her legs around his hips, her hand flat on her own vulva, tongue out");
 
 // Creampie
-ST("p_cp_pov", "#Creampie, POV", "creampie", "kniet_daneben", "liegt", [...LIEGEN, "auto"], "nein", ["koerper", "nah"], "his shaft with cum on it at her vulva, thick strings running onto the shaft");
-ST("p_cp_breit", "#Creampie, Beine breit", "creampie", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "she lies with legs wide up, vulva gaping, cum inside and running out");
-ST("p_cp_hinten", "#Creampie, Doggy", "creampie", "kniet_hinter", "liegt_bauch", KNIE, "frei", ["h_steh", "schulter"], "she kneels bent forward, her hands spreading her buttocks, a long cum string running down");
-ST("p_cp_offen", "#Creampie, sie hält die Beine", "creampie", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "she holds her own legs up by the calves, vulva gaping, thick white cum running out");
-ST("p_cp_ruhe", "#Creampie, danach", "creampie", "liegt_zwischen", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "legs wide, cum running, his soft shaft below, his head on her breast, mouth open");
-ST("p_cp_hals", "#Creampie, Kuss am Hals", "creampie", "liegt_zwischen", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "legs wide, cum inside and running to the sheet, he kisses her neck, his arm under her thigh");
-ST("p_cp_schenkel", "#Creampie, Kuss am Schenkel", "creampie", "liegt_zwischen", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "he lies between her legs, head on her thigh, mouth on the inner side, cum on her open vulva");
-ST("p_cp_seitlich", "#Creampie seitlich", "creampie", "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "side view, vulva open, cum strings running down, her hand on her thigh");
+ST("creampie", "p_cp_pov", "#Creampie, POV", "creampie", "kniet_daneben", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["koerper", "nah"], "his shaft with cum on it at her vulva, thick strings running onto the shaft");
+ST("creampie", "p_cp_breit", "#Creampie, Beine breit", "creampie", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "she lies with legs wide up, vulva gaping, cum inside and running out");
+ST("creampie", "p_cp_hinten", "#Creampie, Doggy", "creampie", "kniet_hinter", "liegt_bauch", KNIE, "frei", ["h_steh", "schulter"], "she kneels bent forward, her hands spreading her buttocks, a long cum string running down");
+ST("creampie", "p_cp_offen", "#Creampie, sie hält die Beine", "creampie", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "she holds her own legs up by the calves, vulva gaping, thick white cum running out");
+ST("creampie", "p_cp_ruhe", "#Creampie, danach", "creampie", "liegt_zwischen", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "legs wide, cum running, his soft shaft below, his head on her breast, mouth open");
+ST("creampie", "p_cp_hals", "#Creampie, Kuss am Hals", "creampie", "liegt_zwischen", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "legs wide, cum inside and running to the sheet, he kisses her neck, his arm under her thigh");
+ST("creampie", "p_cp_schenkel", "#Creampie, Kuss am Schenkel", "creampie", "liegt_zwischen", "liegt", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "he lies between her legs, head on her thigh, mouth on the inner side, cum on her open vulva");
+ST("creampie", "p_cp_seitlich", "#Creampie seitlich", "creampie", "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "side view, vulva open, cum strings running down, her hand on her thigh");
 
-// Wir beide
-ST("p_sn_sie_oben", "#69, sie oben", "neunundsechzig", "liegt", "liegt_ueber", [...LIEGEN, "auto"], "frei", ["s_steh", "v_schraeg"], "his mouth at her vulva, her mouth at his shaft, her hips toward his face");
-ST("p_sn_er_oben", "#69, ich oben", "neunundsechzig", "liegt_ueber", "liegt", [...LIEGEN, "wand", "dusche", "treppe", "whirlpool", "badewanne"], "frei", ["s_steh", "v_schraeg"], "his tongue at her clitoris, she lifts her head to his shaft");
+// Sperma
+ST("sperma", "p_sp_mund", "#Du spritzt in ihren Mund", "sperma_mund", "steht", "kniet_davor", STEH, "pflicht", ["v_schraeg", "v_steh"], "her mouth open, tongue out flat, his glans on it, cum pooled, strings to her chin");
+ST("sperma", "p_sp_bauch", "#Du spritzt auf ihren Bauch", "sperma_bauch", "liegt", "sitzt_auf", [...LIEGEN, "auto"], "pflicht", ["v_schraeg", "v_steh"], "she sits over his lap, her fist under the glans, cum spattered on his belly");
+ST("sperma", "p_sp_brust", "#Du spritzt auf ihre Brust", "sperma_brust", "liegt", "kniet_daneben", LIEGEN, "frei", ["fuss", "v_schraeg"], "she lies back, cum on both breasts, her fist holding the shaft upright, tongue between the lips");
+ST("sperma", "p_sp_brust_zunge", "#Brust, Zunge raus", "sperma_brust", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "cum on breasts and shoulders, tongue out with a drop on it, glans at her tongue");
+ST("sperma", "p_sp_gesicht", "#Du spritzt ihr ins Gesicht", "sperma_gesicht", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "cum on forehead, cheek and nose bridge, one drop on the closed lid, a string from her chin");
+ST("sperma", "p_sp_gesicht_oben", "#Gesicht, von oben", "sperma_gesicht", "liegt_ueber", "liegt", LIEGEN, "frei", ["v_oben", "v_steh"], "she lies back, her face turned up, cum across it, one eye squeezed, tongue out");
+
+// 69
+ST("sechzig", "p_sn_sie_oben", "#69, sie oben", "neunundsechzig", "liegt", "liegt_ueber", [...LIEGEN, "auto"], "frei", ["s_steh", "v_schraeg"], "his mouth at her vulva, her mouth at his shaft, her hips toward his face");
+ST("sechzig", "p_sn_er_oben", "#69, ich oben", "neunundsechzig", "liegt_ueber", "liegt", [...LIEGEN, "auto", "wand", "dusche", "treppe", "whirlpool", "badewanne"], "frei", ["s_steh", "v_schraeg"], "his tongue at her clitoris, she lifts her head to his shaft");
+
+// Ich lecke sie
+ST("lecken", "p_leck_liegend", "#Ich lecke sie", ["lecken", "lecken_fingern"], "kniet_daneben", "liegt", LIEGEN, "nein", ["s_steh", "nah"], "his face in profile between her thighs, long tongue on her vulva");
+ST("lecken", "p_leck_klit", "#Zunge an der Klitoris", ["lecken", "lecken_fingern"], "kniet_davor", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["nah", "v_schraeg"], "his mouth on her clitoris, her fingers spreading her lips");
+ST("lecken", "p_leck_stehend", "#Sie steht, ich knie", "lecken", "kniet_davor", "steht_vor", STEH, "pflicht", ["s_steh", "v_steh"], "she stands with her hands braced in front of her, legs apart, looking down at him");
+ST("lecken", "p_leck_kante", "#Sie sitzt auf der Kante", ["lecken", "lecken_fingern"], "kniet_davor", "sitzt_kante", KANTE, "pflicht", ["v_steh", "v_schraeg"], "she sits back with both legs raised over the edge, tongue on her vulva, eyes in the lens");
+ST("lecken", "p_leck_pov", "#POV, ich lecke", "lecken", "liegt", "sitzt_auf", LIEGEN, "frei", ["koerper", "v_oben"], "his tongue on her vulva, her thighs around his head, her hand in his hair");
+ST("lecken", "p_leck_beine_hoch", "#Beine hoch, ich lecke", "lecken", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "both legs straight up, his head between her thighs, her hands holding her own knees");
+ST("lecken", "p_leck_kopf_ueber", "#Kopf über, ich lecke", "lecken", "liegt_ueber", "liegt", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "he lies over her from above, tongue on her vulva, her face upside down below");
+ST("lecken", "p_leck_sitzt", "#Sie sitzt auf meinem Gesicht", "lecken", "liegt", "sitzt_auf", LIEGEN, "pflicht", ["v_oben", "v_schraeg"], "she sits on his face facing his feet, his tongue up into her vulva, her hands on his chest");
+ST("lecken", "p_leck_sitzt_rev", "#Sie sitzt rückwärts auf meinem Gesicht", "lecken", "liegt", "sitzt_auf", LIEGEN, "nein", ["fuss"], "she sits on his face with her back to him, her spine long, his tongue from behind");
+ST("lecken", "p_leck_hockt", "#Sie hockt über meinem Gesicht", "lecken", "liegt", "hockt_ueber", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "she squats upright over his face, her hands braced on his thighs, mouth wide, eyes in the lens");
+ST("lecken", "p_leck_steht_ueber", "#Sie steht über mir", ["lecken", "lecken_fingern"], "liegt", "steht_ueber", LIEGEN, "pflicht", ["v_schraeg", "s_steh"], "she stands over him, her hand on his head, tongue at her vulva");
+ST("lecken", "p_leck_detail", "#Zunge am Kitzler, nah", "lecken", "kniet_daneben", "liegt", LIEGEN, "nein", ["nah", "s_steh"], "her leg over his head, tongue tip at her clitoris, nose at her mound");
+ST("lecken", "p_leck_wand", "#Sie lehnt an der Wand, ich knie", "lecken", "kniet_davor", "steht_vor", ["wand", "dusche", "wald"], "frei", ["s_steh", "v_schraeg"], "she leans back against the wall with one foot on his shoulder, his tongue on her vulva, eyes down at him");
+ST("lecken", "p_lf_hock", "#Sie hockt, Finger drin", "lecken_fingern", "liegt", "hockt_ueber", LIEGEN, "nein", ["s_steh", "nah"], "his tongue on her clitoris, index finger inside her, her hands on his head");
+ST("lecken", "p_lf_becken", "#Sie steht über mir, Finger drin", "lecken_fingern", "liegt", "steht_ueber", LIEGEN, "pflicht", ["s_steh", "v_oben"], "she stands over him, one leg straight, his tongue and finger on her, hand braced behind her");
+
+// Ich finger sie
+ST("fingern", "p_fv_blick", "#Finger, ich schaue ihr zu", "fingern_v", "kniet_daneben", "liegt", LIEGEN, "frei", ["fuss", "v_schraeg"], "two fingers spread inside her, thumb on her clitoris, his eyes on her face");
+ST("fingern", "p_fv_seitlich", "#Finger seitlich an der Kante", "fingern_v", "kniet_daneben", "sitzt_kante", KANTE, "frei", ["s_steh", "v_schraeg"], "she leans back, legs up, his fingers spread at her vulva, her hand on her knee");
+ST("fingern", "p_fv_loeffel", "#Finger von hinten", "fingern_v", "liegt", "liegt", LIEGEN, "nein", ["v_oben", "s_steh"], "he lies behind her, his hand from above between her legs, two fingers spread, her leg raised");
+ST("fingern", "p_fv_oben", "#Finger von oben", "fingern_v", "kniet_davor", "liegt", [...LIEGEN, "bettkante", "badewanne"], "nein", ["v_oben", "zw_beine"], "his hand from above, two fingers spread at her labia and inside, thumb on the clitoris");
+ST("fingern", "p_fv_ueber", "#Ich beuge mich über sie", "fingern_v", "kniet_davor", "liegt", LIEGEN, "pflicht", ["v_schraeg", "v_steh"], "he bends over her, hand from above, his face over hers");
+ST("fingern", "p_fa_poloch", "#Finger in ihren Po", "fingern_a", "kniet_daneben", "liegt_bauch", LIEGEN, "nein", ["fuss", "h_tief"], "her hips rolled up, his index finger in her anus, his other hand flat on her belly");
+
+// Sie bläst und wichst
+ST("blasen", "p_bj_seitlich", "#Blowjob, sie liegt neben mir", "blasen", "liegt", "kniet_daneben", LIEGEN, "frei", ["s_steh", "s_knie"], "head tipped up, lips behind the corona, eyes up at him");
+ST("blasen", "p_bj_ueber", "#Blowjob, sie über mir", "blasen", "liegt", "liegt_ueber", LIEGEN, "frei", ["v_oben", "v_schraeg"], "she lies across his hip, head over his lap, shaft half in her mouth, hand at the base");
+ST("blasen", "p_bj_detail", "#Zunge am Schaft, nah", "blasen", "steht", "kniet_davor", STEH, "nein", ["nah"], "tongue flat under the glans, glans resting on it, saliva on the shaft");
+ST("blasen", "p_bj_tief", "#Blowjob tief", "blasen", "steht", "kniet_davor", STEH, "frei", ["s_steh", "s_knie"], "shaft deep in her mouth, nose at his pubic bone, saliva running");
+ST("blasen", "p_bj_tief_blick", "#Blowjob tief, Blick in die Linse", "blasen", "steht", "kniet_davor", STEH, "pflicht", ["v_schraeg", "v_steh"], "shaft to the base, nose against him, eyes up, saliva dripping");
+ST("blasen", "p_bj_stehend", "#Sie kniet vor mir", "blasen", "steht", "kniet_davor", STEH, "frei", ["s_steh", "s_knie"], "he stands upright, she kneels in front of him, breasts against his thigh");
+ST("blasen", "p_bj_sitzt", "#Ich sitze, sie kniet", "blasen", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_steh", "v_schraeg"], "he sits back, she kneels between his knees, eyes up into the lens");
+ST("blasen", "p_bj_pov_knie", "#POV, sie kniet vor mir", "blasen", "steht", "kniet_davor", STEH, "pflicht", ["koerper"], "she kneels in front of him, her face close over his lap, eyes up into the lens");
+ST("blasen", "p_bj_pov_lieg", "#POV, sie über mir", "blasen", "liegt", "liegt_ueber", [...LIEGEN, "auto"], "pflicht", ["koerper"], "he lies on his back, she leans over his lap from above, her face over the shaft, eyes up");
+ST("blasen", "p_bj_perineum", "#Blowjob, Finger am Damm", "blasen", "liegt", "kniet_daneben", LIEGEN, "nein", ["v_oben", "nah"], "her index finger at his perineum, his scrotum between shaft and finger");
+ST("blasen", "p_bj_whirlpool", "#Blowjob im Whirlpool", "blasen", "sitzt", "kniet_davor", ["whirlpool"], "frei", ["s_steh", "v_schraeg"], "he sits at the edge, she kneels in the water, tongue up his shaft, wet skin");
+ST("blasen", "p_hod_knie", "#Sie leckt meine Eier", "hoden_lecken", "steht", "kniet_davor", STEH, "frei", ["s_knie", "v_knie"], "her tongue under his scrotum, one ball drawn into her mouth, his shaft resting on her nose");
+ST("blasen", "p_hod_lieg", "#Eier lecken, ich liege", "hoden_lecken", "liegt", "kniet_daneben", LIEGEN, "frei", ["fuss", "v_oben"], "her mouth on his scrotum from below, tongue flat, his shaft lying on her cheek");
+
+// Handjob
+ST("handjob", "p_hj_steht", "#Handjob, sie steht neben mir", "handjob", "steht", "steht_daneben", STEH, "frei", ["s_steh", "v_schraeg"], "her fist closed low on the shaft, glans free above her fingers, thumb up");
+ST("handjob", "p_hj_sitzt", "#Handjob, sie kniet vor mir", "handjob", "sitzt", "kniet_davor", KANTE, "pflicht", ["v_schraeg", "v_steh"], "her fist just under the glans, looking down at it, eyes then up into the lens");
+ST("handjob", "p_hj_lieg", "#Handjob, ich liege", "handjob", "liegt", "kniet_daneben", [...LIEGEN, "badewanne"], "frei", ["s_steh", "v_oben"], "her fist around the shaft, her other hand flat on his belly");
+ST("handjob", "p_hj_pov", "#POV, Handjob", "handjob", "liegt", "kniet_daneben", [...LIEGEN, "auto"], "pflicht", ["koerper"], "she works his shaft in the foreground, her face just beyond, eyes up into the lens");
+
+// Prostata und Po
+ST("prostata", "p_prost_tisch", "#Ich lehne am Tisch, sie fingert", ["prostata_fingern", "po_fingern"], "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["h_tief", "s_steh"], "he braces his forearms on the surface, hips pushed back, her free hand reaches under and strokes his hanging shaft");
+ST("prostata", "p_prost_vier", "#Auf allen vieren, sie fingert", ["prostata_fingern", "po_fingern", "dildo_po"], "vier", "kniet_hinter", KNIE, "frei", ["h_tief", "s_steh"], "his head down on his forearms, her free hand under him on his shaft, slow strokes");
+ST("prostata", "p_prost_ruecken", "#Rückenlage, Beine hoch, sie fingert", ["prostata_fingern", "po_fingern", "dildo_po_wichsen"], "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_knie", "koerper"], "his knees drawn up and open, her fingers in from below, his shaft lying over his belly");
+ST("prostata", "p_prost_sitz", "#Ich sitze vornüber, sie fingert", ["prostata_fingern", "po_fingern"], "sitzt_vorn", "kniet_davor", KANTE, "frei", ["v_knie", "s_steh"], "he leans back on his elbows, knees apart, her hand reaching under between his legs, his shaft over her wrist");
+ST("prostata", "p_prost_stand", "#Ich stehe, sie fingert von hinten", ["prostata_fingern", "po_fingern"], "steht", "kniet_daneben", STEH, "frei", ["s_steh", "nah"], "he stands with one foot raised, her hand from behind between his legs, his shaft in her other hand");
+ST("prostata", "p_pb_seitlich", "#Sie bläst, Finger am Po", ["prostata_blasen", "dildo_po_blasen"], "steht_vorn", "kniet_hinter", ["tisch", "bettkante", "dusche", "wald", "wand"], "frei", ["s_steh", "s_knie"], "her mouth on his shaft from behind between his thighs, her fingers working his anus, saliva running");
+ST("prostata", "p_pb_vier", "#Sie bläst von hinten, Po offen", ["prostata_blasen", "dildo_po_blasen"], "vier", "kniet_hinter", KNIE, "frei", ["h_tief", "s_knie"], "he is on all fours, her mouth under him on his shaft, her fingers at his anus");
+ST("prostata", "p_pb_pov", "#POV, sie bläst und fingert", ["prostata_blasen", "dildo_po_blasen"], "liegt_beine", "kniet_zwischen", LIEGEN, "pflicht", ["koerper"], "she kneels between his raised thighs, her mouth on his shaft in the foreground, her fingers at his anus beyond");
+
+// Rimming und Dildo hinten
+ST("rimming", "p_rim_stand", "#Ich beuge mich vor, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "steht_vorn", "kniet_hinter", STEH, "frei", ["s_steh", "v_knie"], "she kneels behind him, his hands braced on his knees, legs apart, her face turned up at his anus");
+ST("rimming", "p_rim_wand", "#Ich lehne an der Wand, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "lehnt", "kniet_hinter", ["wand", "dusche", "wald"], "frei", ["s_steh", "v_knie"], "she kneels behind him, both palms against the wall, hips pushed back, her face turned up at his anus");
+ST("rimming", "p_rim_bett", "#Ich stütze mich auf, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "kniet_vorn", "kniet_hinter", KNIE, "frei", ["h_tief", "s_knie"], "she kneels behind him, he on his elbows, back low, her face turned up at his anus");
+ST("rimming", "p_rim_ruecken", "#Rückenlage, Beine hoch, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "v_knie"], "she kneels between his legs, his legs raised and spread, buttocks lifted, her face turned up at his anus");
+ST("rimming", "p_rim_bauch", "#Bauchlage, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "liegt_bauch", "kniet_zwischen", [...LIEGEN, "auto", "badewanne"], "frei", ["h_tief", "nah"], "she kneels between his legs, he lies on his stomach, hips on a pillow, her face turned up at his anus");
+ST("rimming", "p_rim_sitz", "#Ich sitze vornüber, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen", "ass_lecken"], "sitzt_vorn", "kniet_davor", KANTE, "frei", ["v_knie", "s_steh"], "she kneels in front of him, he sits low over his knees, her face turned up at his anus");
+ST("rimming", "p_rim_hockt", "#Sie liegt, ich hocke über ihr", ["rimming", "rimming_hand"], "hockt", "liegt", LIEGEN, "frei", ["v_oben", "s_steh"], "she lies on her back, head tipped back, he crouches over her face, knees wide");
+ST("rimming", "p_rim_pov", "#POV, sie rimmt", ["rimming", "rimming_hand", "rimming_blasen"], "liegt", "kniet_zwischen", LIEGEN, "frei", ["koerper"], "she kneels between his legs, her face between his thighs, he looks down over his own body");
+ST("rimming", "p_rim_selbst", "#Sie rimmt, ich wichse", "rimming_selbst", "steht_vorn", "kniet_hinter", STEH, "frei", ["s_steh", "v_knie"], "her tongue at his anus, his own fist on his shaft in front of her face");
+ST("rimming", "p_dp_tisch", "#Dildo im Po, ich lehne", "dildo_po", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "h_tief"], "the glass dildo in his anus, her hand on the base, her other hand spreading his buttock");
+ST("rimming", "p_dp_steht", "#Dildo im Po, sie steht neben mir", "dildo_po", "steht_vorn", "steht_daneben", STEH, "frei", ["s_steh", "v_schraeg"], "she stands beside his hip, the dildo in his anus, her arm across his back");
+ST("rimming", "p_dp_vier", "#Dildo im Po, auf allen vieren", "dildo_po", "vier", "kniet_hinter", KNIE, "frei", ["h_steh", "h_tief"], "on all fours, the dildo in his anus, her fist on the base");
+ST("rimming", "p_dpw_tisch", "#Dildo und Handjob am Tisch", "dildo_po_wichsen", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "v_knie"], "the dildo in his anus, her other fist on his shaft, both hands working");
+ST("rimming", "p_dpw_ruecken", "#Dildo und Handjob, Rückenlage", "dildo_po_wichsen", "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "koerper"], "the dildo seated in his anus, her fist stroking his shaft over his belly");
+ST("rimming", "p_dpb_tisch", "#Dildo drin, sie bläst am Tisch", "dildo_po_blasen", "steht_vorn", "kniet_hinter", ["tisch", "bettkante"], "frei", ["s_steh", "v_knie"], "the dildo stays in his anus, her mouth on his shaft from behind, ass to mouth");
+ST("rimming", "p_dpb_ruecken", "#Dildo drin, sie bläst von oben", "dildo_po_blasen", "liegt_beine", "kniet_zwischen", LIEGEN, "pflicht", ["v_oben", "koerper"], "the dildo in his anus, her mouth over his glans from above, her eyes up");
+
+// Pegging
+ST("pegging", "p_peg_vier", "#Pegging, auf allen vieren", "pegging", "vier", "kniet_hinter", KNIE, "frei", ["h_steh", "h_tief"], "her harness at his buttocks, both hands on his hips, the strap-on inside him");
+ST("pegging", "p_peg_tisch", "#Pegging, ich lehne", "pegging", "steht_vorn", "steht_vorn", ["tisch", "bettkante", "wand"], "frei", ["s_steh", "v_schraeg"], "he leans over the surface, she stands behind him, harness against his buttocks, her hands on his hips");
+ST("pegging", "p_peg_ruecken", "#Pegging, Rückenlage", "pegging", "liegt_beine", "kniet_zwischen", LIEGEN, "frei", ["v_oben", "koerper"], "his legs raised over her arms, the harness flat against him, her hips between his thighs");
+
+// Facesitting
+ST("facesitting", "p_fs_vorn", "#Sie sitzt auf meinem Gesicht", "facesitting", "liegt", "sitzt_auf", [...LIEGEN, "auto"], "frei", ["v_oben", "fuss"], "her weight on his face, her hands behind her on his chest, her head turned down over her shoulder");
+ST("facesitting", "p_fs_rev", "#Sie sitzt rückwärts auf meinem Gesicht", "facesitting", "liegt", "sitzt_auf", LIEGEN, "frei", ["fuss", "v_schraeg"], "she sits with her back to him, her spine long, his hands on her buttocks");
+ST("facesitting", "p_fs_hockt", "#Sie hockt über meinem Gesicht", "facesitting", "liegt", "hockt_ueber", LIEGEN, "pflicht", ["v_steh", "v_schraeg"], "she squats over his mouth, hands braced on his chest, eyes down into the lens");
+ST("facesitting", "p_fs_hand", "#Sie reitet mein Gesicht und wichst", "facesitting_hand", "liegt", "sitzt_auf", LIEGEN, "frei", ["v_oben", "koerper"], "she sits on his face and strokes his shaft at once, her wrist working, her head tipped back");
 
 // Sie alleine
-ST("p_se_offen", "#Sie spreizt sich", "selbst", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["fuss", "zw_beine"], "both hands between her legs, two fingers spreading her labia, clitoris free, eyes closed");
-ST("p_se_bein_hoch", "#Sie hat ein Bein hoch", "selbst", "liegt", "liegt", LIEGEN, "frei", ["fuss", "v_steh"], "one leg raised and bent, her hand spreading her labia, the other on her breast");
-ST("p_se_stuhl", "#Sie sitzt auf der Kante", "selbst", "liegt", "sitzt_kante", KANTE, "pflicht", ["v_steh", "v_schraeg"], "both legs in the air, her hand at her vulva, looking up into the lens");
-ST("p_se_hinten", "#Sie von hinten", "selbst", "vier", "vier", KNIE, "frei", ["h_steh", "nah"], "her back to the camera, two fingers in her anus, her face over her shoulder");
-ST("p_se_detail", "#Detail, sie fingert", "selbst", "liegt", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "close on her hand, two fingers spreading the labia, clitoris exposed, wet");
-ST("p_tv_lecken", "#Sie leckt das Toy ab", "toy_v", "liegt", "liegt", LIEGEN, "frei", ["nah", "s_steh"], "she licks the length of the dildo first, then holds the tip at her wet entrance");
-ST("p_tv_clit", "#Vibrator an der Klitoris", "toy_v", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["s_steh", "v_schraeg"], "the vibrator on her clitoris, labia around its head, thumb at the lower end");
-ST("p_tv_eingang", "#Toy am Eingang", "toy_v", "liegt", "liegt", LIEGEN, "frei", ["fuss", "zw_beine"], "the tip at her wet entrance, not in yet, her fingers spreading her lips around it");
-ST("p_tv_innen", "#Toy drin", "toy_v", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "frei", ["v_oben", "s_steh"], "the toy fully in, base outside, her vulva stretched around it");
-ST("p_tv_vorn", "#Toy, Beine zur Kamera", "toy_v", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "v_schraeg"], "legs open toward the camera, toy at her vulva, eyes up");
-ST("p_tv_doppel", "#Toy vorn und Plug hinten", "toy_v", "liegt", "liegt", LIEGEN, "nein", ["fuss", "zw_beine"], "a dildo in her vulva and a jewelled plug in her anus at the same time, her hand between them");
-ST("p_ta_oben", "#Plug im Po, Beine hoch", "toy_a", "liegt", "liegt", LIEGEN, "nein", ["fuss", "zw_beine"], "legs up, plug fully seated, round base outside, vulva below open");
-ST("p_ta_vorn", "#Plug, Beine zur Kamera", "toy_a", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "v_schraeg"], "she sits back on her heels, jewelled plug visible, vulva open below, looking up");
-ST("p_ta_seitlich", "#Plug seitlich", "toy_a", "liegt", "liegt", LIEGEN, "frei", ["s_steh", "nah"], "she lies on her side, large plug in, her hand on her buttock");
-ST("p_ta_hinten", "#Plug von hinten", "toy_a", "vier", "vier", KNIE, "nein", ["h_steh", "h_tief"], "buttocks up, glass plug in, vulva gaping below, hand flat on her back");
-ST("p_ta_gape", "#Plug raus, Loch offen", "toy_a", "liegt", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "the plug pulled out, her anus gaping open, her fingers holding the rim apart");
-ST("p_ta_squirt", "#Plug drin, Squirt", "toy_a", "liegt", "liegt", LIEGEN, "pflicht", ["fuss", "v_schraeg"], "plug in, squirt from her vulva onto the sheet, fluid on her thighs");
-ST("p_pl_stehend", "#Plug, sie steht vornüber", "plug", "steht", "steht_vor", STEH, "frei", ["h_steh", "h_tief"], "she stands bent forward, jeans down, both hands spreading her buttocks, plug seated");
-ST("p_pl_vier", "#Plug, auf allen vieren", "plug", "vier", "vier", KNIE, "frei", ["h_steh", "h_tief"], "on all fours, hands flat, buttocks up, plug seated, vulva open below");
-ST("p_pl_sitz", "#Plug, sie sitzt breit", "plug", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "sofa", "tisch", "whirlpool"], "pflicht", ["v_steh", "s_steh"], "she sits with legs wide toward the camera, jewelled plug base, hand over her vulva");
-ST("p_pr_breit", "#Sie präsentiert sich", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "zw_beine"], "she leans back with legs wide, both hands spreading her labia, clitoris free");
-ST("p_pr_aufrecht", "#Sie sitzt aufrecht", "present", "liegt", "sitzt_kante", [...KANTE, "bett"], "pflicht", ["v_steh", "v_schraeg"], "she sits upright, legs together, one finger at her mouth, eyes up");
-ST("p_pr_schraeg", "#Präsentieren, schräg", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl"], "pflicht", ["v_schraeg", "s_steh"], "three-quarter view, legs open, her hand at her vulva, face to the lens");
-ST("p_pr_seitlich", "#Präsentieren, seitlich", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante"], "pflicht", ["s_steh", "nah"], "side view, legs open toward the camera, her hand between, face to the lens");
-ST("p_gu_loeffel", "#Gurt, Löffelchen", "gurt", "liegt", "liegt", LIEGEN, "frei", ["v_schraeg", "s_steh"], "she lies behind her, harness against her pelvis, her hand on the hip");
-ST("p_gu_vier", "#Gurt, von hinten", "gurt", "vier", "vier", KNIE, "nein", ["s_steh", "v_steh"], "she kneels behind her, harness at her buttocks, both hands on her hips");
-ST("p_gu_sitz", "#Gurt, sie sitzt über ihr", "gurt", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl"], "pflicht", ["v_schraeg", "v_steh"], "she sits over her facing her, harness against her, looking down at her face");
+ST("allein", "p_se_offen", "#Sie spreizt sich", "selbst", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["fuss", "zw_beine"], "both hands between her legs, two fingers spreading her labia, clitoris free, eyes closed");
+ST("allein", "p_se_bein_hoch", "#Sie hat ein Bein hoch", "selbst", "liegt", "liegt", LIEGEN, "frei", ["fuss", "v_steh"], "one leg raised and bent, her hand spreading her labia, the other on her breast");
+ST("allein", "p_se_stuhl", "#Sie sitzt auf der Kante", "selbst", "liegt", "sitzt_kante", KANTE, "pflicht", ["v_steh", "v_schraeg"], "both legs in the air, her hand at her vulva, looking up into the lens");
+ST("allein", "p_se_hinten", "#Sie von hinten", "selbst", "vier", "vier", KNIE, "frei", ["h_steh", "nah"], "her back to the camera, two fingers in her anus, her face over her shoulder");
+ST("allein", "p_se_detail", "#Detail, sie fingert", "selbst", "liegt", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "close on her hand, two fingers spreading the labia, clitoris exposed, wet");
+ST("allein", "p_tv_lecken", "#Sie leckt das Toy ab", "toy_v", "liegt", "liegt", LIEGEN, "frei", ["nah", "s_steh"], "she licks the length of the dildo first, then holds the tip at her wet entrance");
+ST("allein", "p_tv_clit", "#Vibrator an der Klitoris", "toy_v", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "nein", ["s_steh", "v_schraeg"], "the vibrator on her clitoris, labia around its head, thumb at the lower end");
+ST("allein", "p_tv_eingang", "#Toy am Eingang", "toy_v", "liegt", "liegt", LIEGEN, "frei", ["fuss", "zw_beine"], "the tip at her wet entrance, not in yet, her fingers spreading her lips around it");
+ST("allein", "p_tv_innen", "#Toy drin", "toy_v", "liegt", "liegt", [...LIEGEN, "auto", "badewanne"], "frei", ["v_oben", "s_steh"], "the toy fully in, base outside, her vulva stretched around it");
+ST("allein", "p_tv_vorn", "#Toy, Beine zur Kamera", "toy_v", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "v_schraeg"], "legs open toward the camera, toy at her vulva, eyes up");
+ST("allein", "p_tv_doppel", "#Toy vorn und Plug hinten", "toy_v", "liegt", "liegt", LIEGEN, "nein", ["fuss", "zw_beine"], "a dildo in her vulva and a jewelled plug in her anus at the same time, her hand between them");
+ST("allein", "p_ta_oben", "#Plug im Po, Beine hoch", "toy_a", "liegt", "liegt", LIEGEN, "nein", ["fuss", "zw_beine"], "legs up, plug fully seated, round base outside, vulva below open");
+ST("allein", "p_ta_vorn", "#Plug, Beine zur Kamera", "toy_a", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "v_schraeg"], "she sits back on her heels, jewelled plug visible, vulva open below, looking up");
+ST("allein", "p_ta_seitlich", "#Plug seitlich", "toy_a", "liegt", "liegt", LIEGEN, "frei", ["s_steh", "nah"], "she lies on her side, large plug in, her hand on her buttock");
+ST("allein", "p_ta_hinten", "#Plug von hinten", "toy_a", "vier", "vier", KNIE, "nein", ["h_steh", "h_tief"], "buttocks up, glass plug in, vulva gaping below, hand flat on her back");
+ST("allein", "p_ta_gape", "#Plug raus, Loch offen", "toy_a", "liegt", "liegt", LIEGEN, "nein", ["nah", "zw_beine"], "the plug pulled out, her anus gaping open, her fingers holding the rim apart");
+ST("allein", "p_ta_squirt", "#Plug drin, Squirt", "toy_a", "liegt", "liegt", LIEGEN, "pflicht", ["fuss", "v_schraeg"], "plug in, squirt from her vulva onto the sheet, fluid on her thighs");
+ST("allein", "p_pl_stehend", "#Plug, sie steht vornüber", "plug", "steht", "steht_vor", STEH, "frei", ["h_steh", "h_tief"], "she stands bent forward, jeans down, both hands spreading her buttocks, plug seated");
+ST("allein", "p_pl_vier", "#Plug, auf allen vieren", "plug", "vier", "vier", KNIE, "frei", ["h_steh", "h_tief"], "on all fours, hands flat, buttocks up, plug seated, vulva open below");
+ST("allein", "p_pl_sitz", "#Plug, sie sitzt breit", "plug", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "sofa", "tisch", "whirlpool"], "pflicht", ["v_steh", "s_steh"], "she sits with legs wide toward the camera, jewelled plug base, hand over her vulva");
+ST("allein", "p_pr_breit", "#Sie präsentiert sich", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl", "tisch"], "pflicht", ["v_steh", "zw_beine"], "she leans back with legs wide, both hands spreading her labia, clitoris free");
+ST("allein", "p_pr_aufrecht", "#Sie sitzt aufrecht", "present", "liegt", "sitzt_kante", [...KANTE, "bett"], "pflicht", ["v_steh", "v_schraeg"], "she sits upright, legs together, one finger at her mouth, eyes up");
+ST("allein", "p_pr_schraeg", "#Präsentieren, schräg", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl"], "pflicht", ["v_schraeg", "s_steh"], "three-quarter view, legs open, her hand at her vulva, face to the lens");
+ST("allein", "p_pr_seitlich", "#Präsentieren, seitlich", "present", "liegt", "sitzt_kante", [...LIEGEN, "bettkante"], "pflicht", ["s_steh", "nah"], "side view, legs open toward the camera, her hand between, face to the lens");
+ST("allein", "p_gu_loeffel", "#Gurt, Löffelchen", "gurt", "liegt", "liegt", LIEGEN, "frei", ["v_schraeg", "s_steh"], "she lies behind her, harness against her pelvis, her hand on the hip");
+ST("allein", "p_gu_vier", "#Gurt, von hinten", "gurt", "vier", "vier", KNIE, "nein", ["s_steh", "v_steh"], "she kneels behind her, harness at her buttocks, both hands on her hips");
+ST("allein", "p_gu_sitz", "#Gurt, sie sitzt über ihr", "gurt", "liegt", "sitzt_kante", [...LIEGEN, "bettkante", "stuhl"], "pflicht", ["v_schraeg", "v_steh"], "she sits over her facing her, harness against her, looking down at her face");
 
 // ---------------------------------------------------------------- Selbstpruefung
 // Laeuft beim Laden. Was hier steht, ist eine echte Luecke.
@@ -2034,6 +2119,7 @@ export const PRUEFUNG = (() => {
     if (!h.orte.length) fehler.push(`Stellung ohne Ort: ${h.id}`);
     for (const o of h.orte) if (!ORTE.some((x) => x.id === o)) fehler.push(`unbekannter Ort ${o}: ${h.id}`);
     if (!h.label.startsWith("#")) fehler.push(`Stellung ohne Hashtag: ${h.id}`);
+    if (!GRUPPEN.some((g) => g.id === h.g)) fehler.push(`unbekannte Gruppe ${h.g}: ${h.id}`);
     for (const a of h.akt) {
       if (!werVon(a)) fehler.push(`unbekannte Handlung ${a} in ${h.id}`);
       const gut = GUT[a] || [];
@@ -2067,6 +2153,7 @@ export const PRUEFUNG = (() => {
   for (const o of ORTE) {
     for (const s of SPIELARTEN) {
       if (!positionenFuer(o.id, s.id).length) fehler.push(`Ort ohne Stellung: ${o.id}/${s.id}`);
+      if (!gruppenFuer(o.id, s.id).length) fehler.push(`Ort ohne Gruppe: ${o.id}/${s.id}`);
     }
   }
   return fehler;
