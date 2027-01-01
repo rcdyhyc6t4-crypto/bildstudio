@@ -50,6 +50,14 @@ const LABEL = "flex flex-col gap-1 text-[11px] text-slate-500";
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Die Kleidung in Gruppen, damit die Liste uebersichtlich bleibt.
+const KLEIDUNG_GRUPPEN = [
+  { id: "basis", label: "Basis", ids: ["nackt", "dessous", "bh", "kleid", "hemd", "sport", "schuhe"] },
+  { id: "reiz", label: "Reizwaesche", ids: ["korsett", "bodysuit", "straps", "latex", "leder", "harness", "fishnet"] },
+  { id: "rollen", label: "Rollen", ids: ["schuluniform", "krankenschwester", "bikini", "bademantel", "stiefel"] },
+  { id: "bdsm", label: "BDSM", ids: ["halsband", "augenbinde", "knebel", "handschellen", "seil"] },
+];
+
 const bilderFuerPerson = async (set, grenze) => {
   if (!set?.id) return [];
   const ids = (set.asset_ids ?? []).filter(Boolean);
@@ -683,10 +691,13 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           <label className={LABEL}>
             Kleidung
             <select className={FELD} value={abgeleitet.kleidung ?? "nackt"} onChange={(e) => setze({ kleidung: e.target.value })}>
-              {KLEIDUNG.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
+              {KLEIDUNG_GRUPPEN.map((g) => (
+                <optgroup key={g.id} label={g.label}>
+                  {g.ids.map((id) => {
+                    const k = KLEIDUNG.find((x) => x.id === id);
+                    return k ? <option key={k.id} value={k.id}>{k.label}</option> : null;
+                  })}
+                </optgroup>
               ))}
             </select>
           </label>
