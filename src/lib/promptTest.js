@@ -6,7 +6,7 @@
 import {
   AKTE, CAMS, ER_LAGEN, GRENZE, HALTUNGEN, KLEIDUNG, NEG_MAX, NEGREF, ORTE, REFERENZ,
   SIE_LAGEN, SPIELARTEN,
-  akteFuerPosition, allein, baueAlles, buildNeg, camId, gesichtErlaubt, haltungVon,
+  akteFuerPosition, allein, andere, baueAlles, buildNeg, camId, gesichtErlaubt, haltungVon,
   kamerasFuer, lageText, nachziehen, positionenFuer, pruefeWahl, zeigbar,
 } from "@/lib/promptNeu";
 
@@ -44,11 +44,9 @@ function grund(w, r) {
   if (a?.sichtbar && !p.includes(a.sichtbar)) m.push("Sichtbarkeit fehlt im Prompt");
   if (a?.text && !p.includes(a.text)) m.push("Handlungstext fehlt im Prompt");
 
-  // Die Referenz ist der Massstab: die Zeile steht immer im Prompt.
   if (!p.includes(REFERENZ)) m.push("Referenzzeile fehlt im Prompt");
   if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
 
-  // Beide sind rasiert: das muss im Prompt stehen und im Negativ ausgeschlossen sein.
   if (!/rasiert/i.test(p)) m.push("rasiert fehlt im Prompt");
   if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt im Negativ");
 
@@ -68,6 +66,12 @@ function grund(w, r) {
     if (/\b(er|ihm|seine[rm]?)\b/i.test(p)) m.push("allein, aber Partner im Prompt");
   } else if (!/\b(er|ihm|seine[rm]?|sie|ihr|ihre[rm]?)\b/i.test(p)) {
     m.push("Paar, aber keine zweite Person im Prompt");
+  }
+
+  // Bei "Sie mit anderen" muss der andere Mann im Prompt stehen.
+  if (andere(w)) {
+    if (!/anderer Mann/i.test(p)) m.push("anderer Mann fehlt im Prompt");
+    if (/keine dritte Person/i.test(n)) m.push("dritte Person ausgeschlossen trotz anderem Mann");
   }
 
   if (w.gesichtSie === "sichtbar" && !/Ihr Gesicht sichtbar/i.test(p)) m.push("ihr Gesicht fehlt im Prompt");
@@ -240,6 +244,7 @@ export function wahlProbe() {
     { spielart: "beide", ort: "bett", haltung: "doggy", akt: "rimmen", cam: "pov" },
     { spielart: "allein", ort: "bett", haltung: "allein_liegen", akt: "ficken", cam: "pov" },
     { spielart: "bei_mir", ort: "bett", haltung: "rimmen", akt: "doggy", cam: "pov" },
+    { spielart: "andere", ort: "bett", haltung: "fremd_missio", akt: "fremd_ficken", cam: "pov" },
   ];
 
   for (const fall of faelle) {
@@ -296,7 +301,8 @@ export function negativProbe() {
           if (a.id !== "gurt" && !/Gurt sichtbar/i.test(n)) m.push("Gurt nicht ausgeschlossen");
           if (/rimm|lecken_a/.test(a.id) && /gesicht/i.test(n)) m.push("Gesicht im Negativ");
           if (allein(w) && !/keine zweite Person/i.test(n)) m.push("Allein ohne Ausschluss der zweiten Person");
-          if (!allein(w) && /keine zweite Person/i.test(n)) m.push("Paar mit Ausschluss der zweiten Person");
+          if (!allein(w) && !andere(w) && /keine zweite Person/i.test(n)) m.push("Paar mit Ausschluss der zweiten Person");
+          if (andere(w) && /keine dritte Person/i.test(n)) m.push("dritte Person ausgeschlossen trotz anderem Mann");
           if (w.toy && !/Toy ausserhalb/i.test(n)) m.push("Toy nicht ausgeschlossen");
           if (!w.toy && !allein(w) && !/kein Toy im Bild/i.test(n)) m.push("Toy nicht ausgeschlossen");
           if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
@@ -361,7 +367,7 @@ export function gesichtProbe() {
 
 export function selbstProbe() {
   const bericht = { geprueft: 0, fehler: [] };
-  const selbst = AKTE.filter((a) => a.spielart === "allein" && /masturb|vibrator|dildo_allein|finger_anal_allein|kette/.test(a.id));
+  const selbst = AKTE.filter((a) => a.spielart === "allein" && /masturb|vibrator|dildo_allein|finger_anal_allein|kette|buecken|knie_spreizen|oel_allein|duschen|arch/.test(a.id));
 
   if (!selbst.length) bericht.fehler.push("keine Selbstbefriedigung gefunden");
 
@@ -389,6 +395,7 @@ export function referenzProbe() {
     { spielart: "bei_ihr", ort: "bett", haltung: "anal_missio", akt: "anal_missio" },
     { spielart: "bei_mir", ort: "bett", haltung: "rimmen", akt: "rimmen" },
     { spielart: "allein", ort: "bett", haltung: "allein_liegen", akt: "masturbieren" },
+    { spielart: "andere", ort: "bett", haltung: "fremd_missio", akt: "fremd_ficken" },
   ];
 
   for (const fall of faelle) {
@@ -402,6 +409,7 @@ export function referenzProbe() {
     if (!/Massstab/i.test(p)) m.push("Massstab fehlt");
     if (!/rasiert/i.test(p)) m.push("rasiert fehlt im Prompt");
     if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt im Negativ");
+    if (andere(w) && !/anderer Mann/i.test(p)) m.push("anderer Mann fehlt im Prompt");
     schiebe(bericht, JSON.stringify(fall), m);
   }
 
