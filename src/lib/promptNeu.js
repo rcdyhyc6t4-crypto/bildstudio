@@ -71,6 +71,11 @@ const ORT_TEXT = {
   studio: "neutraler Studioraum, grauer Papierhintergrund, weiches Licht",
 };
 
+// Alle Orte, an denen eine Stellung grundsaetzlich geht.
+const ALLE_ORTE = ["bett", "sofa", "wald", "wiese", "strand", "see", "auto", "dusche", "bad", "kueche", "buero", "spiegel", "treppe", "hotel", "sauna", "fitness", "studio"];
+// Im Auto kann man nicht aufrecht stehen.
+const OHNE_AUTO = ALLE_ORTE.filter((o) => o !== "auto");
+
 /* -------------------------------------------------------------- Spielart */
 
 const S = (id, label) => ({ id, label });
@@ -478,6 +483,9 @@ export const SIE_LAGEN = [
   { id: "ruecken_beine_hoch", label: "auf dem Ruecken, Beine hoch" },
   { id: "vierfuessler", label: "auf Haenden und Knien" },
   { id: "knie", label: "kniend" },
+  { id: "hinter_ihm_kniend", label: "hinter ihm kniend" },
+  { id: "vor_ihm_kniend", label: "vor ihm kniend" },
+  { id: "neben_ihm_sitzend", label: "neben ihm sitzend" },
   { id: "sitzen_kante", label: "auf einer Kante sitzend" },
   { id: "sitzen", label: "sitzend" },
   { id: "stehen", label: "stehend" },
@@ -526,32 +534,32 @@ const CAMS_RIM = ["rim", "rim_hand", "rim_blasen", "pov", "nah", "seite", "oben"
 const CAMS_ALLEIN = ["allein", "allein_seite", "oben", "detail", "spiegel", "total", "nah"];
 
 export const HALTUNGEN = [
-  H("missio", "Missionar", "beide", "ruecken", "zwischen_beinen", ["bett", "sofa", "wiese", "strand", "see", "wald", "hotel", "studio", "sauna", "fitness"], CAMS_WIR, ["ficken", "ficken_langsam", "ficken_tief", "halten_still"]),
-  H("missio_beine_hoch", "Missionar, Beine hoch", "beide", "ruecken_beine_hoch", "zwischen_beinen", ["bett", "sofa", "hotel", "wiese", "strand", "see"], CAMS_WIR, ["ficken", "ficken_tief", "halten_still"]),
-  H("doggy", "Doggy", "beide", "vierfuessler", "hinter_kniend", ["bett", "sofa", "wald", "kueche", "buero", "hotel", "studio", "fitness", "auto", "wiese", "strand", "see", "sauna", "dusche", "bad", "treppe", "spiegel"], CAMS_WIR, ["doggy", "doggy_haare", "doggy_tief"]),
-  H("doggy_stehend", "Doggy im Stand", "beide", "stehen_vorgebeugt", "hinter_stehend", ["dusche", "spiegel", "treppe", "wald", "buero", "auto", "bad", "see", "strand", "kueche", "fitness", "studio"], CAMS_WIR, ["doggy", "doggy_tief", "stehen_hinten"]),
-  H("loeffel", "Loeffelchen", "beide", "seitlich", "hinter_liegend", ["bett", "sofa", "hotel", "wiese", "strand", "see"], CAMS_WIR, ["loeffel", "halten_still"]),
-  H("reiten", "sie reitet", "beide", "reiten", "unter", ["bett", "sofa", "hotel", "sauna", "wiese", "strand", "see", "studio"], CAMS_WIR, ["reiten", "halten_still"]),
-  H("reiten_rueck", "sie reitet rueckwaerts", "beide", "reiten_rueck", "unter", ["bett", "sofa", "hotel", "sauna", "wiese", "strand", "see"], CAMS_WIR, ["reiten_rueck"]),
-  H("stehen_vorn", "stehend von vorn", "beide", "stehen", "vor_stehend", ["dusche", "spiegel", "treppe", "wald", "see", "bad", "strand", "buero", "kueche", "auto"], CAMS_WIR, ["stehen_vorn", "ficken_langsam"]),
-  H("rimmen", "Rimming", "bei_mir", "knie", "vierfuessler", ["bett", "sofa", "wiese", "hotel", "sauna", "strand", "see", "studio", "fitness"], CAMS_RIM, ["rimmen", "rimmen_hand"]),
-  H("rimmen_bauch", "Rimming, er auf dem Bauch", "bei_mir", "knie", "bauch", ["bett", "sofa", "wiese", "dusche", "hotel", "strand", "see", "sauna"], CAMS_RIM, ["rimmen", "rimmen_hand"]),
-  H("blasen", "Blasen", "bei_mir", "knie", "stehen", ["dusche", "auto", "buero", "hotel", "studio", "sauna", "kueche", "spiegel", "wald", "strand", "see", "bad", "treppe", "fitness", "wiese"], CAMS_ORAL, ["blasen", "blasen_tief"]),
-  H("blasen_sitz", "Blasen, er sitzt", "bei_mir", "knie", "sitzen", ["bett", "sofa", "hotel", "studio", "sauna", "wiese", "strand", "see", "auto", "buero", "kueche"], CAMS_ORAL, ["blasen", "blasen_tief"]),
-  H("handarbeit", "Handarbeit", "bei_mir", "sitzen", "sitzen", ["auto", "buero", "kueche", "bett", "sofa", "studio", "hotel", "sauna", "wiese", "strand", "see", "dusche", "bad", "treppe", "fitness", "spiegel"], CAMS_ORAL, ["handarbeit"]),
-  H("facesitting", "sie sitzt auf seinem Gesicht", "bei_mir", "ueber_gesicht", "ruecken", ["bett", "sofa", "wiese", "hotel", "sauna", "studio", "strand", "see", "fitness"], CAMS_ORAL, ["facesitting"]),
-  H("gurt", "Pegging", "bei_mir", "knie", "vierfuessler", ["bett", "sofa", "hotel", "studio", "sauna", "wiese", "dusche", "bad"], CAMS_WIR, ["gurt"]),
-  H("lecken", "Lecken", "bei_ihr", "ruecken", "zwischen_beinen", ["bett", "sofa", "wiese", "strand", "hotel", "sauna", "see", "fitness", "wald", "studio", "dusche", "bad", "kueche", "buero", "spiegel", "treppe", "auto"], CAMS_ORAL, ["lecken_p"]),
-  H("lecken_knie", "Lecken, sie auf der Kante", "bei_ihr", "sitzen_kante", "knie", ["bett", "sofa", "wiese", "dusche", "hotel", "wald", "bad", "strand", "see", "sauna", "studio", "fitness"], CAMS_ORAL, ["lecken_p"]),
-  H("anilingus", "Anilingus an ihr", "bei_ihr", "vierfuessler", "hinter_kniend", ["bett", "sofa", "wiese", "hotel", "sauna", "strand", "see", "studio", "fitness", "dusche", "bad"], CAMS_RIM, ["lecken_a"]),
-  H("fingern", "Fingern", "bei_ihr", "ruecken", "zwischen_beinen", ["auto", "buero", "kueche", "spiegel", "treppe", "bett", "sofa", "hotel", "sauna", "wiese", "strand", "see", "dusche", "bad", "fitness", "studio", "wald"], CAMS_ORAL, ["fingern", "fingern_anal"]),
-  H("anal_doggy", "Anal von hinten", "bei_ihr", "vierfuessler", "hinter_kniend", ["bett", "sofa", "hotel", "wiese", "studio", "wald", "strand", "see", "sauna", "dusche", "bad", "fitness"], CAMS_WIR, ["anal", "anal_tief"]),
-  H("anal_missio", "Anal im Missionar", "bei_ihr", "ruecken", "zwischen_beinen", ["bett", "sofa", "hotel", "wiese", "strand", "see", "studio"], CAMS_WIR, ["anal_missio"]),
-  H("toy", "Toy-Einsatz", "bei_ihr", "ruecken", "zwischen_beinen", ["bett", "sofa", "dusche", "hotel", "studio", "sauna", "wiese", "strand", "see", "bad", "fitness"], CAMS_ORAL, ["dildo", "plug"]),
-  H("allein_liegen", "liegen", "allein", "ruecken", null, ["bett", "sofa", "wiese", "strand", "wald", "see", "hotel", "fitness", "studio", "sauna", "dusche", "bad"], CAMS_ALLEIN, ["masturbieren", "vibrator_klit", "dildo_allein", "liegen_spreizen", "liegen_toy"]),
-  H("allein_sitzen", "sitzen", "allein", "sitzen", null, ["bett", "sofa", "buero", "auto", "sauna", "kueche", "treppe", "hotel", "studio", "wiese", "strand", "see", "fitness", "spiegel"], CAMS_ALLEIN, ["masturbieren_sitz", "vibrator_klit", "sitzen_spreizen"]),
-  H("allein_stehen", "stehen", "allein", "stehen", null, ["spiegel", "bad", "dusche", "studio", "bett", "sofa", "hotel", "wiese", "strand", "see", "fitness", "sauna", "treppe", "kueche", "buero", "auto"], CAMS_ALLEIN, ["masturbieren_stehen", "stehen_spiegel"]),
-  H("allein_knien", "knien", "allein", "knie", null, ["bett", "sofa", "studio", "hotel", "wiese", "strand", "see", "sauna", "fitness", "dusche", "bad"], CAMS_ALLEIN, ["masturbieren", "knien_toy", "finger_anal_allein", "kette_allein"]),
+  H("missio", "Missionar", "beide", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_langsam", "ficken_tief", "halten_still"]),
+  H("missio_beine_hoch", "Missionar, Beine hoch", "beide", "ruecken_beine_hoch", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "halten_still"]),
+  H("doggy", "Doggy", "beide", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["doggy", "doggy_haare", "doggy_tief"]),
+  H("doggy_stehend", "Doggy im Stand", "beide", "stehen_vorgebeugt", "hinter_stehend", OHNE_AUTO, CAMS_WIR, ["doggy", "doggy_tief", "stehen_hinten"]),
+  H("loeffel", "Loeffelchen", "beide", "seitlich", "hinter_liegend", ALLE_ORTE, CAMS_WIR, ["loeffel", "halten_still"]),
+  H("reiten", "sie reitet", "beide", "reiten", "unter", ALLE_ORTE, CAMS_WIR, ["reiten", "halten_still"]),
+  H("reiten_rueck", "sie reitet rueckwaerts", "beide", "reiten_rueck", "unter", ALLE_ORTE, CAMS_WIR, ["reiten_rueck"]),
+  H("stehen_vorn", "stehend von vorn", "beide", "stehen", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["stehen_vorn", "ficken_langsam"]),
+  H("rimmen", "Rimming", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
+  H("rimmen_bauch", "Rimming, er auf dem Bauch", "bei_mir", "hinter_ihm_kniend", "bauch", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
+  H("blasen", "Blasen", "bei_mir", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief"]),
+  H("blasen_sitz", "Blasen, er sitzt", "bei_mir", "vor_ihm_kniend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief"]),
+  H("handarbeit", "Handarbeit", "bei_mir", "neben_ihm_sitzend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["handarbeit"]),
+  H("facesitting", "sie sitzt auf seinem Gesicht", "bei_mir", "ueber_gesicht", "ruecken", ALLE_ORTE, CAMS_ORAL, ["facesitting"]),
+  H("gurt", "Pegging", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_WIR, ["gurt"]),
+  H("lecken", "Lecken", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["lecken_p"]),
+  H("lecken_knie", "Lecken, sie auf der Kante", "bei_ihr", "sitzen_kante", "knie", ALLE_ORTE, CAMS_ORAL, ["lecken_p"]),
+  H("anilingus", "Anilingus an ihr", "bei_ihr", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_RIM, ["lecken_a"]),
+  H("fingern", "Fingern", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["fingern", "fingern_anal"]),
+  H("anal_doggy", "Anal von hinten", "bei_ihr", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["anal", "anal_tief"]),
+  H("anal_missio", "Anal im Missionar", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["anal_missio"]),
+  H("toy", "Toy-Einsatz", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["dildo", "plug"]),
+  H("allein_liegen", "liegen", "allein", "ruecken", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "vibrator_klit", "dildo_allein", "liegen_spreizen", "liegen_toy"]),
+  H("allein_sitzen", "sitzen", "allein", "sitzen", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren_sitz", "vibrator_klit", "sitzen_spreizen"]),
+  H("allein_stehen", "stehen", "allein", "stehen", null, OHNE_AUTO, CAMS_ALLEIN, ["masturbieren_stehen", "stehen_spiegel"]),
+  H("allein_knien", "knien", "allein", "knie", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "knien_toy", "finger_anal_allein", "kette_allein"]),
 ];
 
 const H_MAP = new Map(HALTUNGEN.map((h) => [h.id, h]));
@@ -966,7 +974,6 @@ export function nachziehen(wahl) {
     w.sperma = null;
     w.gesichtEr = "aus";
   }
-  // Gesicht nur sichtbar, wenn der Winkel es ueberhaupt zeigt.
   if (w.gesichtSie === "sichtbar" && !gesichtErlaubt(w.cam, "sie")) w.gesichtSie = "verdeckt";
   if (!allein(w) && w.gesichtEr === "sichtbar" && !gesichtErlaubt(w.cam, "er")) w.gesichtEr = "verdeckt";
   w.kopf = w.gesichtSie;
