@@ -1,22 +1,22 @@
 // src/components/scene/PromptBaukasten.jsx
-// Aufbau in Schritten. Jede Auswahl filtert die naechste.
+// Aufbau in Schritten. Jede Auswahl laeuft durch nachziehen, damit nichts
+// Unpassendes stehen bleibt. Handlungen und Stellungen sind nach Spielart
+// gefiltert, Winkel nur die, die den Kontakt zeigen.
 // Bilder je Person kommen aus ihrem Ordner: Vorschau, Bibliothek mit Namen,
 // Upload, als Referenz markieren, zuruecksetzen.
-// "Sie alleine" blendet alles aus, was eine zweite Person braucht.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images, Loader2, RotateCcw, Search, Star, Upload } from "lucide-react";
+import { Images, Loader2, RotateCcw, Search, ShieldCheck, Star, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 import {
-  AKTE, AUSDRUCK, CAMS, GRENZE, KAMERA_TEXT, KOPF, NEG_MAX, ORTE, QUELLEN,
-  RIM_HAND_KAMERA, RIM_KAMERA, SPERMA, SPIELARTEN, SQUIRT,
-  akteFuerOrt, allein, buildNeg, buildPrompt, camId, fehltListe, formatFuer,
-  gesichtLage, haltungenFuer, kamerasFuer, kamerasSortiert, nachziehen,
-  quellenFuer, refPlan, spermaMoeglich, tiefenFuer, toysFuer,
+  AUSDRUCK, GRENZE, KOPF, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
+  akteFuerOrt, allein, baueAlles, camId, fehltListe, formatFuer,
+  gesichtLage, haltungenFuer, kameraText, kamerasFuer, kamerasSortiert,
+  nachziehen, pruefeWahl, refPlan, spermaMoeglich, tiefenFuer, toysFuer, werPasstAkt,
 } from "@/lib/promptNeu";
 
 const SPEICHER = "promptbaukasten:wahl";
@@ -39,8 +39,6 @@ const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Alle Bilder einer Person: ihr Ordner ueber asset_ids, dazu alles mit ihrem
-// Namen. ImageAsset hat kein set_id und kein person, deshalb beides.
 const bilderFuerPerson = async (set, grenze) => {
   if (!set?.id) return [];
   const ids = (set.asset_ids ?? []).filter(Boolean);
@@ -72,7 +70,6 @@ function Schritt({ nr, titel, hilfe, fertig, gesperrt, children }) {
 
 function Winkel({ cam, aktiv, bei }) {
   const [offen, setOffen] = useState(false);
-  const text = cam.text;
   return (
     <div className={`rounded-lg border ${aktiv ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-white"}`}>
       <div className="flex items-start gap-1">
@@ -90,7 +87,7 @@ function Winkel({ cam, aktiv, bei }) {
       </div>
       {offen ? (
         <div className={DETAIL}>
-          <div>{text}</div>
+          <div>{cam.text}</div>
           <img
             src={`/cams/${cam.id}.jpg`}
             alt={cam.label}
@@ -105,8 +102,6 @@ function Winkel({ cam, aktiv, bei }) {
   );
 }
 
-// Bildfeld einer Person. Zeigt das stehende Bild mit Namen, oeffnet die
-// Bibliothek der Person, laedt hoch, markiert als Referenz, setzt zurueck.
 function BildWahl({ titel, hinweis, set, gewaehlt, basis, mehrere, lade, onWaehlen, onUpload, onReset }) {
   const qc = useQueryClient();
   const [offen, setOffen] = useState(false);
@@ -262,6 +257,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
 
   const [lade, setLade] = useState(null);
   const [zurueck, setZurueck] = useState(false);
+  const [pruef, setPruef] = useState(null);
 
   const { data: setDaten } = useQuery({
     queryKey: ["identitySets"],
@@ -272,15 +268,15 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const frauen = sets.filter((s) => s.kind !== "him");
   const maenner = sets.filter((s) => s.kind === "him");
 
-  const setze = (teil) => setWahl((w) => ({ ...w, ...teil }));
+  // Jede Aenderung laeuft durch nachziehen: unpassende Handlung, Stellung und
+  // Winkel werden dabei ersetzt, nie stehen gelassen.
+  const setze = (teil) => setWahl((w) => nachziehen({ ...w, ...teil }));
 
   const alleinWahl = allein(abgeleitet);
-  const akt = AKTE.find((a) => a.id === abgeleitet.akt);
+  const akt = abgeleitet.akt ? akteFuerOrt(abgeleitet.ort, abgeleitet.spielart).find((a) => a.id === abgeleitet.akt) ?? null : null;
   const mitMann = !alleinWahl && abgeleitet.akt !== "gurt";
   const mehrere = abgeleitet.akt === "gurt";
 
-  // Die Wahl ueberlebt einen Reload: gespeichert werden nur Werte, die Sets
-  // werden beim Zurueckholen frisch aus der Liste gehaengt.
   useEffect(() => {
     try {
       sessionStorage.setItem(SPEICHER, JSON.stringify(wahl));
@@ -301,14 +297,16 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     if (!roh) return;
     try {
       const alt = JSON.parse(roh);
-      setWahl((w) => ({
-        ...w,
-        ...alt,
-        sieSet: sets.find((s) => s.id === alt?.sieSet?.id) ?? null,
-        erSet: sets.find((s) => s.id === alt?.erSet?.id) ?? null,
-        bilder: Array.isArray(alt?.bilder) ? alt.bilder : [],
-        meine: Array.isArray(alt?.meine) ? alt.meine : [],
-      }));
+      setWahl((w) =>
+        nachziehen({
+          ...w,
+          ...alt,
+          sieSet: sets.find((s) => s.id === alt?.sieSet?.id) ?? null,
+          erSet: sets.find((s) => s.id === alt?.erSet?.id) ?? null,
+          bilder: Array.isArray(alt?.bilder) ? alt.bilder : [],
+          meine: Array.isArray(alt?.meine) ? alt.meine : [],
+        })
+      );
     } catch {
       // Kaputter Eintrag, der Zustand bleibt.
     }
@@ -330,26 +328,16 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   }, [abgeleitet.sieSet, abgeleitet.erSet, abgeleitet.bilder, abgeleitet.meine, setWahl]);
 
-  const waehleSpielart = (id) => {
-    const a = AKTE.find((x) => x.id === abgeleitet.akt);
-    const bleibt = id !== "allein" || !a || a.solo;
-    setWahl((w) => ({
-      ...w,
-      spielart: id,
-      ...(bleibt ? {} : { akt: null, haltung: null }),
-      ...(id === "allein" ? { erSet: null, meine: [], kopf: "verdeckt", sperma: null } : {}),
-    }));
-  };
+  const waehleSpielart = (id) =>
+    setWahl((w) =>
+      nachziehen({
+        ...w,
+        spielart: id,
+        ...(id === "allein" ? { erSet: null, meine: [], sperma: null } : {}),
+      })
+    );
 
-  const waehleAkt = (id) => {
-    const a = AKTE.find((x) => x.id === id);
-    setWahl((w) => ({
-      ...w,
-      akt: id || null,
-      haltung: null,
-      spielart: a && !a.solo && w.spielart === "allein" ? "beide" : w.spielart,
-    }));
-  };
+  const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id || null, haltung: null }));
 
   const hochladen = async (dateien, ziel) => {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
@@ -376,30 +364,26 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  const akte = akteFuerOrt(abgeleitet.ort);
+  const akte = akteFuerOrt(abgeleitet.ort, abgeleitet.spielart);
   const orte = ORTE.filter((o) => !abgeleitet.akt || akte.some((a) => a.id === abgeleitet.akt));
-  const haltungen = abgeleitet.akt ? haltungenFuer(abgeleitet.ort, abgeleitet.akt) : [];
+  const haltungen = abgeleitet.akt ? haltungenFuer(abgeleitet.ort, abgeleitet.akt, abgeleitet.spielart) : [];
   const tiefen = akt?.tiefe ? tiefenFuer(abgeleitet.akt, abgeleitet.toy) : [];
-  const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch) : [];
-  const quellen = quellenFuer(abgeleitet);
+  const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch, abgeleitet.akt) : [];
 
   const cams = kamerasSortiert(
     kamerasFuer(abgeleitet.akt, abgeleitet.ort, abgeleitet.haltung, abgeleitet.kopf, abgeleitet.quelle, alleinWahl),
     abgeleitet.haltung
-  ).map((c) => ({
-    ...c,
-    text:
-      abgeleitet.akt === "rimming_hand" ? RIM_HAND_KAMERA[c.id]
-        : akt?.loch === "r" ? RIM_KAMERA[c.id]
-          : KAMERA_TEXT[c.id] || "",
-  }));
+  ).map((c) => ({ ...c, text: kameraText({ ...abgeleitet, cam: c.id }) }));
 
-  // Gurt braucht zwingend zwei Bilder: das erste ist die Basis, das zweite die Frau.
   const fehlt = useMemo(() => {
     const liste = fehltListe(abgeleitet);
     if (mehrere && (abgeleitet.bilder ?? []).length < 2) liste.push("zweites Bild");
     return liste;
   }, [abgeleitet, mehrere]);
+
+  const fehler = useMemo(() => pruefeWahl(abgeleitet), [abgeleitet]);
+  const laenge = useMemo(() => (fehlt.length || fehler.length ? 0 : baueAlles(abgeleitet).prompt.length), [abgeleitet, fehlt.length, fehler.length]);
+  const negLaenge = useMemo(() => (fehlt.length || fehler.length ? 0 : baueAlles(abgeleitet).negative.length), [abgeleitet, fehlt.length, fehler.length]);
 
   const schritte = [
     Boolean(abgeleitet.spielart),
@@ -413,16 +397,32 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const fertig = schritte.filter(Boolean).length;
 
   const bauen = () => {
-    if (fehlt.length) return;
-    const p = buildPrompt(abgeleitet);
-    const n = buildNeg(abgeleitet);
+    if (fehlt.length || fehler.length) return;
+    const r = baueAlles(abgeleitet);
+    if (r.fehler.length || !r.prompt) {
+      setPruef(r.fehler.length ? r.fehler : ["Der Prompt blieb leer."]);
+      return;
+    }
+    const art = formatFuer(camId(abgeleitet));
     onBuild({
-      prompt: p,
-      negativ: n,
+      prompt: r.prompt,
+      negativ: r.negative,
       base: plan.base,
       refs: plan.refs,
-      format: formatFuer(camId(abgeleitet)) === "quer" ? "4:3" : "9:16",
+      format: art === "weit" ? "16:9" : art === "quer" ? "4:3" : "9:16",
+      ergaenzt: r.ergaenzt,
+      hinweis: r.hinweis,
     });
+  };
+
+  const durchpruefen = async () => {
+    try {
+      const { kurzLauf } = await import("@/lib/promptTest.js");
+      const liste = kurzLauf();
+      setPruef(liste.length ? liste : ["Alles grün."]);
+    } catch {
+      setPruef(["Die Testdatei fehlt."]);
+    }
   };
 
   const gruppe = (titel, liste) =>
@@ -443,6 +443,9 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         ))}
       </>
     ) : null;
+
+  const ohneToy = akte.filter((a) => a.werkzeug !== "toy" && werPasstAkt(a.id, abgeleitet.spielart));
+  const mitToy = akte.filter((a) => a.werkzeug === "toy");
 
   return (
     <div className="flex h-full flex-col">
@@ -560,14 +563,13 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         <Schritt
           nr={5}
           titel="Handlung"
-          hilfe={alleinWahl ? "Sie alleine: nur Handlungen ohne Mann. Toys gehen." : "Nur was am Ort geht. Toys nur bei Toy-Handlungen."}
+          hilfe={alleinWahl ? "Sie alleine: nur Handlungen ohne Mann. Toys gehen." : "Nur Handlungen dieser Spielart. Toys nur bei Toy-Handlungen."}
           fertig={Boolean(abgeleitet.akt)}
           gesperrt={!abgeleitet.ort}
         >
           <div className="flex flex-col gap-1">
-            {!alleinWahl ? gruppe("Zu zweit", akte.filter((a) => !a.solo && a.werkzeug !== "toy")) : null}
-            {gruppe("Alleine", akte.filter((a) => a.solo && a.werkzeug !== "toy"))}
-            {gruppe("Spielzeug", akte.filter((a) => a.werkzeug === "toy"))}
+            {gruppe("Handlung", ohneToy)}
+            {gruppe("Spielzeug", mitToy)}
           </div>
         </Schritt>
 
@@ -659,18 +661,8 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               </select>
             ) : null}
           </div>
-        </Schritt>
-
-        <Schritt nr={9} titel="Aufnahme" hilfe="Die Quelle begrenzt die Winkel. POV heißt: dein Unterkörper bleibt im Bild." fertig>
-          <select className={FELD} value={abgeleitet.quelle} onChange={(e) => setze({ quelle: Number(e.target.value) })}>
-            {QUELLEN.filter((q) => quellen.includes(q.id)).map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.label}
-              </option>
-            ))}
-          </select>
-          {!alleinWahl && Number(abgeleitet.quelle) !== 1 ? (
-            <select className={FELD} value={abgeleitet.kopf} onChange={(e) => setze({ kopf: e.target.value })}>
+          {!alleinWahl ? (
+            <select className={FELD} value={abgeleitet.kopf ?? "verdeckt"} onChange={(e) => setze({ kopf: e.target.value })}>
               {KOPF.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.label}
@@ -681,7 +673,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         </Schritt>
 
         <Schritt
-          nr={10}
+          nr={9}
           titel="Standpunkt"
           hilfe="Nur Winkel, die bei dieser Handlung etwas zeigen. Fragezeichen klärt, was im Bild liegt."
           fertig={Boolean(abgeleitet.cam)}
@@ -697,7 +689,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             )}
           </div>
           <div className="text-[11px] text-slate-400">
-            {gesichtLage(abgeleitet)} · Format {formatFuer(camId(abgeleitet)) === "quer" ? "4:3" : "9:16"}
+            {gesichtLage(abgeleitet)} · Format {formatFuer(camId(abgeleitet)) === "weit" ? "16:9" : formatFuer(camId(abgeleitet)) === "quer" ? "4:3" : "9:16"}
           </div>
         </Schritt>
       </div>
@@ -708,16 +700,35 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             Es fehlt: {fehlt.join(", ")}.
           </div>
         ) : null}
+        {fehler.length ? (
+          <div className="mb-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700">
+            {fehler.join(" ")}
+          </div>
+        ) : null}
+        {pruef ? (
+          <div className="mb-1 max-h-24 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] leading-snug text-slate-500">
+            {pruef.map((p, i) => (
+              <div key={i}>{p}</div>
+            ))}
+          </div>
+        ) : null}
         <button
           type="button"
           onClick={bauen}
-          disabled={Boolean(fehlt.length)}
+          disabled={Boolean(fehlt.length) || Boolean(fehler.length)}
           className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
         >
           Prompt bauen
         </button>
-        <div className="mt-1 text-center text-[10px] text-slate-400">
-          {buildPrompt(abgeleitet).length}/{GRENZE} Zeichen · Negative {buildNeg(abgeleitet).length}/{NEG_MAX}
+        <div className="mt-1 flex items-center justify-center gap-2 text-[10px] text-slate-400">
+          <span>
+            {laenge}/{GRENZE} Zeichen · Negative {negLaenge}/{NEG_MAX}
+          </span>
+          {import.meta.env.DEV ? (
+            <button type="button" onClick={durchpruefen} className="inline-flex items-center gap-1 text-slate-400 underline">
+              <ShieldCheck className="h-3 w-3" /> prüfen
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
