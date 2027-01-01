@@ -1,278 +1,358 @@
+// src/components/scene/PromptStudio.jsx
+// Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
+// Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
+// Referenzen werden beim Senden frisch aus der Wahl gelesen, das Mannbild zuerst.
+// Fehlt das Mannbild, bricht der Lauf ab, statt einen fremden Mann zu rechnen.
+
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Send } from "lucide-react";
-import { toast } from "sonner";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import AssetPickDialog from "@/components/scene/AssetPickDialog";
-import NegativeField from "@/components/prompt/NegativeField";
-import AssetSlot from "@/components/scene/AssetSlot";
-import GatedChips from "@/components/scene/GatedChips";
-import OptionSelect from "@/components/studio/OptionSelect";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { checkBeforeSend } from "@/lib/checkBeforeSend";
-import { downloadImage, imageSize } from "@/lib/editorUtils";
-import { markPending } from "@/lib/pendingPrompt";
-import { HEAD_MODES } from "@/lib/sceneCatalog";
-import { checkRecreate, prepareRecreate, runRecreate } from "@/lib/server-fns";
+import { imageSize } from "@/lib/editorUtils";
+import { editImage, estimateRun, getBalance } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import {
+  CAMS, GRENZE, NEG_MAX, allein, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl, refPlan,
+} from "@/lib/promptNeu";
 
-const DEFAULTS = { model: DEFAULT_EDIT_MODEL, resolution: "2K", headMode: "as_in_template", extras: "", negative: "" };
+const alsPaar = (e) =>
+  Array.isArray(e) ? { id: e[0], label: String(e[1] ?? e[0]) } : { id: e?.id ?? e?.value ?? "", label: String(e?.label ?? e?.id ?? "") };
 
-// V: Modus "Vorlage nachstellen". Die Vorlage liefert alles, getauscht werden nur Personen und Raum.
-export default function RecreateStudio() {
-  const [template, setTemplate] = useState([]);
-  const [her, setHer] = useState([]);
-  const [him, setHim] = useState([]);
-  const [env, setEnv] = useState([]);
-  const [toy, setToy] = useState([]);
-  const [settings, setSettings] = useState(DEFAULTS);
-  const [promptEn, setPromptEn] = useState("");
-  const [promptDe, setPromptDe] = useState("");
-  const [hasMan, setHasMan] = useState(true);
-  const [warnings, setWarnings] = useState([]);
-  const [credits, setCredits] = useState(null);
-  const [result, setResult] = useState(null);
+const MODELLE = (Array.isArray(VENICE_EDIT_MODEL_OPTIONS) ? VENICE_EDIT_MODEL_OPTIONS : []).map(alsPaar);
+const STUFEN = (Array.isArray(RESOLUTION_TIERS) ? RESOLUTION_TIERS : ["1K", "2K", "4K"]).map(alsPaar).filter((s) => s.id);
+const START_MODELL = MODELLE.find((m) => /seedream\s*5[.,]?5/i.test(m.label))?.id ?? DEFAULT_EDIT_MODEL;
+const START_STUFE = STUFEN.find((s) => /^4K/i.test(s.id))?.id ?? "4K";
+const ASPEKT = { hoch: "9:16", quer: "4:3", weit: "16:9", quadrat: "1:1" };
+
+export default function PromptStudio() {
+  const qc = useQueryClient();
+  const [wahl, setWahl] = useState(leereWahl);
+  const [prompt, setPrompt] = useState("");
+  const [negativ, setNegativ] = useState("");
+  const [baseId, setBaseId] = useState(null);
+  const [refIds, setRefIds] = useState([]);
+  const [format, setFormat] = useState("9:16");
+  const [model, setModel] = useState(START_MODELL);
+  const [resolution, setResolution] = useState(START_STUFE);
+  const [mitNegativ, setMitNegativ] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [picking, setPicking] = useState(null);
-  const queryClient = useQueryClient();
+  const [fehler, setFehler] = useState(null);
+  const [hinweis, setHinweis] = useState(null);
+  const [speicherFehler, setSpeicherFehler] = useState(null);
+  const [ergebnis, setErgebnis] = useState(null);
+  const [gross, setGross] = useState(false);
+  const [zuPerson, setZuPerson] = useState("");
+  const [gespeichert, setGespeichert] = useState(null);
+  const [camOffen, setCamOffen] = useState(false);
 
-  const ids = {
-    templateAssetId: template[0]?.id ?? "",
-    herAssetId: her[0]?.id ?? "",
-    himAssetId: him[0]?.id ?? null,
-    envAssetId: env[0]?.id ?? "",
-    toyAssetId: toy[0]?.id ?? null,
+  const { data: setDaten } = useQuery({
+    queryKey: ["identity-sets"],
+    queryFn: async () => {
+      const d = await base44.entities.IdentitySet.list();
+      return Array.isArray(d) ? d : d?.items ?? [];
+    },
+  });
+
+  const sets = (setDaten ?? []).filter((s) => s?.name);
+
+  const { data: guthaben } = useQuery({
+    queryKey: ["guthaben"],
+    queryFn: async () => {
+      const r = await getBalance();
+      if (!r?.available) return null;
+      if (typeof r.credits === "number") return r.credits;
+      return typeof r.usd === "number" ? Math.round(r.usd * 100) : null;
+    },
+    refetchInterval: 60000,
+    retry: false,
+  });
+
+  const seite = ASPEKT[formatFuer(camId(wahl))] || format;
+  const bildAnzahl = (baseId ? 1 : 0) + refIds.length;
+
+  const { data: kosten } = useQuery({
+    queryKey: ["kosten", model, resolution, bildAnzahl],
+    enabled: Boolean(model) && bildAnzahl > 0,
+    queryFn: () => estimateRun({ data: { model, resolution, images: Math.max(1, bildAnzahl) } }),
+  });
+
+  const preis = kosten?.credits ?? kosten?.credits_estimate ?? kosten?.estimate ?? kosten?.usd ?? null;
+  const knapp = typeof preis === "number" && typeof guthaben === "number" && preis > guthaben;
+
+  const cam = CAMS.find((c) => c.id === camId(wahl));
+  const camText = kameraText(wahl);
+
+  const bauen = ({ prompt: p, negativ: n, base, refs, format: f, ergaenzt, hinweis: h }) => {
+    setPrompt(p ?? "");
+    setNegativ(n ?? "");
+    setBaseId(base ?? null);
+    setRefIds(Array.isArray(refs) ? refs.filter((id) => id && id !== base) : []);
+    setFormat(f === "16:9" ? "16:9" : f === "4:3" ? "4:3" : "9:16");
+    setFehler(null);
+    setHinweis(
+      [h, Array.isArray(ergaenzt) && ergaenzt.length ? `Ergänzt: ${ergaenzt.join(", ")}` : ""].filter(Boolean).join(" · ") || null,
+    );
+    setSpeicherFehler(null);
+    setErgebnis(null);
+    setGespeichert(null);
+    setZuPerson("");
   };
-  const ready = Boolean(ids.templateAssetId && ids.herAssetId && ids.envAssetId);
 
-  const build = async () => {
-    if (!ready) return toast.error("Vorlage, sie und der Raum sind Pflicht.");
-    setBusy(true);
-    setError(null);
-    try {
-      const built = await prepareRecreate({ data: { ...settings, ...ids } });
-      if (built.error) return setError(built);
-      setPromptEn(built.prompt_en);
-      setPromptDe(built.prompt_de);
-      setHasMan(built.has_man !== false);
-      setWarnings(built.warnings ?? []);
-      setCredits(built.credits_estimate ?? null);
-      markPending(true);
-    } catch {
-      setError({ status: 0, error: "Prompt bauen hat nicht geklappt." });
-    } finally {
-      setBusy(false);
-    }
+  const laden = async (id) => {
+    const satz = await base44.entities.ImageAsset.get(id).catch(() => null);
+    if (!satz) return null;
+    const bild = await assetForEditor(satz).catch(() => null);
+    return bild?.dataUrl || null;
   };
 
-  const run = async (promptText) => {
+  const senden = async () => {
+    if (!prompt || busy) return;
+    if (!baseId) return setFehler("Ohne ihr Basisbild geht es nicht.");
+    const harte = pruefeWahl(wahl);
+    if (harte.length) return setFehler(harte.join(" "));
     setBusy(true);
-    setError(null);
+    setFehler(null);
+    setHinweis(null);
+    setSpeicherFehler(null);
+    setErgebnis(null);
+    setGespeichert(null);
+    setZuPerson("");
     try {
-      // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
-      const gate = await checkBeforeSend({ model: settings.model, prompt: promptText });
-      if (gate.problems.length) toast(gate.problems[0]);
-      const finalPrompt = gate.prompt;
-      const response = await runRecreate({
-        data: { model: settings.model, prompt: finalPrompt, negative: settings.negative, resolution: settings.resolution, hasMan, ...ids },
-      });
-      if (response.error) return setError(response);
-      const { width, height } = await imageSize(response.image);
-      const asset = await uploadAsset({
-        dataUrl: response.image, width, height, kind: "result",
-        extra: { prompt: finalPrompt, model: settings.model, resolution: settings.resolution },
-      });
-      const record = await base44.entities.Run.create({
-        scene_id: "mode_recreate", mode: "mode_recreate", prompt_en: finalPrompt, model: settings.model,
-        resolution: settings.resolution, asset_id: asset.id, parent_asset_id: ids.templateAssetId,
-        env_asset_id: ids.envAssetId, identity_asset_id: ids.herAssetId, identity_asset_id_him: ids.himAssetId ?? "",
-        credits_estimate: response.credits_estimate ?? null, created_at: new Date().toISOString(),
-      });
-      setResult({ image: response.image, assetId: asset.id, width, height, credits: response.credits_estimate ?? null });
-      markPending(false);
-      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      const lauf = baueAlles(wahl);
+      if (lauf.fehler?.length) throw new Error(lauf.fehler.join(" "));
+      const text = lauf.prompt || prompt;
+      const neg = lauf.negative || negativ;
+      if (!text) throw new Error("Der Prompt blieb leer.");
+      if (lauf.hinweis) setHinweis(lauf.hinweis);
 
-      // V17: Pose und Personen gegen die Vorlage prüfen.
-      const check = await checkRecreate({
-        data: {
-          resultAssetId: asset.id, templateAssetId: ids.templateAssetId, herAssetId: ids.herAssetId,
-          himAssetId: ids.himAssetId, headMode: settings.headMode,
-        },
-      }).catch(() => null);
-      if (check && !check.error) {
-        const pose = (check.findings ?? []).find((finding) => finding.assertion === "pose_match");
-        const persons = (check.findings ?? []).find((finding) => finding.assertion === "persons_match");
-        // X7: head_visible ist ein harter FAIL, sobald ein Kopf gefordert war.
-        const head = (check.findings ?? []).find((finding) => finding.assertion === "head_visible");
-        const verdictPose = pose ? (pose.result === "ok" ? "ok" : "fail") : "none";
-        const verdictPersons = persons ? (persons.result === "ok" ? "ok" : "fail") : "none";
-        const verdictHead = head ? (head.result === "ok" ? "ok" : "fail") : "none";
-        await base44.entities.Run.update(record.id, { verdict_anatomy: verdictPose, findings: check.findings }).catch(() => {});
-        setResult((current) => (current ? { ...current, verdictPose, verdictPersons, verdictHead, findings: check.findings } : current));
+      const basis = await laden(baseId);
+      if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
+
+      // Referenzen nicht aus dem Zustand, sondern frisch aus der Wahl: so kann
+      // ein Aufraeumen dazwischen das Referenzbild des Mannes nicht verschlucken.
+      const planJetzt = refPlan(wahl);
+      const refListe = [...new Set([...(planJetzt.refs ?? []), ...refIds])].filter((x) => x && x !== baseId);
+      const refDaten = [];
+      const verloren = [];
+      const geladen = new Map();
+      for (const id of refListe.slice(0, 11)) {
+        const d = await laden(id);
+        if (d) {
+          refDaten.push(d);
+          geladen.set(id, d);
+        } else {
+          verloren.push(id);
+        }
       }
-    } catch (thrown) {
-      // Der Grund wird benannt, sonst sucht man ihn im Dunkeln.
-      const raw = thrown?.data?.error || thrown?.data?.message || thrown?.message || thrown;
-      setError({ status: 0, error: `Der Lauf hat nicht geklappt: ${String(typeof raw === "string" ? raw : JSON.stringify(raw)).slice(0, 300)}`, retryable: true });
+      if (verloren.length) {
+        setHinweis(`Referenzbild konnte nicht geladen werden: ${verloren.length}.`);
+      }
+      // Der Mann steht vorn in der Referenzliste. Fehlt genau sein Bild, darf
+      // der Lauf nicht mit einem fremden Mann weiterlaufen.
+      if (!allein(wahl)) {
+        const mannFehlt = (planJetzt.er ?? []).filter((id) => !geladen.has(id));
+        if (mannFehlt.length) {
+          setFehler("Dein Referenzbild ließ sich nicht laden. Ohne dich rechnet das Modell einen fremden Mann.");
+          setBusy(false);
+          return;
+        }
+      }
+      if (!refDaten.length && !allein(wahl)) {
+        setFehler("Ohne Referenzbild wird ein fremder Mann gerechnet. Bitte das Referenzbild prüfen.");
+        setBusy(false);
+        return;
+      }
+
+      const antwort = await editImage({
+        data: {
+          model,
+          prompt: text,
+          negative: mitNegativ ? neg : "",
+          base: basis,
+          references: refDaten,
+          aspect: seite,
+          resolution,
+        },
+      });
+      if (antwort?.error) return setFehler(typeof antwort.error === "string" ? antwort.error : JSON.stringify(antwort.error));
+      if (!antwort?.image) return setFehler("Die Antwort enthielt kein Bild.");
+      qc.invalidateQueries({ queryKey: ["guthaben"] });
+      const { width, height } = await imageSize(antwort.image);
+      let satz = null;
+      try {
+        satz = await uploadAsset({
+          dataUrl: antwort.image,
+          width,
+          height,
+          kind: "result",
+          extra: { prompt: text, negative: neg, model, resolution },
+        });
+        setGespeichert(satz);
+        qc.invalidateQueries({ queryKey: ["assets"] });
+        qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
+      } catch {
+        setSpeicherFehler("Das Bild ist da, konnte aber nicht in der Bibliothek gespeichert werden.");
+      }
+      setErgebnis({ image: antwort.image, width, height, satzId: satz?.id ?? null });
+    } catch (e) {
+      setFehler(e?.message || "Lauf fehlgeschlagen.");
     } finally {
       setBusy(false);
     }
   };
 
-  const send = async () => {
-    if (busy) return;
-    if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
-    await run(promptEn.trim());
+  const speichern = async () => {
+    if (!ergebnis || gespeichert) return gespeichert;
+    try {
+      const satz = await uploadAsset({
+        dataUrl: ergebnis.image,
+        width: ergebnis.width,
+        height: ergebnis.height,
+        kind: "result",
+        extra: { prompt, negative: negativ, model, resolution },
+      });
+      setGespeichert(satz);
+      setSpeicherFehler(null);
+      qc.invalidateQueries({ queryKey: ["assets"] });
+      qc.invalidateQueries({ queryKey: ["bibliothek-bilder"] });
+      return satz;
+    } catch (e) {
+      setSpeicherFehler(e?.message || "Speichern fehlgeschlagen.");
+      return null;
+    }
   };
 
-  // V18: persons_match = FAIL wiederholt mit verschärftem Block.
-  const stricter = async () => {
-    if (busy) return;
-    const strict = `Faces and bodies must come from the references only, never from image 1. ${promptEn.trim()}`;
-    setPromptEn(strict);
-    await run(strict);
-  };
-
-  const takeAsset = async (record) => {
-    const row = picking;
-    setPicking(null);
-    const source = await assetForEditor(record);
-    if (row === "template") setTemplate([source]);
-    if (row === "her") setHer([source]);
-    if (row === "him") setHim([source]);
-    if (row === "env") setEnv([source]);
-    if (row === "toy") setToy([source]);
+  const merken = async () => {
+    if (!zuPerson) return;
+    const satz = gespeichert ?? (await speichern());
+    if (!satz?.id) return;
+    const set = sets.find((s) => s.id === zuPerson);
+    if (!set) return;
+    const alt = new Set(set.ref_ids ?? []);
+    alt.add(satz.id);
+    await base44.entities.IdentitySet.update(set.id, { ref_ids: [...alt] }).catch(() => null);
+    qc.invalidateQueries({ queryKey: ["identity-sets"] });
+    qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
+    setFehler(null);
   };
 
   return (
-    <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
-      <div className="flex h-16 shrink-0 items-center gap-3 px-4 md:px-5">
-        <h1 className="text-xl md:text-2xl">Vorlage nachstellen</h1>
-        <span className="rounded-full bg-primary/10 px-3 py-1 text-[13px] text-primary">mode_recreate</span>
-      </div>
-
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
-        <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
-          <div className="flex-1 space-y-4 pb-4">
-            <AssetSlot label="Vorlagenbild (Pflicht)" value={template} onChange={setTemplate} onPick={() => setPicking("template")} />
-            <AssetSlot label="Sie-Referenz (Pflicht)" value={her} onChange={setHer} onPick={() => setPicking("her")} />
-            <AssetSlot label="Er-Referenz (Pflicht, wenn ein Mann dabei ist)" value={him} onChange={setHim} onPick={() => setPicking("him")} />
-            <AssetSlot label="Umfeldbild (Pflicht)" value={env} onChange={setEnv} onPick={() => setPicking("env")} />
-            <AssetSlot label="Toy-Bild (optional, nur Farbe)" value={toy} onChange={setToy} onPick={() => setPicking("toy")} />
-
-            {/* X1: Kopfhaltung. Ohne Kopfwunsch gilt der Kopf der Vorlage. */}
-            <GatedChips
-              label="Kopf"
-              value={settings.headMode}
-              onChange={(headMode) => setSettings((current) => ({ ...current, headMode }))}
-              options={HEAD_MODES}
-              hint={settings.headMode === "as_in_template"
-                ? "Zeigt die Vorlage keinen Kopf, entfällt die Gesichtsprüfung."
-                : "Zwei Gesichtsreferenzen nötig: Sie und Er. Der Ausschnitt darf weiter werden."}
-            />
-
-            <div className="grid grid-cols-2 gap-2 md:gap-3">
-              <OptionSelect label="Modell" value={settings.model} onChange={(model) => setSettings((current) => ({ ...current, model }))} options={VENICE_EDIT_MODEL_OPTIONS} />
-              <OptionSelect label="Auflösung" value={settings.resolution} onChange={(resolution) => setSettings((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
+    <div className="flex flex-col gap-2 overflow-y-auto bg-slate-100 p-3 lg:overflow-hidden" style={{ height: "calc(100dvh - 3.5rem)" }}>
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[minmax(340px,420px)_1fr] lg:overflow-hidden">
+        <div className="h-[75vh] min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-auto">
+          <PromptBaukasten wahl={wahl} setWahl={setWahl} onBuild={bauen} />
+        </div>
+        <div className="flex min-h-[60vh] flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:min-h-0">
+          <div className="flex shrink-0 flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[11px] text-slate-500">
+              Modell
+              <select value={model} onChange={(e) => setModel(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
+                {MODELLE.length ? MODELLE.map((m) => <option key={m.id} value={m.id}>{m.label}</option>) : <option value={DEFAULT_EDIT_MODEL}>{DEFAULT_EDIT_MODEL}</option>}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-slate-500">
+              Auflösung
+              <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
+                {STUFEN.length ? STUFEN.map((s) => <option key={s.id} value={s.id}>{s.label}</option>) : ["1K", "2K", "4K"].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 pb-1 text-[11px] text-slate-500">
+              <input type="checkbox" checked={mitNegativ} onChange={(e) => setMitNegativ(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-600" />
+              Negative mitgeben
+            </label>
+            <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-slate-400">
+              <span className={baseId ? "text-slate-500" : "text-amber-600"}>{baseId ? "1 Basis" : "keine Basis"}</span>
+              <span>·</span>
+              <span className={refIds.length ? "text-slate-500" : "text-amber-600"}>{refIds.length} Referenzen</span>
+              <span>·</span>
+              <span>{seite}</span>
+              {preis != null ? <><span>·</span><span className={knapp ? "text-rose-600" : "text-slate-600"}>ca. {String(preis)} Credits</span></> : null}
+              {typeof guthaben === "number" ? (
+                <>
+                  <span>·</span>
+                  <span className={knapp ? "font-semibold text-rose-600" : "text-slate-600"}>{guthaben} Credits verfügbar</span>
+                </>
+              ) : null}
             </div>
-
-            <div>
-              <label htmlFor="recreate-extras" className="mb-1.5 block text-[13px] text-muted-foreground">Extras</label>
-              <Textarea
-                id="recreate-extras"
-                value={settings.extras}
-                onChange={(event) => setSettings((current) => ({ ...current, extras: event.target.value }))}
-                className="min-h-20 text-base md:text-sm"
-                placeholder="Zusätze, zählen voll ins Zeichenbudget."
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={build}>Prompt bauen</Button>
-            </div>
-
-            {promptEn && (
-              <div className="space-y-1">
-                <p className="text-[13px] text-muted-foreground">Positiv-Prompt englisch</p>
-                <Textarea value={promptEn} onChange={(event) => setPromptEn(event.target.value)} className="min-h-28 text-base md:text-sm" />
-                <p className="text-[12px] text-muted-foreground">{promptEn.length} Zeichen</p>
-                <p className="text-[12px] text-muted-foreground">{promptDe}</p>
-              </div>
-            )}
-
-            <NegativeField
-              id="recreate-negative"
-              value={settings.negative}
-              onChange={(value) => setSettings((current) => ({ ...current, negative: value }))}
-              disabled={busy}
-            />
-
-            {credits != null && <p className="text-[13px] text-muted-foreground">Geschätzt: ≈ {credits} Credits</p>}
-
-            {warnings.length > 0 && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-[13px]">
-                {warnings.map((warning) => <p key={warning}>{warning}</p>)}
-              </div>
-            )}
-
-            {error && (
-              <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                <p className="font-medium">{error.error}</p>
-                {error.status ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
-                {(error.retryable || error.status === 429 || error.status >= 500) && (
-                  <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={send}>Wiederholen</Button>
-                )}
-              </div>
-            )}
           </div>
-
-          <div className="sticky bottom-0 border-t bg-background py-3">
-            <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || !ready} onClick={send}>
-              {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : ready ? "Senden" : "Vorlage, sie und Raum fehlen"}
-            </Button>
+          <button type="button" onClick={senden} disabled={busy || !prompt || !baseId} className="flex shrink-0 items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {busy ? "läuft" : "Bild erzeugen"}
+          </button>
+          {fehler ? <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{fehler}</p> : null}
+          {hinweis ? <p className="shrink-0 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700">{hinweis}</p> : null}
+          {speicherFehler ? <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{speicherFehler}</p> : null}
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+            {cam ? (
+              <div className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                <div className="flex items-start gap-1">
+                  <div className="flex-1 text-[11px] text-slate-600">{cam.gruppe} – {cam.label}</div>
+                  <button type="button" onClick={() => setCamOffen((o) => !o)} className="px-1 text-[11px] text-slate-400">
+                    {camOffen ? "−" : "?"}
+                  </button>
+                </div>
+                {camOffen ? (
+                  <div className="mt-1 text-[11px] leading-snug text-slate-500">
+                    <div>{camText}</div>
+                    <img
+                      src={`/cams/${cam.id}.jpg`}
+                      alt={cam.label}
+                      className="mt-1 w-full rounded-md border border-slate-200 object-cover"
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {ergebnis ? (
+              <>
+                <button type="button" onClick={() => setGross(true)} className="relative block w-full overflow-hidden rounded-lg border border-slate-200">
+                  <img src={ergebnis.image} alt="Ergebnis" className="max-h-[52vh] w-full object-contain" />
+                  <span className="absolute right-2 top-2 rounded bg-white/80 p-1 text-slate-700 shadow"><Maximize2 className="h-3.5 w-3.5" /></span>
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={speichern} disabled={Boolean(gespeichert)} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
+                    {gespeichert ? "gespeichert" : "in die Bibliothek"}
+                  </button>
+                  <select value={zuPerson} onChange={(e) => setZuPerson(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
+                    <option value="">Person wählen…</option>
+                    {sets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <button type="button" onClick={merken} disabled={!zuPerson} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
+                    als Referenz zuordnen
+                  </button>
+                  <button type="button" onClick={senden} disabled={busy} className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
+                    <RotateCcw className="h-3 w-3" /> nochmal
+                  </button>
+                  <button type="button" onClick={() => setErgebnis(null)} className="ml-auto flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-400">
+                    <Trash2 className="h-3 w-3" /> verwerfen
+                  </button>
+                </div>
+                {gespeichert ? <p className="text-[11px] text-emerald-700">In der Bibliothek abgelegt.</p> : null}
+              </>
+            ) : (
+              <div className="flex min-h-[30vh] flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400">
+                {busy ? "Bild wird gerechnet…" : "noch kein Bild"}
+              </div>
+            )}
+            {prompt ? (
+              <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-400">
+                {prompt.length}/{GRENZE} Zeichen im Prompt
+                {mitNegativ && negativ ? ` · ${negativ.length}/${NEG_MAX} Zeichen im Negativ` : ""}
+              </p>
+            ) : null}
           </div>
-        </section>
-
-        <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
-          {!result ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border bg-secondary/40 px-6 py-20 text-center text-sm text-muted-foreground">
-              Hier erscheint dein Ergebnis.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <img src={result.image} alt="Ergebnis" className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-xl border object-contain" />
-              <div className="flex flex-wrap items-center gap-2">
-                {result.verdictPose === "ok" && <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Pose stimmt</span>}
-                {result.verdictPose === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Vorlage zu komplex, engeren Ausschnitt wählen</span>}
-                {result.verdictPersons === "ok" && <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Personen stimmen</span>}
-                {result.verdictPersons === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Personen weichen ab</span>}
-                {result.verdictHead === "ok" && <span className="rounded-full bg-green-600 px-3 py-1 text-[13px] text-white">Kopf im Bild</span>}
-                {result.verdictHead === "fail" && <span className="rounded-full bg-red-600 px-3 py-1 text-[13px] text-white">Kopf fehlt oder sitzt nicht</span>}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {(result.verdictPersons === "fail" || result.verdictHead === "fail") && (
-                  <Button size="sm" variant="default" disabled={busy} onClick={stricter}>Wiederholen, strenger</Button>
-                )}
-                <Button size="sm" variant="outline" onClick={() => downloadImage(result.image)}>Herunterladen</Button>
-                {result.credits != null && <span className="text-[13px] text-muted-foreground">≈ {result.credits} Credits</span>}
-              </div>
-            </div>
-          )}
-        </section>
+        </div>
       </div>
-
-      {picking && (
-        <AssetPickDialog
-          title="Aus Bibliothek"
-          only={picking === "env" ? ["environment"] : picking === "toy" ? ["toy"] : ["upload", "result", "template"]}
-          onClose={() => setPicking(null)}
-          onPick={takeAsset}
-        />
-      )}
+      {gross && ergebnis ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setGross(false)}>
+          <img src={ergebnis.image} alt="Ergebnis groß" className="max-h-[92vh] max-w-full rounded-lg border border-white/40 bg-white object-contain" />
+        </div>
+      ) : null}
     </div>
   );
 }
+
+export { PromptStudio };
