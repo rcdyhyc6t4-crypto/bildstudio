@@ -107,6 +107,7 @@ export const SPIELARTEN = [
   S("bei_mir", "Sie bei mir"),
   S("bei_ihr", "Ich bei ihr"),
   S("allein", "Sie alleine"),
+  S("andere", "Sie mit anderen"),
 ];
 
 const SPIEL_MAP = new Map(SPIELARTEN.map((s) => [s.id, s]));
@@ -115,12 +116,13 @@ export function spielartLabel(id) {
   return SPIEL_MAP.get(txt(id))?.label ?? txt(id);
 }
 
-export const GRUPPEN = ["beide", "bei_mir", "bei_ihr", "allein"];
+export const GRUPPEN = ["beide", "bei_mir", "bei_ihr", "allein", "andere"];
 
 export function gruppenFuer(spielart) {
   const s = txt(spielart);
   if (s === "beide") return liste(["beide", "bei_mir", "bei_ihr"]);
   if (s === "allein") return liste(["allein"]);
+  if (s === "andere") return liste(["andere"]);
   if (s === "bei_mir" || s === "bei_ihr") return liste([s]);
   return liste([]);
 }
@@ -129,6 +131,10 @@ export const gruppeLabel = spielartLabel;
 
 export function allein(wahl) {
   return txt(wahl?.spielart) === "allein";
+}
+
+export function andere(wahl) {
+  return txt(wahl?.spielart) === "andere";
 }
 
 /* ---------------------------------------------------------------- Kameras */
@@ -247,7 +253,6 @@ export function migriereCam(cam) {
 
 /* ---------------------------------------------------------------- Anker */
 
-// Kein Anker nennt Schamhaar: beide sind rasiert.
 export const TIEFE_ANKER = {
   flach: "die Eichel steckt in der Scheide, der Schaft liegt aussen an den Schamlippen an",
   mittel: "das Glied steckt zur Haelfte in der Scheide, die Schamlippen liegen am Schaft an",
@@ -534,6 +539,71 @@ export const AKTE = [
     "sie liegt und arbeitet mit dem Toy",
     "sie auf dem Ruecken, das Toy in ihr, ihre Beine geoeffnet",
     "kein Mann im Bild"),
+  A("buecken", "sie beugt sich vor", "allein", "v", "selbst", false,
+    ["allein_seite", "hinten", "detail", "nah", "allein"], ["vibrator", "dildo"],
+    "sie beugt sich vor und zeigt ihren Po",
+    "sie vorgebeugt, ihr Po zur Kamera, ihre Beine leicht gespreizt",
+    "kein Mann im Bild"),
+  A("knie_spreizen", "sie kniet, Beine offen", "allein", "v", "selbst", false,
+    ["allein", "allein_seite", "nah", "detail", "oben"], ["vibrator", "dildo"],
+    "sie kniet mit gespreizten Beinen",
+    "sie kniend, Schenkel geoeffnet, ihre Scham sichtbar",
+    "kein Mann im Bild"),
+  A("oel_allein", "sie oelt sich ein", "allein", "keins", "hand", false,
+    ["allein", "allein_seite", "nah", "total", "oben"], [],
+    "sie oelt ihren Koerper ein",
+    "Oel auf ihrer Haut, glaenzend, ihre Haende auf ihrer Brust",
+    "kein Mann im Bild"),
+  A("duschen", "sie unter der Dusche", "allein", "keins", "selbst", false,
+    ["allein", "allein_seite", "nah", "total", "detail"], [],
+    "sie steht unter der Dusche, Wasser laeuft ueber sie",
+    "Wasser laeuft ueber ihren Koerper, ihre Haare nass, Dampf",
+    "kein Mann im Bild"),
+  A("arch", "sie liegt, Ruecken durchgedrueckt", "allein", "v", "selbst", false,
+    ["allein", "allein_seite", "oben", "detail", "nah"], ["vibrator", "dildo"],
+    "sie liegt auf dem Ruecken und draengt ihr Becken nach oben",
+    "ihr Ruecken gebogen, ihr Becken angehoben, ihre Beine geoeffnet",
+    "kein Mann im Bild"),
+  A("fremd_ficken", "Mit einem anderen Mann", "andere", "v", "glied", true,
+    ["pov", "seite", "nah", "total", "oben", "dritter", "unten"], ["vibrator"],
+    "ein anderer Mann dringt in sie ein",
+    "der andere Mann zwischen ihren Beinen, ihr Koerper, die Verbindungsstelle sichtbar",
+    "kein Analverkehr, kein Kontakt zum Anus"),
+  A("fremd_anal", "Anal mit einem anderen Mann", "andere", "a", "glied", true,
+    ["hinten", "over_shoulder", "nah", "seite", "total", "oben"], ["vibrator"],
+    "ein anderer Mann dringt in ihren Anus ein",
+    "der andere Mann hinter ihr, ihre Hueften angehoben, Verbindungsstelle sichtbar",
+    "kein Kontakt zur Scheide"),
+  A("fremd_blasen", "Sie blaest einen anderen", "andere", "keins", "zunge", false,
+    ["pov", "nah", "seite", "detail", "oben"], [],
+    "sie nimmt einen anderen Mann in den Mund",
+    "ihr Mund um seinen Schaft, ihre Augen nach oben, seine Hand an ihrem Kopf",
+    "Zaehne am Schaft"),
+  A("fremd_lecken", "Ein anderer leckt sie", "andere", "v", "zunge", false,
+    ["oben", "nah", "seite", "detail", "total"], [],
+    "ein anderer Mann leckt sie",
+    "sein Kopf zwischen ihren Beinen, seine Zunge an ihrer Scham, ihre Haende an seinen Haaren",
+    "Zunge am Mund, Zunge nur am Damm"),
+  A("zwei_maenner", "Mit zwei Maennern", "andere", "v", "glied", true,
+    ["pov", "seite", "nah", "total", "oben", "dritter"], ["vibrator"],
+    "zwei Maenner sind bei ihr, einer in ihr, der andere an ihrem Mund",
+    "zwei Maenner um sie, einer zwischen ihren Beinen, der andere an ihrem Kopf",
+    "kein Analverkehr, kein Kontakt zum Anus"),
+  A("spitroast", "Spitroast", "andere", "v", "glied", true,
+    ["seite", "nah", "total", "oben", "pov"], ["vibrator"],
+    "ein Mann in ihr, ein anderer an ihrem Mund",
+    "ein Mann hinter ihr, ein Mann vor ihr, ihr Koerper zwischen beiden",
+    "kein Analverkehr, kein Kontakt zum Anus"),
+  A("gangbang", "Gangbang", "andere", "v", "glied", true,
+    ["total", "seite", "nah", "oben", "dritter"], ["vibrator"],
+    "mehrere Maenner sind um sie",
+    "mehrere Maenner um sie, ihre Haende an zwei Schwaenzen, einer in ihr",
+    "kein Analverkehr, kein Kontakt zum Anus"),
+  A("cuckold", "Er schaut zu", "andere", "v", "glied", true,
+    ["total", "seite", "nah", "dritter", "oben"], ["vibrator"],
+    "ein anderer Mann ist in ihr, er schaut zu",
+    "ein anderer Mann in ihr, er sitzt daneben und schaut zu",
+    "kein Analverkehr, kein Kontakt zum Anus"),
 ];
 
 const AKT_MAP = new Map(AKTE.map((a) => [a.id, a]));
@@ -548,8 +618,9 @@ export function aktPasst(akt, spielart) {
   const rec = AKT_MAP.get(txt(akt));
   if (!rec) return false;
   const s = txt(spielart);
-  if (s === "beide") return rec.spielart !== "allein";
+  if (s === "beide") return rec.spielart === "beide" || rec.spielart === "bei_mir" || rec.spielart === "bei_ihr";
   if (s === "allein") return rec.spielart === "allein";
+  if (s === "andere") return rec.spielart === "andere";
   return rec.spielart === s;
 }
 
@@ -666,10 +737,19 @@ export const HALTUNGEN = [
   H("x_form", "Fesseln: gespreizt am Bett", "beide", "ruecken_gespreizt", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "lecken_p", "fingern", "spanking", "augenbinde", "knebel", "handschellen"]),
   H("wand_fessel", "Fesseln: an der Wand", "beide", "stehen_wand_arme_hoch", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["ficken", "stehen_vorn", "halsband", "handschellen"]),
   H("hogties", "Fesseln: auf dem Bauch", "beide", "bauch_gefesselt", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["doggy", "anal", "anal_tief", "spanking"]),
-  H("allein_liegen", "liegen", "allein", "ruecken", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "vibrator_klit", "dildo_allein", "liegen_spreizen", "liegen_toy"]),
-  H("allein_sitzen", "sitzen", "allein", "sitzen", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren_sitz", "vibrator_klit", "sitzen_spreizen"]),
-  H("allein_stehen", "stehen", "allein", "stehen", null, OHNE_AUTO, CAMS_ALLEIN, ["masturbieren_stehen", "stehen_spiegel"]),
-  H("allein_knien", "knien", "allein", "knie", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "knien_toy", "finger_anal_allein", "kette_allein"]),
+  H("allein_liegen", "liegen", "allein", "ruecken", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "vibrator_klit", "dildo_allein", "liegen_spreizen", "liegen_toy", "arch", "oel_allein"]),
+  H("allein_sitzen", "sitzen", "allein", "sitzen", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren_sitz", "vibrator_klit", "sitzen_spreizen", "knie_spreizen"]),
+  H("allein_stehen", "stehen", "allein", "stehen", null, OHNE_AUTO, CAMS_ALLEIN, ["masturbieren_stehen", "stehen_spiegel", "oel_allein", "duschen"]),
+  H("allein_knien", "knien", "allein", "knie", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "knien_toy", "finger_anal_allein", "kette_allein", "knie_spreizen"]),
+  H("allein_buecken", "vorgebeugt", "allein", "stehen_vorgebeugt", null, ALLE_ORTE, CAMS_ALLEIN, ["buecken", "oel_allein"]),
+  H("fremd_missio", "Mit einem anderen Mann, Missionar", "andere", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["fremd_ficken", "fremd_anal", "fremd_lecken"]),
+  H("fremd_doggy", "Mit einem anderen Mann, Doggy", "andere", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["fremd_ficken", "fremd_anal"]),
+  H("fremd_reiten", "Mit einem anderen Mann, sie reitet", "andere", "reiten", "unter", ALLE_ORTE, CAMS_WIR, ["fremd_ficken"]),
+  H("fremd_blasen", "Sie blaest einen anderen", "andere", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["fremd_blasen"]),
+  H("spitroast", "Spitroast", "andere", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["spitroast", "zwei_maenner"]),
+  H("zwei_maenner", "Mit zwei Maennern", "andere", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["zwei_maenner", "gangbang"]),
+  H("gangbang", "Gangbang", "andere", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["gangbang"]),
+  H("cuckold", "Er schaut zu", "andere", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["cuckold"]),
 ];
 
 const H_MAP = new Map(HALTUNGEN.map((h) => [h.id, h]));
@@ -910,6 +990,10 @@ export const KLEIDUNG = [
   { id: "knebel", label: "Knebel", text: "Knebel im Mund, sonst nackt", neg: "Mund frei" },
   { id: "handschellen", label: "Handschellen", text: "Handschellen an den Handgelenken, sonst nackt", neg: "Haende frei" },
   { id: "seil", label: "Seil", text: "Seil um Brust und Hueften, sonst nackt", neg: "kein Seil" },
+  { id: "mantel", label: "offener Mantel", text: "offener Mantel, sonst nackt", neg: "voellig nackt" },
+  { id: "handschuhe", label: "lange Handschuhe", text: "lange schwarze Handschuhe, sonst nackt", neg: "Kleidung am Koerper" },
+  { id: "brille", label: "Brille", text: "Brille, sonst nackt", neg: "voellig nackt" },
+  { id: "krawatte", label: "Krawatte", text: "Krawatte, sonst nackt", neg: "voellig nackt" },
 ];
 
 // Beide sind rasiert: Schamhaar wird ausdruecklich ausgeschlossen.
@@ -1004,6 +1088,18 @@ const HAENDE = {
   dildo_allein: "eine Hand fuehrt den Dildo, die andere liegt auf ihrem Bauch",
   finger_anal_allein: "eine Hand zwischen ihren Backen, die andere stuetzt sie ab",
   kette_allein: "eine Hand am Zugband, die andere auf ihrem Schenkel",
+  oel_allein: "beide Haende auf ihrer Brust, Oel auf der Haut",
+  buecken: "eine Hand auf ihrem Po, die andere stuetzt sie ab",
+  knie_spreizen: "eine Hand zwischen ihren Beinen, die andere auf ihrem Schenkel",
+  arch: "eine Hand auf ihrem Bauch, die andere zwischen ihren Beinen",
+  fremd_ficken: "seine Haende liegen neben ihren Schultern",
+  fremd_anal: "seine Haende liegen an ihren Hueften",
+  fremd_blasen: "eine Hand liegt an seinem Schaft",
+  fremd_lecken: "seine Haende liegen an ihren Oberschenkeln",
+  zwei_maenner: "zwei Haende an ihren Hueften, eine an ihrem Kopf",
+  spitroast: "eine Hand an ihrer Huefte, eine an ihrem Kopf",
+  gangbang: "mehrere Haende an ihrem Koerper",
+  cuckold: "seine Haende liegen auf seinem Schoss",
 };
 
 const FLUSS = {
@@ -1032,6 +1128,16 @@ const FLUSS = {
   dildo_allein: "Feuchtigkeit am Dildo, glaenzend",
   finger_anal_allein: "Gleitmittel am Anus, glaenzend",
   kette_allein: "Feuchtigkeit zwischen ihren Beinen, glaenzend",
+  oel_allein: "Oel auf ihrer Haut, glaenzend",
+  duschen: "Wasser laeuft ueber ihren Koerper, glaenzend",
+  fremd_ficken: "Schweiss auf beiden Ruecken, Feuchtigkeit an der Verbindungsstelle",
+  fremd_anal: "etwas Gleitmittel am Ringmuskel, glaenzend",
+  fremd_blasen: "Speichel am Schaft, glaenzend",
+  fremd_lecken: "Feuchtigkeit an ihren Schamlippen, glaenzend",
+  zwei_maenner: "Schweiss auf ihrem Koerper, Feuchtigkeit an der Verbindungsstelle",
+  spitroast: "Speichel am Schaft, Feuchtigkeit an der Verbindungsstelle",
+  gangbang: "Schweiss auf ihrem Koerper, Feuchtigkeit an der Verbindungsstelle",
+  cuckold: "Feuchtigkeit an der Verbindungsstelle",
 };
 
 /* --------------------------------------------------------------- Auswahl */
@@ -1140,7 +1246,7 @@ export function fehltListe(wahl) {
   const fehlt = [];
   if (!txt(w.spielart)) fehlt.push("Spielart");
   if (!w.sieSet) fehlt.push("Sie");
-  if (!allein(w) && !w.erSet) fehlt.push("Du");
+  if (!allein(w) && !w.erSet) fehlt.push(andere(w) ? "anderer Mann" : "Du");
   if (!txt(w.ort)) fehlt.push("Ort");
   if (!txt(w.haltung)) fehlt.push("Stellung");
   if (!txt(w.akt)) fehlt.push("Handlung");
@@ -1183,6 +1289,7 @@ function personenSatz(w) {
   const sie = sichtSie ? "sie, Figur und Gesicht wie @Image1" : "sie, Figur wie @Image1";
   const er = sichtEr ? "er, Figur und Gesicht wie @Image2" : "er, Figur wie @Image2";
   if (allein(w)) return `${sie}, allein im Bild.`;
+  if (andere(w)) return `${sie}. ${er}, ein anderer Mann.`;
   return `${sie}. ${er}.`;
 }
 
@@ -1192,6 +1299,7 @@ function bindungSatz(w) {
   const teile = [beide
     ? BINDUNG
     : "@Image1 ist sie, @Image2 ist er. Koerper, Hautton und Statur kommen ausschliesslich aus dem jeweiligen Bild, beide Personen bleiben durchgehend dieselben."];
+  if (andere(w)) teile.push("@Image2 ist ein anderer Mann, nicht du.");
   if (w.akt === "gurt") teile.push("@Image3 ist die zweite Frau, auch ihr Koerper kommt aus diesem Bild.");
   return teile.join(" ");
 }
@@ -1418,7 +1526,7 @@ export default {
   GRENZE, NEG_MAX, ORTE, SPIELARTEN, CAMS, HALTUNGEN, AKTE, TOYS, SIE_LAGEN, ER_LAGEN, KLEIDUNG, GESICHT_WAHL,
   buildPrompt, buildNeg, nachziehen, leereWahl, baueAlles, pruefeWahl,
   haltungVon, positionenFuer, akteFuerPosition, kamerasFuer, kamerasSortiert,
-  ortLabel, camId, kameraText, formatFuer, allein, refPlan, PRUEFUNG,
+  ortLabel, camId, kameraText, formatFuer, allein, andere, refPlan, PRUEFUNG,
   lageText, sieLagenFuer, erLagenFuer, haltungenFuerLagen,
   gesichtErlaubt, gesichtOptionen, gesichtLage,
 };
