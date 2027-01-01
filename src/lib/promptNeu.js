@@ -4,6 +4,8 @@
 // Jede Stellung ist ein Paar aus zwei Lagen: Frau wo, Mann wo.
 // Jede Handlung traegt, was man sieht, welche Winkel sie zeigen und was nicht
 // im Bild stehen darf. Gesicht und Ausdruck sind fuer sie und ihn getrennt.
+// Die Referenzbilder sind der Massstab: Koerper, Brustgroesse, Schamhaar,
+// Hautton, Tattoos und Gesicht bleiben genau wie auf den Bildern.
 
 export const GRENZE = 3000;
 export const NEG_MAX = 1500;
@@ -41,6 +43,17 @@ export const ORTE = [
   O("sauna", "Sauna"),
   O("fitness", "Fitness"),
   O("studio", "Studio"),
+  O("keller", "Keller / BDSM-Raum"),
+  O("dachboden", "Dachboden"),
+  O("aufzug", "Aufzug"),
+  O("umkleide", "Umkleidekabine"),
+  O("schwimmbad", "Schwimmbad"),
+  O("parkhaus", "Parkhaus"),
+  O("garten", "Garten / Terrasse"),
+  O("balkon", "Balkon"),
+  O("scheune", "Scheune"),
+  O("zelt", "Zelt"),
+  O("ruine", "Ruine"),
 ];
 
 const ORT_MAP = new Map(ORTE.map((o) => [o.id, o]));
@@ -49,7 +62,7 @@ export function ortLabel(ort) {
   return ORT_MAP.get(txt(ort))?.label ?? txt(ort);
 }
 
-const ORT_AUSSEN = new Set(["wald", "wiese", "strand", "see"]);
+const ORT_AUSSEN = new Set(["wald", "wiese", "strand", "see", "garten", "balkon", "scheune", "zelt", "ruine"]);
 
 const ORT_TEXT = {
   bett: "breites Bett mit zerknittertem Leintuch, Kopfteil aus hellem Holz",
@@ -69,11 +82,20 @@ const ORT_TEXT = {
   sauna: "Holzbaenke in Stufen, aufsteigender Dampf, warmes Holzlicht",
   fitness: "Matte auf Gummiboden, Geraete an der Wand, Spiegelwand",
   studio: "neutraler Studioraum, grauer Papierhintergrund, weiches Licht",
+  keller: "dunkler Kellerraum, nackte Steinwaende, eine Gluehbirne, Leder und Seile an der Wand",
+  dachboden: "Dachboden mit Holzbalken, Staub im Licht, Kisten und eine Matratze",
+  aufzug: "kleine Aufzugkabine, Spiegelwaende, Notlicht, Tuer geschlossen",
+  umkleide: "Umkleidekabine mit Bank, Haken und Vorhang",
+  schwimmbad: "Schwimmbad mit blauem Wasser, Kacheln, Hallenlicht",
+  parkhaus: "Parkhaus mit Betonpfeilern, Neonlicht, parkenden Autos",
+  garten: "Garten mit Rasen, Hecke und Gartenmoebeln, Abendlicht",
+  balkon: "Balkon mit Gelaender, Blick auf die Stadt, warmes Licht",
+  scheune: "Scheune mit Stroh, Holzwand und offenem Tor",
+  zelt: "Zelt im Freien, Schlafsack, Licht von aussen",
+  ruine: "alte Ruine mit offenen Mauern, Efeu, Tageslicht",
 };
 
-// Alle Orte, an denen eine Stellung grundsaetzlich geht.
-const ALLE_ORTE = ["bett", "sofa", "wald", "wiese", "strand", "see", "auto", "dusche", "bad", "kueche", "buero", "spiegel", "treppe", "hotel", "sauna", "fitness", "studio"];
-// Im Auto kann man nicht aufrecht stehen.
+const ALLE_ORTE = ["bett", "sofa", "wald", "wiese", "strand", "see", "auto", "dusche", "bad", "kueche", "buero", "spiegel", "treppe", "hotel", "sauna", "fitness", "studio", "keller", "dachboden", "aufzug", "umkleide", "schwimmbad", "parkhaus", "garten", "balkon", "scheune", "zelt", "ruine"];
 const OHNE_AUTO = ALLE_ORTE.filter((o) => o !== "auto");
 
 /* -------------------------------------------------------------- Spielart */
@@ -391,6 +413,66 @@ export const AKTE = [
     "sie dringt mit dem Strap in ihn ein",
     "ihre Hueften mit Gurt, der Strap in seinem Anus, sein Ruecken",
     "kein Gurt sichtbar, kein Kontakt zur Scheide"),
+  A("sechzig_neun", "69", "beide", "v", "zunge", false,
+    ["pov", "nah", "seite", "oben", "total"], [],
+    "beide lecken sich gegenseitig",
+    "ihr Mund an seinem Schaft, sein Mund an ihrer Scham, ihre Koerper uebereinander",
+    "Zunge am Mund"),
+  A("spanking", "Spanking", "beide", "keins", "hand", false,
+    ["pov", "nah", "seite", "total", "hinten"], [],
+    "er schlaegt ihr mit der Hand auf den Po",
+    "seine Hand auf ihrem Po, rote Stelle, ihr Koerper vorgebeugt",
+    "keine rote Stelle"),
+  A("wuergen", "Wuergen", "beide", "keins", "hand", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "seine Hand liegt an ihrem Hals",
+    "seine Hand an ihrem Hals, ihr Kopf leicht zurueck",
+    "Wuergezeichen, blaue Flecken"),
+  A("augenbinde", "Augenbinde", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "sie traegt eine Augenbinde",
+    "eine schwarze Augenbinde ueber ihren Augen",
+    "Augen sichtbar"),
+  A("knebel", "Knebel", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "sie traegt einen Knebel im Mund",
+    "ein Knebel zwischen ihren Lippen",
+    "Mund frei"),
+  A("halsband", "Halsband und Leine", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "sie traegt ein Halsband, er haelt die Leine",
+    "ein Halsband um ihren Hals, die Leine in seiner Hand",
+    "kein Halsband"),
+  A("handschellen", "Handschellen", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "ihre Haende sind mit Handschellen gefesselt",
+    "Handschellen um ihre Handgelenke",
+    "Haende frei"),
+  A("doppelpenetration", "Doppelpenetration", "bei_ihr", "v", "toy", true,
+    ["detail", "nah", "seite", "oben", "pov"], ["plug", "dildo"],
+    "er dringt in sie ein, waehrend ein Toy in ihrem Anus sitzt",
+    "sein Glied in ihrer Scheide, das Toy in ihrem Anus",
+    "kein Toy"),
+  A("femdom", "Femdom", "bei_mir", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "sie dominiert ihn, er liegt unter ihr",
+    "sie ueber ihm, seine Haende gefesselt, ihr Blick auf ihn",
+    "er dominiert"),
+  A("oel_massage", "Oel-Massage", "beide", "keins", "hand", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "seine Haende massieren ihren Koerper mit Oel",
+    "Oel auf ihrer Haut, seine Haende auf ihrem Ruecken",
+    "kein Oel"),
+  A("rollenspiel", "Rollenspiel", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "Rollenspiel: sie in Uniform, er in Anzug",
+    "ihre Uniform, sein Anzug",
+    "keine Uniform"),
+  A("oeffentlich", "Oeffentlichkeit", "beide", "keins", "selbst", false,
+    ["pov", "nah", "seite", "total", "oben"], [],
+    "die Szene spielt an einem oeffentlichen Ort",
+    "oeffentlicher Ort, Passanten in der Ferne",
+    "keine Passanten"),
   A("masturbieren", "Selbstbefriedigung", "allein", "v", "finger", false,
     ["allein", "allein_seite", "oben", "detail", "nah"], ["vibrator", "dildo", "kette"],
     "sie streichelt sich mit den Fingern zwischen den Beinen",
@@ -481,19 +563,30 @@ export function akteFuerSpielart(spielart) {
 export const SIE_LAGEN = [
   { id: "ruecken", label: "auf dem Ruecken" },
   { id: "ruecken_beine_hoch", label: "auf dem Ruecken, Beine hoch" },
+  { id: "ruecken_beine_brust", label: "auf dem Ruecken, Beine auf seiner Brust" },
+  { id: "ruecken_ein_bein_hoch", label: "auf dem Ruecken, ein Bein hoch" },
+  { id: "ruecken_arme_hoch", label: "auf dem Ruecken, Arme ueber Kopf gefesselt" },
+  { id: "ruecken_gespreizt", label: "auf dem Ruecken, Arme und Beine gespreizt gefesselt" },
+  { id: "bauch", label: "auf dem Bauch" },
+  { id: "bauch_gefesselt", label: "auf dem Bauch, Haende und Fuesse gefesselt" },
   { id: "vierfuessler", label: "auf Haenden und Knien" },
   { id: "knie", label: "kniend" },
+  { id: "knie_haende_hinten", label: "kniend, Haende hinter dem Ruecken gefesselt" },
   { id: "hinter_ihm_kniend", label: "hinter ihm kniend" },
   { id: "vor_ihm_kniend", label: "vor ihm kniend" },
   { id: "neben_ihm_sitzend", label: "neben ihm sitzend" },
   { id: "sitzen_kante", label: "auf einer Kante sitzend" },
   { id: "sitzen", label: "sitzend" },
+  { id: "sitzen_auf_schoss", label: "auf seinem Schoss sitzend" },
   { id: "stehen", label: "stehend" },
   { id: "stehen_vorgebeugt", label: "vorgebeugt stehend" },
+  { id: "stehen_arme_hinten", label: "stehend, Arme nach hinten hoch gefesselt" },
+  { id: "stehen_wand_arme_hoch", label: "an der Wand, Arme ueber Kopf gefesselt" },
   { id: "reiten", label: "ueber ihm reitend" },
   { id: "reiten_rueck", label: "mit dem Ruecken zu ihm reitend" },
   { id: "seitlich", label: "auf der Seite liegend" },
   { id: "ueber_gesicht", label: "ueber seinem Gesicht hockend" },
+  { id: "ueber_ihm_verkehrt", label: "verkehrt herum ueber ihm" },
 ];
 
 export const ER_LAGEN = [
@@ -501,9 +594,11 @@ export const ER_LAGEN = [
   { id: "hinter_kniend", label: "hinter ihr kniend" },
   { id: "hinter_stehend", label: "hinter ihr stehend" },
   { id: "unter", label: "unter ihr liegend" },
+  { id: "ueber_ihr", label: "ueber ihr" },
   { id: "vor_stehend", label: "vor ihr stehend" },
   { id: "sitzen", label: "sitzend" },
   { id: "hinter_liegend", label: "hinter ihr liegend" },
+  { id: "seitlich_gegenueber", label: "seitlich vor ihr" },
   { id: "knie", label: "vor ihr kniend" },
   { id: "vierfuessler", label: "auf Haenden und Knien" },
   { id: "bauch", label: "auf dem Bauch liegend" },
@@ -534,28 +629,42 @@ const CAMS_RIM = ["rim", "rim_hand", "rim_blasen", "pov", "nah", "seite", "oben"
 const CAMS_ALLEIN = ["allein", "allein_seite", "oben", "detail", "spiegel", "total", "nah"];
 
 export const HALTUNGEN = [
-  H("missio", "Missionar", "beide", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_langsam", "ficken_tief", "halten_still"]),
+  H("missio", "Missionar", "beide", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_langsam", "ficken_tief", "halten_still", "spanking", "wuergen", "augenbinde", "knebel", "halsband", "oel_massage", "rollenspiel", "oeffentlich"]),
   H("missio_beine_hoch", "Missionar, Beine hoch", "beide", "ruecken_beine_hoch", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "halten_still"]),
-  H("doggy", "Doggy", "beide", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["doggy", "doggy_haare", "doggy_tief"]),
+  H("doggy", "Doggy", "beide", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["doggy", "doggy_haare", "doggy_tief", "spanking", "wuergen", "augenbinde", "knebel", "halsband", "rollenspiel", "oeffentlich"]),
   H("doggy_stehend", "Doggy im Stand", "beide", "stehen_vorgebeugt", "hinter_stehend", OHNE_AUTO, CAMS_WIR, ["doggy", "doggy_tief", "stehen_hinten"]),
-  H("loeffel", "Loeffelchen", "beide", "seitlich", "hinter_liegend", ALLE_ORTE, CAMS_WIR, ["loeffel", "halten_still"]),
-  H("reiten", "sie reitet", "beide", "reiten", "unter", ALLE_ORTE, CAMS_WIR, ["reiten", "halten_still"]),
+  H("loeffel", "Loeffelchen", "beide", "seitlich", "hinter_liegend", ALLE_ORTE, CAMS_WIR, ["loeffel", "halten_still", "oel_massage"]),
+  H("reiten", "sie reitet", "beide", "reiten", "unter", ALLE_ORTE, CAMS_WIR, ["reiten", "halten_still", "wuergen", "femdom", "rollenspiel"]),
   H("reiten_rueck", "sie reitet rueckwaerts", "beide", "reiten_rueck", "unter", ALLE_ORTE, CAMS_WIR, ["reiten_rueck"]),
-  H("stehen_vorn", "stehend von vorn", "beide", "stehen", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["stehen_vorn", "ficken_langsam"]),
+  H("stehen_vorn", "stehend von vorn", "beide", "stehen", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["stehen_vorn", "ficken_langsam", "oeffentlich"]),
   H("rimmen", "Rimming", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
   H("rimmen_bauch", "Rimming, er auf dem Bauch", "bei_mir", "hinter_ihm_kniend", "bauch", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
-  H("blasen", "Blasen", "bei_mir", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief"]),
+  H("blasen", "Blasen", "bei_mir", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief", "rollenspiel", "oeffentlich"]),
   H("blasen_sitz", "Blasen, er sitzt", "bei_mir", "vor_ihm_kniend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief"]),
   H("handarbeit", "Handarbeit", "bei_mir", "neben_ihm_sitzend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["handarbeit"]),
-  H("facesitting", "sie sitzt auf seinem Gesicht", "bei_mir", "ueber_gesicht", "ruecken", ALLE_ORTE, CAMS_ORAL, ["facesitting"]),
+  H("facesitting", "sie sitzt auf seinem Gesicht", "bei_mir", "ueber_gesicht", "ruecken", ALLE_ORTE, CAMS_ORAL, ["facesitting", "femdom"]),
   H("gurt", "Pegging", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_WIR, ["gurt"]),
-  H("lecken", "Lecken", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["lecken_p"]),
+  H("lecken", "Lecken", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["lecken_p", "oeffentlich"]),
   H("lecken_knie", "Lecken, sie auf der Kante", "bei_ihr", "sitzen_kante", "knie", ALLE_ORTE, CAMS_ORAL, ["lecken_p"]),
   H("anilingus", "Anilingus an ihr", "bei_ihr", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_RIM, ["lecken_a"]),
   H("fingern", "Fingern", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["fingern", "fingern_anal"]),
-  H("anal_doggy", "Anal von hinten", "bei_ihr", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["anal", "anal_tief"]),
-  H("anal_missio", "Anal im Missionar", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["anal_missio"]),
-  H("toy", "Toy-Einsatz", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["dildo", "plug"]),
+  H("anal_doggy", "Anal von hinten", "bei_ihr", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["anal", "anal_tief", "doppelpenetration"]),
+  H("anal_missio", "Anal im Missionar", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["anal_missio", "doppelpenetration"]),
+  H("toy", "Toy-Einsatz", "bei_ihr", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_ORAL, ["dildo", "plug", "doppelpenetration"]),
+  H("sechzig_neun", "69", "beide", "ueber_ihm_verkehrt", "ruecken", ALLE_ORTE, CAMS_ORAL, ["sechzig_neun", "oel_massage"]),
+  H("prone_bone", "Prone Bone", "beide", "bauch", "ueber_ihr", ALLE_ORTE, CAMS_WIR, ["doggy", "doggy_tief", "anal", "anal_tief", "spanking", "wuergen", "oel_massage"]),
+  H("anvil", "Anvil", "beide", "ruecken_beine_hoch", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "anal_missio"]),
+  H("butterfly", "Butterfly", "beide", "ruecken_beine_brust", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief"]),
+  H("lotus", "Lotus", "beide", "sitzen_auf_schoss", "sitzen", ALLE_ORTE, CAMS_WIR, ["reiten", "halten_still"]),
+  H("leg_up", "Leg Up", "beide", "ruecken_ein_bein_hoch", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "anal_missio"]),
+  H("mating_press", "Mating Press", "beide", "ruecken_beine_hoch", "ueber_ihr", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief"]),
+  H("schere", "Schere", "beide", "seitlich", "seitlich_gegenueber", ALLE_ORTE, CAMS_WIR, ["ficken", "halten_still"]),
+  H("fesseln_arme_hoch", "Fesseln: Arme ueber Kopf", "beide", "ruecken_arme_hoch", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "anal_missio", "lecken_p", "fingern", "spanking", "augenbinde", "knebel", "handschellen"]),
+  H("strappado", "Fesseln: Strappado", "beide", "stehen_arme_hinten", "hinter_stehend", OHNE_AUTO, CAMS_WIR, ["doggy", "stehen_hinten", "halsband", "handschellen"]),
+  H("haende_hinten", "Fesseln: Haende hinter dem Ruecken", "beide", "knie_haende_hinten", "vor_stehend", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief", "halsband", "handschellen", "femdom"]),
+  H("x_form", "Fesseln: gespreizt am Bett", "beide", "ruecken_gespreizt", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["ficken", "ficken_tief", "lecken_p", "fingern", "spanking", "augenbinde", "knebel", "handschellen"]),
+  H("wand_fessel", "Fesseln: an der Wand", "beide", "stehen_wand_arme_hoch", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["ficken", "stehen_vorn", "halsband", "handschellen"]),
+  H("hogties", "Fesseln: auf dem Bauch", "beide", "bauch_gefesselt", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["doggy", "anal", "anal_tief", "spanking"]),
   H("allein_liegen", "liegen", "allein", "ruecken", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren", "vibrator_klit", "dildo_allein", "liegen_spreizen", "liegen_toy"]),
   H("allein_sitzen", "sitzen", "allein", "sitzen", null, ALLE_ORTE, CAMS_ALLEIN, ["masturbieren_sitz", "vibrator_klit", "sitzen_spreizen"]),
   H("allein_stehen", "stehen", "allein", "stehen", null, OHNE_AUTO, CAMS_ALLEIN, ["masturbieren_stehen", "stehen_spiegel"]),
@@ -783,10 +892,27 @@ export const KLEIDUNG = [
   { id: "hemd", label: "offenes Hemd", text: "offenes Hemd, Knopfreihe offen", neg: "voellig nackt" },
   { id: "sport", label: "Sportkleidung", text: "Sport-BH und Leggings", neg: "voellig nackt" },
   { id: "schuhe", label: "nur Schuhe", text: "nur hochhackige Schuhe, sonst nackt", neg: "Kleidung am Koerper" },
+  { id: "korsett", label: "Korsett", text: "enges schwarzes Korsett, Schnuerung sichtbar", neg: "voellig nackt" },
+  { id: "bodysuit", label: "Bodysuit", text: "schwarzer Bodysuit aus Spitze, halbtransparent", neg: "voellig nackt" },
+  { id: "straps", label: "Struempfe und Strapse", text: "Strapse und schwarze Struempfe, sonst nackt", neg: "voellig nackt" },
+  { id: "latex", label: "Latex-Catsuit", text: "glänzender schwarzer Latex-Catsuit, eng anliegend", neg: "Stoff, Baumwolle" },
+  { id: "leder", label: "Lederkleid", text: "enges schwarzes Lederkleid", neg: "voellig nackt" },
+  { id: "harness", label: "Harness", text: "Lederharness ueber der Brust, sonst nackt", neg: "voellig nackt" },
+  { id: "fishnet", label: "Fishnet", text: "schwarzes Netzoberteil und Netzstruempfe", neg: "voellig nackt" },
+  { id: "schuluniform", label: "Schuluniform", text: "Schuluniform mit Rock, weissem Hemd und Krawatte", neg: "voellig nackt" },
+  { id: "krankenschwester", label: "Krankenschwester", text: "Krankenschwester-Kostuem, weisse Schuerze, Haube", neg: "voellig nackt" },
+  { id: "bikini", label: "Bikini", text: "kleiner Bikini", neg: "voellig nackt" },
+  { id: "bademantel", label: "Bademantel", text: "offener Bademantel, sonst nackt", neg: "voellig nackt" },
+  { id: "stiefel", label: "Stiefel", text: "hohe Stiefel, sonst nackt", neg: "Kleidung am Koerper" },
+  { id: "halsband", label: "Halsband", text: "Halsband um den Hals, sonst nackt", neg: "kein Halsband" },
+  { id: "augenbinde", label: "Augenbinde", text: "schwarze Augenbinde ueber den Augen, sonst nackt", neg: "Augen sichtbar" },
+  { id: "knebel", label: "Knebel", text: "Knebel im Mund, sonst nackt", neg: "Mund frei" },
+  { id: "handschellen", label: "Handschellen", text: "Handschellen an den Handgelenken, sonst nackt", neg: "Haende frei" },
+  { id: "seil", label: "Seil", text: "Seil um Brust und Hueften, sonst nackt", neg: "kein Seil" },
 ];
 
-export const NEGHAAR = ["kein Schamhaar"];
-export const NEGHAAR_ALLEIN = ["kein Schamhaar", "kein Mann im Bild"];
+export const NEGHAAR = ["Schamhaar veraendert", "andere Schambehaarung"];
+export const NEGHAAR_ALLEIN = ["Schamhaar veraendert", "kein Mann im Bild"];
 export const NEGKETTE = ["keine Kette auf dem Ruecken"];
 export const NEGALLEIN = ["keine zweite Person", "keine Haende eines Mannes"];
 
@@ -813,6 +939,25 @@ export const NEGGURT = "Gurt sichtbar";
 export const NEGZAHN = "Zaehne am Schaft";
 export const NEGGLIED = "Glied ausserhalb der Scheide, Penis nicht eingefuehrt";
 
+// Die Referenz ist der Massstab: nichts am Koerper wird schoener oder groesser.
+export const NEGREF = [
+  "groessere Brueste",
+  "kleinere Brueste",
+  "anderer Koerper",
+  "schmalerer Koerper",
+  "breitere Hueften",
+  "anderes Gesicht",
+  "andere Haare",
+  "andere Haarfarbe",
+  "Tattoos veraendert",
+  "Narben entfernt",
+  "glattere Haut",
+  "Model-Gesicht",
+  "Retusche",
+  "schoenere Frau",
+  "schoenerer Mann",
+];
+
 export const AUSSCHLUSS =
   "kein Text, kein Wasserzeichen, keine Collage, kein Rahmen, keine Verzerrung, keine zusaetzlichen Gliedmassen, kein Doppelbild";
 
@@ -826,6 +971,10 @@ export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen da
 
 export const BINDUNG =
   "@Image1 ist sie, @Image2 ist er. Gesicht, Haare, Hautton und Statur kommen ausschliesslich aus dem jeweiligen Bild, beide Personen bleiben durchgehend dieselben.";
+
+// Diese Zeile steht immer im Prompt und wird nie gekuerzt.
+export const REFERENZ =
+  "Die Referenzbilder sind der Massstab: Koerpergroesse, Brustgroesse, Hueften, Schamhaar, Hautton, Tattoos, Narben, Haare und Gesicht bleiben genau wie auf den Bildern. Nichts wird groesser, kleiner, glatter oder haarloser gemacht.";
 
 const HAENDE = {
   rimmen: "eine Hand liegt an seiner Huefte, die andere stuetzt sie ab",
@@ -844,6 +993,9 @@ const HAENDE = {
   blasen: "eine Hand liegt an seinem Schaft",
   handarbeit: "eine Hand liegt an seiner Huefte",
   reiten: "seine Haende liegen an ihren Hueften",
+  spanking: "eine Hand auf ihrem Po, die andere an ihrer Huefte",
+  wuergen: "eine Hand an ihrem Hals, die andere an ihrer Huefte",
+  oel_massage: "beide Haende auf ihrem Ruecken, Oel auf der Haut",
   masturbieren: "eine Hand zwischen ihren Beinen, die andere auf ihrem Bauch",
   masturbieren_sitz: "eine Hand zwischen ihren Beinen, die andere stuetzt sie ab",
   masturbieren_stehen: "eine Hand zwischen ihren Beinen, die andere an der Wand",
@@ -871,6 +1023,7 @@ const FLUSS = {
   fingern: "Feuchtigkeit an ihren Fingern, glaenzend",
   facesitting: "Feuchtigkeit an seinem Kinn und Mund",
   reiten: "Feuchtigkeit an seinen Hueften",
+  oel_massage: "Oel auf ihrer Haut, glaenzend",
   masturbieren: "Feuchtigkeit an ihren Fingern, glaenzend",
   masturbieren_sitz: "Feuchtigkeit an ihren Fingern, glaenzend",
   masturbieren_stehen: "Feuchtigkeit an ihren Fingern, glaenzend",
@@ -1057,6 +1210,8 @@ export function buildPrompt(wahl, opt = {}) {
   if (an.auftrag) teile.push(auftragSatz(w, h, a));
   if (an.personen) teile.push(personenSatz(w));
   if (an.bindung && !allein(w)) teile.push(bindungSatz(w));
+  // Der Massstab steht immer im Prompt und wird nie gekuerzt.
+  teile.push(REFERENZ);
   if (an.haltung && h) teile.push(`${h.label}: ${lageText(h)}.`);
   if (an.akt && a) teile.push(`Aktion: ${a.text}.`);
   if (an.sichtbar && a?.sichtbar) teile.push(`Sichtbar: ${a.sichtbar}.`);
@@ -1140,6 +1295,8 @@ export function buildNeg(wahl) {
   if (w.gesichtSie !== "sichtbar") teile.push("Kopf der Frau im Bild");
   if (!allein(w) && w.gesichtEr !== "sichtbar") teile.push("Kopf des Mannes im Bild");
   if (kleid.neg) teile.push(...kleid.neg.split(", ").map((s) => s.trim()).filter(Boolean));
+  // Die Referenz ist der Massstab: nichts am Koerper wird veraendert.
+  teile.push(...NEGREF);
   return [...new Set(teile)].join(", ");
 }
 
