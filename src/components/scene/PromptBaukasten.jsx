@@ -3,16 +3,18 @@
 // erst wo die Frau ist, dann wo der Mann ist. Daraus folgt die Stellung, und die
 // Stellung bringt ihre Handlungen und Orte selbst mit. Jede Aenderung laeuft
 // durch nachziehen. Gesicht und Ausdruck sind fuer sie und ihn getrennt.
+// Der andere Mann hat seine eigene Bildauswahl, Kleidung wird kombiniert.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Images, Loader2, RotateCcw, Search, ShieldCheck, Star, Upload,
-  Users, ArrowDownToLine, ArrowUpFromLine, User, UserPlus,
+  Users, ArrowDownToLine, ArrowUpFromLine, User, UserPlus, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
+import AssetPickDialog from "@/components/scene/AssetPickDialog";
 import { uploadFile } from "@/lib/assets";
 import {
   AUSDRUCK, GRENZE, KLEIDUNG, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
@@ -46,6 +48,7 @@ const IKON_KNOPF = "flex flex-col items-center gap-1 rounded-xl border px-2 py-3
 const IKON_AN = "border-emerald-500 bg-emerald-50 text-slate-800";
 const IKON_AUS = "border-slate-200 bg-white text-slate-600";
 const LABEL = "flex flex-col gap-1 text-[11px] text-slate-500";
+const CHIP = "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]";
 
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -266,6 +269,37 @@ function BildWahl({ titel, hinweis, set, gewaehlt, basis, mehrere, lade, onWaehl
   );
 }
 
+function AndererMannWahl({ bild, lade, onPick, onUpload, onClear }) {
+  return (
+    <div className="flex items-start gap-2">
+      <div className="relative h-[76px] w-[60px] shrink-0 overflow-hidden rounded-lg border-2 border-slate-200 bg-slate-50">
+        {bild?.thumbnail_url || bild?.file_url ? (
+          <SignedImage image={{ file_uri: bild.thumbnail_url || bild.file_url }} className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center px-1 text-center text-[10px] text-slate-400">kein Bild</div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="truncate text-[11px] text-slate-600">{bild?.name || "ohne Namen"}</div>
+        <div className="flex flex-wrap gap-1">
+          <button type="button" className={KLEIN} onClick={onPick}>
+            <Images className="h-3 w-3" /> aus Bibliothek
+          </button>
+          <label className={`${KLEIN} cursor-pointer ${lade ? "opacity-40" : ""}`}>
+            {lade ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />} hochladen
+            <input type="file" accept="image/*" className="sr-only" disabled={lade} onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
+          </label>
+          {bild ? (
+            <button type="button" className={KLEIN} onClick={onClear}>
+              <X className="h-3 w-3" /> leeren
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const qc = useQueryClient();
   const abgeleitet = useMemo(() => nachziehen(wahl), [wahl]);
@@ -274,6 +308,8 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const [lade, setLade] = useState(null);
   const [zurueck, setZurueck] = useState(false);
   const [pruef, setPruef] = useState(null);
+  const [picking, setPicking] = useState(null);
+  const [andereBild, setAndereBild] = useState(null);
 
   const { data: setDaten } = useQuery({
     queryKey: ["identitySets"],
@@ -332,6 +368,17 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   }, [sets.length, zurueck, setWahl]);
 
+  // Das Bild des anderen Mannes aus der Wahl laden, nie aus dem eigenen Satz.
+  useEffect(() => {
+    const id = (abgeleitet.andereMann ?? [])[0];
+    if (!id) {
+      setAndereBild(null);
+      return;
+    }
+    if (andereBild?.id === id) return;
+    base44.entities.ImageAsset.get(id).then(setAndereBild).catch(() => setAndereBild(null));
+  }, [abgeleitet.andereMann]);
+
   const waehleSpielart = (id) =>
     setWahl((w) => {
       const bleibt = w.ort && positionenFuer(w.ort, id).length ? w.ort : null;
@@ -364,20 +411,24 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const hochladen = async (dateien, ziel) => {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
     const datei = [...(dateien ?? [])].find((f) => f.type.startsWith("image/"));
-    if (!datei || !set?.id) return;
+    if (!datei) return;
+    if (ziel !== "andere" && !set?.id) return;
     setLade(ziel);
     try {
       const satz = await uploadFile(datei);
-      const ordner = [...new Set([...(set.asset_ids ?? []), satz.id])];
-      await base44.entities.ImageAsset.update(satz.id, { name: `${set.name} · Upload` }).catch(() => null);
-      await base44.entities.IdentitySet.update(set.id, { asset_ids: ordner }).catch(() => null);
-      if (ziel === "sie") {
+      if (ziel === "andere") {
+        setze({ andereMann: [satz.id] });
+      } else if (ziel === "sie") {
+        const ordner = [...new Set([...(set.asset_ids ?? []), satz.id])];
+        await base44.entities.ImageAsset.update(satz.id, { name: `${set.name} · Upload` }).catch(() => null);
+        await base44.entities.IdentitySet.update(set.id, { asset_ids: ordner }).catch(() => null);
         setze({ sieSet: { ...set, asset_ids: ordner }, bilder: mehrere ? [...(abgeleitet.bilder ?? []), satz.id] : [satz.id] });
       } else {
+        const ordner = [...new Set([...(set.asset_ids ?? []), satz.id])];
+        await base44.entities.ImageAsset.update(satz.id, { name: `${set.name} · Upload` }).catch(() => null);
+        await base44.entities.IdentitySet.update(set.id, { asset_ids: ordner }).catch(() => null);
         setze({ erSet: { ...set, asset_ids: ordner }, meine: [satz.id] });
       }
-      qc.invalidateQueries({ queryKey: ["set-bilder", set.id] });
-      qc.invalidateQueries({ queryKey: ["identitySets"] });
       qc.invalidateQueries({ queryKey: ["assets"] });
     } catch {
       toast.error("Das Bild konnte nicht hochgeladen werden. Bitte nochmal versuchen.");
@@ -465,6 +516,15 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
+  const kleidungToggle = (id) =>
+    setWahl((w) => {
+      const liste = Array.isArray(w.kleidung) ? [...w.kleidung] : [];
+      const i = liste.indexOf(id);
+      if (i >= 0) liste.splice(i, 1);
+      else liste.push(id);
+      return nachziehen({ ...w, kleidung: liste });
+    });
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
@@ -541,36 +601,48 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             nr={3}
             titel={andereWahl ? "Anderer Mann" : "Du"}
             hilfe={andereWahl
-              ? "Der Mann, der bei ihr ist. Wähle hier einen anderen als dich."
+              ? "Ein Bild des anderen Mannes aus der Bibliothek oder hochgeladen. Nicht dein eigener Satz."
               : "Geht als Referenz mit, nie als Basis. Ohne dieses Bild rechnet das Modell einen fremden Mann."}
-            fertig={Boolean(abgeleitet.erSet)}
+            fertig={andereWahl ? Boolean((abgeleitet.andereMann ?? []).length) : Boolean(abgeleitet.erSet)}
           >
-            <select
-              className={FELD}
-              value={abgeleitet.erSet?.id ?? ""}
-              onChange={(e) => setze({ erSet: maenner.find((s) => s.id === e.target.value) ?? null, meine: [] })}
-            >
-              <option value="">{andereWahl ? "Kein anderer Mann" : "Kein Mann"}</option>
-              {maenner.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            {abgeleitet.erSet ? (
-              <BildWahl
-                titel="Referenzbild"
-                hinweis={abgeleitet.meine?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild der Person."}
-                set={abgeleitet.erSet}
-                gewaehlt={abgeleitet.meine ?? []}
-                basis={plan.er[0] ?? null}
-                mehrere={false}
-                lade={lade === "er"}
-                onWaehlen={(id) => setze({ meine: [id] })}
-                onUpload={(dateien) => hochladen(dateien, "er")}
-                onReset={() => setze({ meine: [] })}
+            {andereWahl ? (
+              <AndererMannWahl
+                bild={andereBild}
+                lade={lade === "andere"}
+                onPick={() => setPicking("andere")}
+                onUpload={(dateien) => hochladen(dateien, "andere")}
+                onClear={() => setze({ andereMann: [] })}
               />
-            ) : null}
+            ) : (
+              <>
+                <select
+                  className={FELD}
+                  value={abgeleitet.erSet?.id ?? ""}
+                  onChange={(e) => setze({ erSet: maenner.find((s) => s.id === e.target.value) ?? null, meine: [] })}
+                >
+                  <option value="">Kein Mann</option>
+                  {maenner.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                {abgeleitet.erSet ? (
+                  <BildWahl
+                    titel="Referenzbild"
+                    hinweis={abgeleitet.meine?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild der Person."}
+                    set={abgeleitet.erSet}
+                    gewaehlt={abgeleitet.meine ?? []}
+                    basis={plan.er[0] ?? null}
+                    mehrere={false}
+                    lade={lade === "er"}
+                    onWaehlen={(id) => setze({ meine: [id] })}
+                    onUpload={(dateien) => hochladen(dateien, "er")}
+                    onReset={() => setze({ meine: [] })}
+                  />
+                ) : null}
+              </>
+            )}
           </Schritt>
         ) : null}
 
@@ -694,20 +766,31 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           </Schritt>
         ) : null}
 
-        <Schritt nr={8} titel="Kleidung, Gesicht und Flüssigkeit" hilfe={alleinWahl ? "Freiwillig. Ohne Mann entfällt Sperma." : "Freiwillig. Ohne Wahl bleibt alles natürlich."} fertig>
-          <label className={LABEL}>
-            Kleidung
-            <select className={FELD} value={abgeleitet.kleidung ?? "nackt"} onChange={(e) => setze({ kleidung: e.target.value })}>
-              {KLEIDUNG_GRUPPEN.map((g) => (
-                <optgroup key={g.id} label={g.label}>
+        <Schritt nr={8} titel="Kleidung, Gesicht und Flüssigkeit" hilfe="Mehrere Dinge kombinieren. Ohne Wahl ist sie nackt." fertig>
+          <div className="flex flex-col gap-1">
+            {KLEIDUNG_GRUPPEN.map((g) => (
+              <div key={g.id}>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400">{g.label}</div>
+                <div className="flex flex-wrap gap-1">
                   {g.ids.map((id) => {
                     const k = KLEIDUNG.find((x) => x.id === id);
-                    return k ? <option key={k.id} value={k.id}>{k.label}</option> : null;
+                    if (!k) return null;
+                    const an = (abgeleitet.kleidung ?? []).includes(id);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => kleidungToggle(id)}
+                        className={`${CHIP} ${an ? "border-emerald-500 bg-emerald-50 text-slate-800" : "border-slate-200 bg-white text-slate-600"}`}
+                      >
+                        {an ? "✓" : "+"} {k.label}
+                      </button>
+                    );
                   })}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+                </div>
+              </div>
+            ))}
+          </div>
 
           <label className={LABEL}>
             Ihr Gesicht
@@ -853,6 +936,18 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           ) : null}
         </div>
       </div>
+
+      {picking ? (
+        <AssetPickDialog
+          title="Anderer Mann"
+          only={["upload", "result"]}
+          onClose={() => setPicking(null)}
+          onPick={(asset) => {
+            setze({ andereMann: [asset.id] });
+            setPicking(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
