@@ -1396,7 +1396,7 @@ export function buildNeg(wahl) {
   if (w.toy) teile.push(NEGTOY);
   else if (!allein(w)) teile.push(NEGTOYALLEIN);
   if (allein(w)) teile.push(...NEGALLEIN);
-  else teile.push(NEGEINZEL);
+  else if (!andere(w)) teile.push(NEGEINZEL);
   if (a !== "gurt") teile.push(NEGGURT);
   teile.push(...(allein(w) ? NEGHAAR_ALLEIN : NEGHAAR));
   if (w.toy === "kette") teile.push(...NEGKETTE);
