@@ -4,8 +4,8 @@
 // Jede Stellung ist ein Paar aus zwei Lagen: Frau wo, Mann wo.
 // Jede Handlung traegt, was man sieht, welche Winkel sie zeigen und was nicht
 // im Bild stehen darf. Gesicht und Ausdruck sind fuer sie und ihn getrennt.
-// Die Referenzbilder sind der Massstab: Koerper, Brustgroesse, Schamhaar,
-// Hautton, Tattoos und Gesicht bleiben genau wie auf den Bildern.
+// Die Referenzbilder sind der Massstab: Koerper, Brustgroesse, Hautton, Tattoos
+// und Gesicht bleiben genau wie auf den Bildern. Beide sind im Schritt rasiert.
 
 export const GRENZE = 3000;
 export const NEG_MAX = 1500;
@@ -911,8 +911,9 @@ export const KLEIDUNG = [
   { id: "seil", label: "Seil", text: "Seil um Brust und Hueften, sonst nackt", neg: "kein Seil" },
 ];
 
-export const NEGHAAR = ["Schamhaar veraendert", "andere Schambehaarung"];
-export const NEGHAAR_ALLEIN = ["Schamhaar veraendert", "kein Mann im Bild"];
+// Beide sind rasiert: Schamhaar wird ausdruecklich ausgeschlossen.
+export const NEGHAAR = ["kein Schamhaar", "Schamhaare", "Haare im Schritt"];
+export const NEGHAAR_ALLEIN = ["kein Schamhaar", "Schamhaare", "kein Mann im Bild"];
 export const NEGKETTE = ["keine Kette auf dem Ruecken"];
 export const NEGALLEIN = ["keine zweite Person", "keine Haende eines Mannes"];
 
@@ -939,7 +940,6 @@ export const NEGGURT = "Gurt sichtbar";
 export const NEGZAHN = "Zaehne am Schaft";
 export const NEGGLIED = "Glied ausserhalb der Scheide, Penis nicht eingefuehrt";
 
-// Die Referenz ist der Massstab: nichts am Koerper wird schoener oder groesser.
 export const NEGREF = [
   "groessere Brueste",
   "kleinere Brueste",
@@ -974,7 +974,7 @@ export const BINDUNG =
 
 // Diese Zeile steht immer im Prompt und wird nie gekuerzt.
 export const REFERENZ =
-  "Die Referenzbilder sind der Massstab: Koerpergroesse, Brustgroesse, Hueften, Schamhaar, Hautton, Tattoos, Narben, Haare und Gesicht bleiben genau wie auf den Bildern. Nichts wird groesser, kleiner, glatter oder haarloser gemacht.";
+  "Die Referenzbilder sind der Massstab: Koerpergroesse, Brustgroesse, Hueften, Hautton, Tattoos, Narben, Haare und Gesicht bleiben genau wie auf den Bildern. Beide sind im Schritt rasiert, keine Schamhaare. Nichts wird groesser, kleiner, glatter oder behaarter gemacht.";
 
 const HAENDE = {
   rimmen: "eine Hand liegt an seiner Huefte, die andere stuetzt sie ab",
@@ -1210,7 +1210,6 @@ export function buildPrompt(wahl, opt = {}) {
   if (an.auftrag) teile.push(auftragSatz(w, h, a));
   if (an.personen) teile.push(personenSatz(w));
   if (an.bindung && !allein(w)) teile.push(bindungSatz(w));
-  // Der Massstab steht immer im Prompt und wird nie gekuerzt.
   teile.push(REFERENZ);
   if (an.haltung && h) teile.push(`${h.label}: ${lageText(h)}.`);
   if (an.akt && a) teile.push(`Aktion: ${a.text}.`);
@@ -1295,7 +1294,6 @@ export function buildNeg(wahl) {
   if (w.gesichtSie !== "sichtbar") teile.push("Kopf der Frau im Bild");
   if (!allein(w) && w.gesichtEr !== "sichtbar") teile.push("Kopf des Mannes im Bild");
   if (kleid.neg) teile.push(...kleid.neg.split(", ").map((s) => s.trim()).filter(Boolean));
-  // Die Referenz ist der Massstab: nichts am Koerper wird veraendert.
   teile.push(...NEGREF);
   return [...new Set(teile)].join(", ");
 }
