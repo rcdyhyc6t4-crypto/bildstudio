@@ -1,15 +1,14 @@
 // src/components/scene/PromptBaukasten.jsx
-// Aufbau in Schritten: Spielart, Sie, Du, Ort, Stellung, Handlung, Tiefe, Rest, Winkel.
-// Die Stellung ist ein Hashtag und fuehrt: sie traegt selbst, welche Handlungen in
-// ihr anatomisch gehen und an welchen Orten sie ueberhaupt moeglich ist. Der Ort
-// schneidet weg, was dort nicht geht. Jede Aenderung laeuft durch nachziehen,
-// damit nie etwas Unpassendes stehen bleibt.
-// Bilder je Person kommen aus ihrem Ordner: Vorschau, Bibliothek mit Namen,
-// Upload, als Referenz markieren, zuruecksetzen.
+// Wer spielt sind vier Icon-Knoepfe. Stellungen liegen in Gruppen: erst die
+// Gruppe, dann die Variante. Die Stellung fuehrt und bringt ihre Handlungen
+// und Orte selbst mit. Jede Aenderung laeuft durch nachziehen.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images, Loader2, RotateCcw, Search, ShieldCheck, Star, Upload } from "lucide-react";
+import {
+  Images, Loader2, RotateCcw, Search, ShieldCheck, Star, Upload,
+  Users, ArrowDownToLine, ArrowUpFromLine, User,
+} from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
@@ -26,6 +25,8 @@ const SPEICHER = "promptbaukasten:wahl";
 const VORSCHAU = 24;
 const SEITE = 120;
 
+const IKON = { beide: Users, bei_mir: ArrowDownToLine, bei_ihr: ArrowUpFromLine, allein: User };
+
 const KARTE = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const KOPF_ZEILE = "flex items-center gap-2 px-3 pt-3";
 const NR = "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-white";
@@ -40,9 +41,11 @@ const KLEIN_KACHEL = "relative h-[70px] w-[56px] shrink-0 overflow-hidden rounde
 const TAG = "rounded-lg border px-2 py-1.5 text-left text-[12px]";
 const TAG_AN = "border-emerald-500 bg-emerald-50 text-slate-800";
 const TAG_AUS = "border-slate-200 bg-white text-slate-700";
+const IKON_KNOPF = "flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[11px]";
+const IKON_AN = "border-emerald-500 bg-emerald-50 text-slate-800";
+const IKON_AUS = "border-slate-200 bg-white text-slate-600";
 
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
-
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const bilderFuerPerson = async (set, grenze) => {
@@ -127,7 +130,7 @@ function BildWahl({ titel, hinweis, set, gewaehlt, basis, mehrere, lade, onWaehl
   const aktuell =
     (gewaehlt.length ? alle.find((b) => b.id === gewaehlt[0]) : null) ??
     (basis ? alle.find((b) => b.id === basis) : null) ??
-    (gewaehlt.length ? { id: gewaehlt[0], name: "gewähltes Bild" } : null) ??
+    (gewaehlt.length ? { id: gewaehlt[0], name: "gewaehltes Bild" } : null) ??
     (!gewaehlt.length ? alle[0] ?? null : null);
   const automatisch = !gewaehlt.length;
   const istRef = Boolean(aktuell?.ref);
@@ -227,9 +230,7 @@ function BildWahl({ titel, hinweis, set, gewaehlt, basis, mehrere, lade, onWaehl
                       className={`${KLEIN_KACHEL} ${an ? "border-emerald-500" : "border-slate-200"} bg-white`}
                     >
                       <SignedImage image={{ file_uri: b.thumbnail_url || b.file_url }} className="h-full w-full object-cover" />
-                      {b.ref ? (
-                        <span className="absolute left-0 top-0 bg-emerald-600 px-1 text-[9px] text-white">Ref</span>
-                      ) : null}
+                      {b.ref ? <span className="absolute left-0 top-0 bg-emerald-600 px-1 text-[9px] text-white">Ref</span> : null}
                       {an ? (
                         <span className="absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] text-white">
                           {mehrere ? `Bild ${platz}` : "gewählt"}
@@ -264,6 +265,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const [lade, setLade] = useState(null);
   const [zurueck, setZurueck] = useState(false);
   const [pruef, setPruef] = useState(null);
+  const [gruppe, setGruppe] = useState(null);
 
   const { data: setDaten } = useQuery({
     queryKey: ["identitySets"],
@@ -274,15 +276,13 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const frauen = sets.filter((s) => s.kind !== "him");
   const maenner = sets.filter((s) => s.kind === "him");
 
-  // Jede Aenderung laeuft durch nachziehen: unpassende Stellung, Handlung und
-  // Winkel werden dabei ersetzt, nie stehen gelassen.
   const setze = (teil) => setWahl((w) => nachziehen({ ...w, ...teil }));
 
   const alleinWahl = allein(abgeleitet);
   const position = haltungVon(abgeleitet.haltung);
   const akteDerPosition = useMemo(
     () => akteFuerPosition(abgeleitet.haltung, abgeleitet.spielart),
-    [abgeleitet.haltung, abgeleitet.spielart]
+    [abgeleitet.haltung, abgeleitet.spielart],
   );
   const akt = abgeleitet.akt ? akteDerPosition.find((a) => a.id === abgeleitet.akt) ?? null : null;
   const mitMann = !alleinWahl && abgeleitet.akt !== "gurt";
@@ -292,7 +292,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     try {
       sessionStorage.setItem(SPEICHER, JSON.stringify(wahl));
     } catch {
-      // Speicher kann gesperrt sein, dann bleibt es beim Zustand.
+      // Speicher gesperrt, der Zustand bleibt.
     }
   }, [wahl]);
 
@@ -316,14 +316,13 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           erSet: sets.find((s) => s.id === alt?.erSet?.id) ?? null,
           bilder: Array.isArray(alt?.bilder) ? alt.bilder : [],
           meine: Array.isArray(alt?.meine) ? alt.meine : [],
-        })
+        }),
       );
     } catch {
-      // Kaputter Eintrag, der Zustand bleibt.
+      // Kaputter Eintrag.
     }
   }, [sets.length, zurueck, setWahl]);
 
-  // Geloeschte Bilder fallen aus der Wahl, sonst zeigt sie auf tote IDs.
   useEffect(() => {
     const sie = abgeleitet.sieSet;
     if (sie) {
@@ -346,14 +345,13 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         spielart: id,
         haltung: null,
         akt: null,
+        cam: null,
         ...(id === "allein" ? { erSet: null, meine: [], sperma: null } : {}),
-      })
+      }),
     );
 
-  // Die Stellung fuehrt: Handlung faellt auf die erste passende zurueck.
-  const waehlePosition = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null }));
-
-  const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id }));
+  const waehlePosition = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null, cam: null }));
+  const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id, toy: null }));
 
   const hochladen = async (dateien, ziel) => {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
@@ -380,15 +378,24 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  // Orte: nur die, an denen die gewaehlte Stellung ueberhaupt geht.
   const orte = position ? orteFuerPosition(position.id) : ORTE;
   const positionen = abgeleitet.ort ? positionenFuer(abgeleitet.ort, abgeleitet.spielart) : [];
+
+  // Gruppen aus den vorhandenen Stellungen: erst die Gruppe, dann die Variante.
+  const gruppen = useMemo(() => {
+    const ids = [...new Set(positionen.map((h) => h.spielart))];
+    return ids.map((id) => ({ id, label: SPIELARTEN.find((s) => s.id === id)?.label ?? id }));
+  }, [positionen]);
+
+  const aktiveGruppe = gruppen.some((g) => g.id === gruppe) ? gruppe : gruppen[0]?.id ?? null;
+  const varianten = aktiveGruppe ? positionen.filter((h) => h.spielart === aktiveGruppe) : [];
+
   const tiefen = akt?.tiefe ? tiefenFuer(abgeleitet.akt, abgeleitet.toy) : [];
   const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch, abgeleitet.akt) : [];
 
   const cams = kamerasSortiert(
     kamerasFuer(abgeleitet.akt, abgeleitet.ort, abgeleitet.haltung, abgeleitet.kopf, abgeleitet.quelle, alleinWahl),
-    abgeleitet.haltung
+    abgeleitet.haltung,
   ).map((c) => ({ ...c, text: kameraText({ ...abgeleitet, cam: c.id }) }));
 
   const fehlt = useMemo(() => {
@@ -451,17 +458,23 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-        <Schritt nr={1} titel="Wer spielt" hilfe="Sie alleine lässt den Mann weg. Der Gurt hat zwei Frauen." fertig={Boolean(abgeleitet.spielart)}>
-          {SPIELARTEN.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => waehleSpielart(s.id)}
-              className={`${TAG} ${abgeleitet.spielart === s.id ? TAG_AN : TAG_AUS}`}
-            >
-              {s.label}
-            </button>
-          ))}
+        <Schritt nr={1} titel="Wer spielt" hilfe="Vier Möglichkeiten. Sie alleine lässt den Mann weg, der Gurt hat zwei Frauen." fertig={Boolean(abgeleitet.spielart)}>
+          <div className="grid grid-cols-2 gap-2">
+            {SPIELARTEN.map((s) => {
+              const Icon = IKON[s.id] ?? User;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => waehleSpielart(s.id)}
+                  className={`${IKON_KNOPF} ${abgeleitet.spielart === s.id ? IKON_AN : IKON_AUS}`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="text-center leading-tight">{s.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </Schritt>
 
         <Schritt
@@ -541,7 +554,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           <select
             className={FELD}
             value={abgeleitet.ort ?? ""}
-            onChange={(e) => setze({ ort: e.target.value || null, haltung: null, akt: null })}
+            onChange={(e) => setze({ ort: e.target.value || null, haltung: null, akt: null, cam: null })}
           >
             <option value="">Ort wählen</option>
             {orte.map((o) => (
@@ -550,21 +563,32 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               </option>
             ))}
           </select>
-          {position && !position.orte.includes(abgeleitet.ort ?? "") && abgeleitet.ort ? (
-            <div className="text-[11px] text-amber-600">Diese Stellung geht hier nicht.</div>
-          ) : null}
         </Schritt>
 
         <Schritt
           nr={5}
           titel="Stellung"
-          hilfe={abgeleitet.ort ? "Hashtags. Jede Stellung bringt ihre eigenen Handlungen mit." : "Erst den Ort wählen."}
+          hilfe={abgeleitet.ort ? "Erst die Gruppe, dann die Variante. Jede Stellung bringt ihre eigenen Handlungen mit." : "Erst den Ort wählen."}
           fertig={Boolean(abgeleitet.haltung)}
           gesperrt={!abgeleitet.ort}
         >
+          {gruppen.length ? (
+            <div className="flex flex-wrap gap-1">
+              {gruppen.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setGruppe(g.id)}
+                  className={`${TAG} ${aktiveGruppe === g.id ? TAG_AN : TAG_AUS}`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-col gap-1">
-            {positionen.length ? (
-              positionen.map((h) => (
+            {varianten.length ? (
+              varianten.map((h) => (
                 <button
                   key={h.id}
                   type="button"
@@ -605,7 +629,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           </div>
         </Schritt>
 
-        {tiefen.length && (!alleinWahl || toys.length) ? (
+        {tiefen.length ? (
           <Schritt nr={7} titel={toys.length ? "Tiefe und Toy" : "Tiefe"} hilfe="Drei Stufen. Der Satz steht wörtlich im Prompt." fertig>
             {tiefen.map((t, i) => (
               <button
