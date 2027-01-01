@@ -670,6 +670,7 @@ export const aktPasst = (akt, spielart) => {
   if (!w) return false;
   return w === (WER_VON_SPIELART[spielart] || spielart);
 };
+
 export const werPasst = (liste, spielart) => liste.filter((a) => aktPasst(a, spielart));
 
 export const werPasstAkt = (akt, spielart) => aktPasst(akt, spielart);
@@ -1849,6 +1850,13 @@ export const PRUEFUNG = (() => {
     for (const s of PAAR[k]) {
       if (!SIE_PHRASE[s]) fehler.push(`PAAR-Wert ohne Phrase: ${s}`);
       if (!SIE_LABEL[s]) fehler.push(`PAAR-Wert ohne Label: ${s}`);
+    }
+  }
+  for (const s of SPIELARTEN) {
+    const liste = AKTE.filter((a) => aktPasst(a.id, s.id));
+    if (!liste.length) fehler.push(`Spielart ohne Handlung: ${s.id}`);
+    for (const a of liste) {
+      if (!haltungenFuer(null, a.id, s.id).length) fehler.push(`Handlung ohne Stellung: ${s.id}/${a.id}`);
     }
   }
   return fehler;
