@@ -4,9 +4,9 @@
 // zurueck, damit sie einzeln nachvollziehbar sind.
 
 import {
-  AKTE, CAMS, ER_LAGEN, GRENZE, KLEIDUNG, NEG_MAX, ORTE, SIE_LAGEN, SPIELARTEN,
-  akteFuerPosition, allein, baueAlles, buildNeg, camId, haltungVon, kamerasFuer,
-  lageText, nachziehen, positionenFuer, pruefeWahl, zeigbar,
+  AKTE, CAMS, ER_LAGEN, GRENZE, HALTUNGEN, KLEIDUNG, NEG_MAX, ORTE, SIE_LAGEN, SPIELARTEN,
+  akteFuerPosition, allein, baueAlles, buildNeg, camId, gesichtErlaubt, haltungVon,
+  kamerasFuer, lageText, nachziehen, positionenFuer, pruefeWahl, zeigbar,
 } from "@/lib/promptNeu";
 
 const MAX = 300;
@@ -39,12 +39,10 @@ function grund(w, r) {
   if (p.length > GRENZE) m.push(`Prompt zu lang: ${p.length}/${GRENZE}`);
   if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
 
-  // Die Stellung muss als Lage im Prompt stehen, nicht nur als Name.
   if (h && !p.includes(lageText(h))) m.push("Lage fehlt im Prompt");
   if (a?.sichtbar && !p.includes(a.sichtbar)) m.push("Sichtbarkeit fehlt im Prompt");
   if (a?.text && !p.includes(a.text)) m.push("Handlungstext fehlt im Prompt");
 
-  // Kleidung muss im Prompt stehen.
   const kleid = KLEIDUNG.find((k) => k.id === w.kleidung) ?? KLEIDUNG[0];
   if (!p.includes(kleid.text)) m.push("Kleidung fehlt im Prompt");
 
@@ -52,10 +50,24 @@ function grund(w, r) {
     m.push("Toy oder Glied liegt auf statt innen");
   }
 
+  // Glied muss in der Scheide stecken, nicht davor.
+  if (a?.werkzeug === "glied" && a?.loch === "v") {
+    if (!/in der Scheide/i.test(p)) m.push("Glied nicht als eingefuehrt beschrieben");
+    if (!/ausserhalb der Scheide/i.test(n)) m.push("Glied-aussen nicht ausgeschlossen");
+  }
+
   if (allein(w)) {
     if (/\b(er|ihm|seine[rm]?)\b/i.test(p)) m.push("allein, aber Partner im Prompt");
   } else if (!/\b(er|ihm|seine[rm]?|sie|ihr|ihre[rm]?)\b/i.test(p)) {
     m.push("Paar, aber keine zweite Person im Prompt");
+  }
+
+  // Gesicht sie/ihn
+  if (w.gesichtSie === "sichtbar" && !/Ihr Gesicht sichtbar/i.test(p)) m.push("ihr Gesicht fehlt im Prompt");
+  if (w.gesichtSie !== "sichtbar" && !/Kopf der Frau im Bild/i.test(n)) m.push("ihr Kopf nicht ausgeschlossen");
+  if (!allein(w)) {
+    if (w.gesichtEr === "sichtbar" && !/Sein Gesicht sichtbar/i.test(p)) m.push("sein Gesicht fehlt im Prompt");
+    if (w.gesichtEr !== "sichtbar" && !/Kopf des Mannes im Bild/i.test(n)) m.push("sein Kopf nicht ausgeschlossen");
   }
 
   if (/rimm|lecken_a/.test(w.akt ?? "")) {
@@ -241,7 +253,7 @@ export function wahlProbe() {
 export function lagenProbe() {
   const bericht = { geprueft: 0, fehler: [] };
 
-  for (const h of (await import("@/lib/promptNeu")).HALTUNGEN) {
+  for (const h of HALTUNGEN) {
     const m = [];
     if (!sieIds.has(h.sie)) m.push(`Frau-Lage unbekannt: ${h.sie}`);
     if (h.spielart === "allein") {
@@ -310,6 +322,54 @@ export function kleidungProbe() {
   return bericht.fehler;
 }
 
+/* -------------------------------------------------------------- Gesichtsprobe */
+
+export function gesichtProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+
+  for (const ort of ortIds()) {
+    for (const spielart of spielIds()) {
+      for (const h of positionenFuer(ort, spielart)) {
+        for (const a of akteFuerPosition(h.id, spielart)) {
+          const cams = kamerasFuer(a.id, ort, h.id, "verdeckt", null, spielart === "allein");
+          for (const c of cams) {
+            const w = nachziehen({ spielart, ort, haltung: h.id, akt: a.id, cam: c.id, gesichtSie: "sichtbar", gesichtEr: "sichtbar" });
+            const m = [];
+            if (w.gesichtSie === "sichtbar" && !gesichtErlaubt(c.id, "sie")) m.push("ihr Gesicht sichtbar trotz Winkel");
+            if (!allein(w) && w.gesichtEr === "sichtbar" && !gesichtErlaubt(c.id, "er")) m.push("sein Gesicht sichtbar trotz Winkel");
+            if (allein(w) && w.gesichtEr !== "aus") m.push("Allein mit Mann-Gesicht");
+            schiebe(bericht, `${ort}/${spielart}/${h.id}/${a.id}/${c.id}`, m);
+          }
+        }
+      }
+    }
+  }
+
+  return bericht.fehler;
+}
+
+/* --------------------------------------------------------- Selbstbefriedigung */
+
+export function selbstProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+  const selbst = AKTE.filter((a) => a.spielart === "allein" && /masturb|vibrator|dildo_allein|finger_anal_allein|kette/.test(a.id));
+
+  if (!selbst.length) bericht.fehler.push("keine Selbstbefriedigung gefunden");
+
+  for (const a of selbst) {
+    const m = [];
+    if (!a.sichtbar) m.push("keine Sichtbarkeit");
+    if (!a.gut.length) m.push("keine Kamera");
+    const w = nachziehen({ spielart: "allein", ort: "bett", haltung: "allein_liegen", akt: a.id });
+    const r = baueAlles(w);
+    if (w.akt !== a.id) m.push(`Handlung verworfen: ${a.id} -> ${w.akt}`);
+    if (!String(r.prompt ?? "").includes(a.text)) m.push("Handlungstext fehlt");
+    schiebe(bericht, a.id, m);
+  }
+
+  return bericht.fehler;
+}
+
 export function alles() {
   return {
     orte: orteProbe(),
@@ -319,6 +379,8 @@ export function alles() {
     lagen: lagenProbe(),
     negativ: negativProbe(),
     kleidung: kleidungProbe(),
+    gesicht: gesichtProbe(),
+    selbst: selbstProbe(),
     lang: langLauf(),
   };
 }
