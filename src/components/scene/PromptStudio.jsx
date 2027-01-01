@@ -1,6 +1,7 @@
 // src/components/scene/PromptStudio.jsx
 // Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
 // Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
+// Referenzen werden beim Senden frisch aus der Wahl gelesen, das Mannbild zuerst.
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,9 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun, getBalance } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import { CAMS, GRENZE, NEG_MAX, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl } from "@/lib/promptNeu";
+import {
+  CAMS, GRENZE, NEG_MAX, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl, refPlan,
+} from "@/lib/promptNeu";
 
 const alsPaar = (e) =>
   Array.isArray(e) ? { id: e[0], label: String(e[1] ?? e[0]) } : { id: e?.id ?? e?.value ?? "", label: String(e?.label ?? e?.id ?? "") };
@@ -122,13 +125,30 @@ export default function PromptStudio() {
       const neg = lauf.negative || negativ;
       if (!text) throw new Error("Der Prompt blieb leer.");
       if (lauf.hinweis) setHinweis(lauf.hinweis);
+
       const basis = await laden(baseId);
       if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
+
+      // Referenzen nicht aus dem Zustand, sondern frisch aus der Wahl: so kann
+      // ein Aufraeumen dazwischen das Referenzbild des Mannes nicht verschlucken.
+      const planJetzt = refPlan(wahl);
+      const refListe = [...new Set([...(planJetzt.refs ?? []), ...refIds])].filter((x) => x && x !== baseId);
       const refDaten = [];
-      for (const id of refIds.filter((x) => x !== baseId).slice(0, 11)) {
+      const verloren = [];
+      for (const id of refListe.slice(0, 11)) {
         const d = await laden(id);
         if (d) refDaten.push(d);
+        else verloren.push(id);
       }
+      if (verloren.length) {
+        setHinweis(`Referenzbild konnte nicht geladen werden: ${verloren.length}.`);
+      }
+      if (!refDaten.length && wahl.spielart !== "allein") {
+        setFehler("Ohne Referenzbild wird ein fremder Mann gerechnet. Bitte das Referenzbild prüfen.");
+        setBusy(false);
+        return;
+      }
+
       const antwort = await editImage({
         data: {
           model,
@@ -229,7 +249,7 @@ export default function PromptStudio() {
             <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-slate-400">
               <span className={baseId ? "text-slate-500" : "text-amber-600"}>{baseId ? "1 Basis" : "keine Basis"}</span>
               <span>·</span>
-              <span>{refIds.length} Referenzen</span>
+              <span className={refIds.length ? "text-slate-500" : "text-amber-600"}>{refIds.length} Referenzen</span>
               <span>·</span>
               <span>{seite}</span>
               {preis != null ? <><span>·</span><span className={knapp ? "text-rose-600" : "text-slate-600"}>ca. {String(preis)} Credits</span></> : null}
