@@ -1,7 +1,9 @@
 // src/components/scene/PromptBaukasten.jsx
-// Aufbau in Schritten. Jede Auswahl laeuft durch nachziehen, damit nichts
-// Unpassendes stehen bleibt. Handlungen und Stellungen sind nach Spielart
-// gefiltert, Winkel nur die, die den Kontakt zeigen.
+// Aufbau in Schritten: Spielart, Sie, Du, Ort, Stellung, Handlung, Tiefe, Rest, Winkel.
+// Die Stellung ist ein Hashtag und fuehrt: sie traegt selbst, welche Handlungen in
+// ihr anatomisch gehen und an welchen Orten sie ueberhaupt moeglich ist. Der Ort
+// schneidet weg, was dort nicht geht. Jede Aenderung laeuft durch nachziehen,
+// damit nie etwas Unpassendes stehen bleibt.
 // Bilder je Person kommen aus ihrem Ordner: Vorschau, Bibliothek mit Namen,
 // Upload, als Referenz markieren, zuruecksetzen.
 
@@ -14,9 +16,10 @@ import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 import {
   AUSDRUCK, GRENZE, KOPF, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
-  akteFuerOrt, allein, baueAlles, camId, fehltListe, formatFuer,
-  gesichtLage, haltungenFuer, kameraText, kamerasFuer, kamerasSortiert,
-  nachziehen, pruefeWahl, refPlan, spermaMoeglich, tiefenFuer, toysFuer, werPasstAkt,
+  akteFuerPosition, allein, baueAlles, camId, fehltListe, formatFuer,
+  gesichtLage, haltungVon, kameraText, kamerasFuer, kamerasSortiert,
+  nachziehen, orteFuerPosition, positionenFuer, pruefeWahl, refPlan,
+  spermaMoeglich, tiefenFuer, toysFuer,
 } from "@/lib/promptNeu";
 
 const SPEICHER = "promptbaukasten:wahl";
@@ -34,6 +37,9 @@ const KLEIN = "inline-flex items-center gap-1 rounded-md border border-slate-300
 const DETAIL = "mt-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px] leading-snug text-slate-500";
 const KACHEL = "relative h-[95px] w-[76px] shrink-0 overflow-hidden rounded-lg border-2";
 const KLEIN_KACHEL = "relative h-[70px] w-[56px] shrink-0 overflow-hidden rounded-lg border-2";
+const TAG = "rounded-lg border px-2 py-1.5 text-left text-[12px]";
+const TAG_AN = "border-emerald-500 bg-emerald-50 text-slate-800";
+const TAG_AUS = "border-slate-200 bg-white text-slate-700";
 
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 
@@ -268,12 +274,17 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const frauen = sets.filter((s) => s.kind !== "him");
   const maenner = sets.filter((s) => s.kind === "him");
 
-  // Jede Aenderung laeuft durch nachziehen: unpassende Handlung, Stellung und
+  // Jede Aenderung laeuft durch nachziehen: unpassende Stellung, Handlung und
   // Winkel werden dabei ersetzt, nie stehen gelassen.
   const setze = (teil) => setWahl((w) => nachziehen({ ...w, ...teil }));
 
   const alleinWahl = allein(abgeleitet);
-  const akt = abgeleitet.akt ? akteFuerOrt(abgeleitet.ort, abgeleitet.spielart).find((a) => a.id === abgeleitet.akt) ?? null : null;
+  const position = haltungVon(abgeleitet.haltung);
+  const akteDerPosition = useMemo(
+    () => akteFuerPosition(abgeleitet.haltung, abgeleitet.spielart),
+    [abgeleitet.haltung, abgeleitet.spielart]
+  );
+  const akt = abgeleitet.akt ? akteDerPosition.find((a) => a.id === abgeleitet.akt) ?? null : null;
   const mitMann = !alleinWahl && abgeleitet.akt !== "gurt";
   const mehrere = abgeleitet.akt === "gurt";
 
@@ -333,11 +344,16 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
       nachziehen({
         ...w,
         spielart: id,
+        haltung: null,
+        akt: null,
         ...(id === "allein" ? { erSet: null, meine: [], sperma: null } : {}),
       })
     );
 
-  const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id || null, haltung: null }));
+  // Die Stellung fuehrt: Handlung faellt auf die erste passende zurueck.
+  const waehlePosition = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null }));
+
+  const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id }));
 
   const hochladen = async (dateien, ziel) => {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
@@ -364,9 +380,9 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  const akte = akteFuerOrt(abgeleitet.ort, abgeleitet.spielart);
-  const orte = ORTE.filter((o) => !abgeleitet.akt || akte.some((a) => a.id === abgeleitet.akt));
-  const haltungen = abgeleitet.akt ? haltungenFuer(abgeleitet.ort, abgeleitet.akt, abgeleitet.spielart) : [];
+  // Orte: nur die, an denen die gewaehlte Stellung ueberhaupt geht.
+  const orte = position ? orteFuerPosition(position.id) : ORTE;
+  const positionen = abgeleitet.ort ? positionenFuer(abgeleitet.ort, abgeleitet.spielart) : [];
   const tiefen = akt?.tiefe ? tiefenFuer(abgeleitet.akt, abgeleitet.toy) : [];
   const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch, abgeleitet.akt) : [];
 
@@ -390,8 +406,8 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     Boolean(abgeleitet.sieSet),
     ...(mitMann ? [Boolean(abgeleitet.erSet)] : []),
     Boolean(abgeleitet.ort),
-    Boolean(abgeleitet.akt),
     Boolean(abgeleitet.haltung),
+    Boolean(abgeleitet.akt),
     Boolean(abgeleitet.cam),
   ];
   const fertig = schritte.filter(Boolean).length;
@@ -425,28 +441,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  const gruppe = (titel, liste) =>
-    liste.length ? (
-      <>
-        <div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{titel}</div>
-        {liste.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => waehleAkt(a.id)}
-            className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
-              abgeleitet.akt === a.id ? "border-emerald-500 bg-emerald-50 text-slate-800" : "border-slate-200 bg-white text-slate-700"
-            }`}
-          >
-            {a.label}
-          </button>
-        ))}
-      </>
-    ) : null;
-
-  const ohneToy = akte.filter((a) => a.werkzeug !== "toy" && werPasstAkt(a.id, abgeleitet.spielart));
-  const mitToy = akte.filter((a) => a.werkzeug === "toy");
-
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
@@ -463,9 +457,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               key={s.id}
               type="button"
               onClick={() => waehleSpielart(s.id)}
-              className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
-                abgeleitet.spielart === s.id ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
-              }`}
+              className={`${TAG} ${abgeleitet.spielart === s.id ? TAG_AN : TAG_AUS}`}
             >
               {s.label}
             </button>
@@ -545,11 +537,11 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           </Schritt>
         ) : null}
 
-        <Schritt nr={4} titel="Ort" hilfe="Bestimmt, welche Handlungen und Stellungen möglich sind." fertig={Boolean(abgeleitet.ort)}>
+        <Schritt nr={4} titel="Ort" hilfe="Bestimmt, welche Stellungen dort überhaupt möglich sind." fertig={Boolean(abgeleitet.ort)}>
           <select
             className={FELD}
             value={abgeleitet.ort ?? ""}
-            onChange={(e) => setze({ ort: e.target.value || null, akt: null, haltung: null })}
+            onChange={(e) => setze({ ort: e.target.value || null, haltung: null, akt: null })}
           >
             <option value="">Ort wählen</option>
             {orte.map((o) => (
@@ -558,44 +550,57 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               </option>
             ))}
           </select>
+          {position && !position.orte.includes(abgeleitet.ort ?? "") && abgeleitet.ort ? (
+            <div className="text-[11px] text-amber-600">Diese Stellung geht hier nicht.</div>
+          ) : null}
         </Schritt>
 
         <Schritt
           nr={5}
-          titel="Handlung"
-          hilfe={alleinWahl ? "Sie alleine: nur Handlungen ohne Mann. Toys gehen." : "Nur Handlungen dieser Spielart. Toys nur bei Toy-Handlungen."}
-          fertig={Boolean(abgeleitet.akt)}
+          titel="Stellung"
+          hilfe={abgeleitet.ort ? "Hashtags. Jede Stellung bringt ihre eigenen Handlungen mit." : "Erst den Ort wählen."}
+          fertig={Boolean(abgeleitet.haltung)}
           gesperrt={!abgeleitet.ort}
         >
           <div className="flex flex-col gap-1">
-            {gruppe("Handlung", ohneToy)}
-            {gruppe("Spielzeug", mitToy)}
-          </div>
-        </Schritt>
-
-        <Schritt
-          nr={6}
-          titel="Stellung"
-          hilfe={abgeleitet.akt ? "Jede Stellung nennt, was im Bild liegt." : "Erst eine Handlung wählen."}
-          fertig={Boolean(abgeleitet.haltung)}
-          gesperrt={!abgeleitet.akt}
-        >
-          <div className="flex flex-col gap-1">
-            {haltungen.length ? (
-              haltungen.map((h) => (
+            {positionen.length ? (
+              positionen.map((h) => (
                 <button
                   key={h.id}
                   type="button"
-                  onClick={() => setze({ haltung: h.id })}
-                  className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
-                    abgeleitet.haltung === h.id ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
-                  }`}
+                  onClick={() => waehlePosition(h.id)}
+                  className={`${TAG} ${abgeleitet.haltung === h.id ? TAG_AN : TAG_AUS}`}
                 >
                   {h.label}
                 </button>
               ))
             ) : (
-              <div className="text-[11px] text-amber-600">Keine Stellung für diese Kombination.</div>
+              <div className="text-[11px] text-amber-600">Keine Stellung für diesen Ort und diese Spielart.</div>
+            )}
+          </div>
+        </Schritt>
+
+        <Schritt
+          nr={6}
+          titel="Handlung"
+          hilfe={abgeleitet.haltung ? "Nur Handlungen, die in dieser Stellung anatomisch gehen." : "Erst eine Stellung wählen."}
+          fertig={Boolean(abgeleitet.akt)}
+          gesperrt={!abgeleitet.haltung}
+        >
+          <div className="flex flex-col gap-1">
+            {akteDerPosition.length ? (
+              akteDerPosition.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => waehleAkt(a.id)}
+                  className={`${TAG} ${abgeleitet.akt === a.id ? TAG_AN : TAG_AUS}`}
+                >
+                  {a.label}
+                </button>
+              ))
+            ) : (
+              <div className="text-[11px] text-amber-600">Keine Handlung für diese Stellung.</div>
             )}
           </div>
         </Schritt>
@@ -607,9 +612,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
                 key={t.id}
                 type="button"
                 onClick={() => setze({ tiefe: i })}
-                className={`rounded-lg border px-2 py-1.5 text-left text-[12px] ${
-                  (abgeleitet.tiefe ?? 0) === i ? "border-emerald-500 bg-emerald-50" : "border-slate-200"
-                }`}
+                className={`${TAG} ${(abgeleitet.tiefe ?? 0) === i ? TAG_AN : TAG_AUS}`}
               >
                 {t.label}
               </button>
@@ -675,7 +678,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         <Schritt
           nr={9}
           titel="Standpunkt"
-          hilfe="Nur Winkel, die bei dieser Handlung etwas zeigen. Fragezeichen klärt, was im Bild liegt."
+          hilfe="Nur Winkel, die bei dieser Stellung etwas zeigen. Fragezeichen klärt, was im Bild liegt."
           fertig={Boolean(abgeleitet.cam)}
           gesperrt={!abgeleitet.akt}
         >
