@@ -662,13 +662,14 @@ export const werkzeugArt = (wahl) => werkzeugFuer(wahl?.akt);
 
 const werVon = (akt) => AKTE.find((a) => a.id === (typeof akt === "string" ? akt : akt?.id))?.wer || null;
 
+// Spielart und wer heissen verschieden: bei_mir heisst wer "sie", bei_ihr "er".
+const WER_VON_SPIELART = { allein: "allein", bei_mir: "sie", bei_ihr: "er", beide: "beide" };
+
 export const aktPasst = (akt, spielart) => {
   const w = werVon(akt);
   if (!w) return false;
-  if (spielart === "allein") return w === "allein";
-  return w === spielart;
+  return w === (WER_VON_SPIELART[spielart] || spielart);
 };
-
 export const werPasst = (liste, spielart) => liste.filter((a) => aktPasst(a, spielart));
 
 export const werPasstAkt = (akt, spielart) => aktPasst(akt, spielart);
