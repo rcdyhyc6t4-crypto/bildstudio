@@ -4,7 +4,8 @@
 // zurueck, damit sie einzeln nachvollziehbar sind.
 
 import {
-  AKTE, CAMS, ER_LAGEN, GRENZE, HALTUNGEN, KLEIDUNG, NEG_MAX, ORTE, SIE_LAGEN, SPIELARTEN,
+  AKTE, CAMS, ER_LAGEN, GRENZE, HALTUNGEN, KLEIDUNG, NEG_MAX, NEGREF, ORTE, REFERENZ,
+  SIE_LAGEN, SPIELARTEN,
   akteFuerPosition, allein, baueAlles, buildNeg, camId, gesichtErlaubt, haltungVon,
   kamerasFuer, lageText, nachziehen, positionenFuer, pruefeWahl, zeigbar,
 } from "@/lib/promptNeu";
@@ -43,6 +44,10 @@ function grund(w, r) {
   if (a?.sichtbar && !p.includes(a.sichtbar)) m.push("Sichtbarkeit fehlt im Prompt");
   if (a?.text && !p.includes(a.text)) m.push("Handlungstext fehlt im Prompt");
 
+  // Die Referenz ist der Massstab: die Zeile steht immer im Prompt.
+  if (!p.includes(REFERENZ)) m.push("Referenzzeile fehlt im Prompt");
+  if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
+
   const kleid = KLEIDUNG.find((k) => k.id === w.kleidung) ?? KLEIDUNG[0];
   if (!p.includes(kleid.text)) m.push("Kleidung fehlt im Prompt");
 
@@ -50,7 +55,6 @@ function grund(w, r) {
     m.push("Toy oder Glied liegt auf statt innen");
   }
 
-  // Glied muss in der Scheide stecken, nicht davor.
   if (a?.werkzeug === "glied" && a?.loch === "v") {
     if (!/in der Scheide/i.test(p)) m.push("Glied nicht als eingefuehrt beschrieben");
     if (!/ausserhalb der Scheide/i.test(n)) m.push("Glied-aussen nicht ausgeschlossen");
@@ -62,7 +66,6 @@ function grund(w, r) {
     m.push("Paar, aber keine zweite Person im Prompt");
   }
 
-  // Gesicht sie/ihn
   if (w.gesichtSie === "sichtbar" && !/Ihr Gesicht sichtbar/i.test(p)) m.push("ihr Gesicht fehlt im Prompt");
   if (w.gesichtSie !== "sichtbar" && !/Kopf der Frau im Bild/i.test(n)) m.push("ihr Kopf nicht ausgeschlossen");
   if (!allein(w)) {
@@ -292,6 +295,7 @@ export function negativProbe() {
           if (!allein(w) && /keine zweite Person/i.test(n)) m.push("Paar mit Ausschluss der zweiten Person");
           if (w.toy && !/Toy ausserhalb/i.test(n)) m.push("Toy nicht ausgeschlossen");
           if (!w.toy && !allein(w) && !/kein Toy im Bild/i.test(n)) m.push("Toy nicht ausgeschlossen");
+          if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
           if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
 
           schiebe(bericht, `${ort}/${spielart}/${h.id}/${a.id}`, m);
@@ -370,6 +374,33 @@ export function selbstProbe() {
   return bericht.fehler;
 }
 
+/* --------------------------------------------------------------- Referenzprobe */
+
+export function referenzProbe() {
+  const bericht = { geprueft: 0, fehler: [] };
+  const faelle = [
+    { spielart: "beide", ort: "bett", haltung: "missio", akt: "ficken" },
+    { spielart: "beide", ort: "bett", haltung: "doggy", akt: "doggy" },
+    { spielart: "bei_ihr", ort: "bett", haltung: "anal_missio", akt: "anal_missio" },
+    { spielart: "bei_mir", ort: "bett", haltung: "rimmen", akt: "rimmen" },
+    { spielart: "allein", ort: "bett", haltung: "allein_liegen", akt: "masturbieren" },
+  ];
+
+  for (const fall of faelle) {
+    const w = nachziehen(fall);
+    const r = baueAlles(w);
+    const p = String(r.prompt ?? "");
+    const n = String(r.negative ?? "");
+    const m = [];
+    if (!p.includes(REFERENZ)) m.push("Referenzzeile fehlt");
+    if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
+    if (!/Massstab/i.test(p)) m.push("Massstab fehlt");
+    schiebe(bericht, JSON.stringify(fall), m);
+  }
+
+  return bericht.fehler;
+}
+
 export function alles() {
   return {
     orte: orteProbe(),
@@ -381,6 +412,7 @@ export function alles() {
     kleidung: kleidungProbe(),
     gesicht: gesichtProbe(),
     selbst: selbstProbe(),
+    referenz: referenzProbe(),
     lang: langLauf(),
   };
 }
