@@ -1086,10 +1086,6 @@ export const AUSSCHLUSS =
 
 export const STIL_FEST =
   "fotorealistisch, 35mm, natuerliche Hautstruktur, feine Poren, realistischer Schweissglanz, kein Render-Look, kein CGI";
-
-Doch — die Nachricht wurde mitten in **`promptNeu.js`** abgeschnitten. Ersetze ihre letzte unvollständige Zeile **`export const LICHT_INNEN …`** durch diesen Rest und füge alles Weitere direkt dahinter ein. Danach ist die Datei vollständig.
-
-```js
 export const LICHT_INNEN = "weiches Seitenlicht aus einer Lampe, warme Schatten, dunkle Ecken";
 export const LICHT_AUSSEN = "natuerliches Tageslicht, tief stehende Sonne, lange Schatten, Streulicht";
 export const RAHMEN = "ein einzelnes fotografisches Bild, keine Collage, kein Text";
