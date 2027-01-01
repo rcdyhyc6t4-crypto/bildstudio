@@ -21,6 +21,20 @@ class Liste extends Array {
 const liste = (arr) => Liste.from(arr ?? []);
 const txt = (v) => String(v ?? "").trim();
 
+// Bei diesen Handlungen muss der Kopf der jeweils handelnden Person im Bild
+// bleiben. "Gesicht verdeckt" ist erlaubt, "Kopf ausserhalb" dagegen nicht.
+const SIE_KOPF_AKTE = new Set([
+  "rimmen", "rimmen_hand", "blasen", "blasen_tief", "blasen_prost",
+  "fremd_blasen", "sechzig_neun", "zwei_maenner", "spitroast", "gangbang",
+]);
+const ER_KOPF_AKTE = new Set([
+  "lecken_p", "lecken_a", "facesitting", "sechzig_neun", "fremd_lecken",
+]);
+const SIE_RIM_AKTE = new Set(["rimmen", "rimmen_hand"]);
+const ER_RIM_AKTE = new Set(["lecken_a"]);
+const rimmingAkt = (akt) => SIE_RIM_AKTE.has(txt(akt)) || ER_RIM_AKTE.has(txt(akt));
+const detailKameraPflicht = (akt) => rimmingAkt(akt) || txt(akt) === "blasen_prost";
+
 /* ------------------------------------------------------------------ Orte */
 
 const O = (id, label) => ({ id, label });
@@ -150,11 +164,12 @@ export const CAMS = [
   C("seite", "Seite", "Seite"),
   C("oben", "Oben", "Von oben"),
   C("unten", "Unten", "Von unten"),
-  C("rim", "Detail", "Rimming nah"),
-  C("rim_hand", "Detail", "Rimming mit Hand"),
+  C("rim", "Detail", "Rimming bei ihm nah"),
+  C("rim_hand", "Detail", "Rimming bei ihm mit Hand"),
+  C("rim_ihr", "Detail", "Rimming bei ihr nah"),
   C("rim_blasen", "Detail", "Rimming und Blasen"),
   C("prost", "Detail", "Prostata nah"),
-  C("prost_blasen", "Detail", "Prostata und Blasen"),
+  C("prost_blasen", "Detail", "Blasen und Finger im Po"),
   C("allein", "Allein", "Allein frontal"),
   C("allein_seite", "Allein", "Allein seitlich"),
   C("spiegel", "Spiegel", "Spiegel"),
@@ -173,11 +188,12 @@ export const KAMERA_TEXT = {
   seite: "strenge Seitenansicht, beide Koerper als Silhouette lesbar",
   oben: "Aufsicht von schraeg oben, Koerper liegen im Bild",
   unten: "Untersicht von der Matratze her, Blick nach oben",
-  rim: "Kamera tief auf Hoehe des Anus, Zunge und Ringmuskel scharf",
-  rim_hand: "Kamera tief, Zunge am Anus, eine Hand greift daneben",
-  rim_blasen: "Kamera tief, Zunge am Anus, das Glied haengt seitlich ins Bild",
-  prost: "Kamera tief, Finger am Anus, Druckrichtung sichtbar",
-  prost_blasen: "Kamera tief, Finger am Anus, das Glied im Vordergrund",
+  rim: "Kamera hinter ihm und leicht seitlich auf Hoehe seines Anus, Blick zwischen seine gespreizten Pobacken auf ihren Mund und ihre ausgestreckte Zunge, sein Anus und ihre Zungenspitze gemeinsam scharf",
+  rim_hand: "Kamera hinter ihm und leicht seitlich auf Hoehe seines Anus, sein Anus, ihre ausgestreckte Zungenspitze und ihre Hand an seinem Glied gemeinsam sichtbar und scharf",
+  rim_ihr: "Kamera hinter ihr und leicht seitlich auf Hoehe ihres Anus, Blick zwischen ihre gespreizten Pobacken auf seinen Mund und seine ausgestreckte Zunge, ihr Anus und seine Zungenspitze gemeinsam scharf",
+  rim_blasen: "Kamera tief hinter ihm, Zunge sichtbar an seinem Anus, das Glied haengt seitlich ins Bild",
+  prost: "Kamera tief hinter ihm, ihr Finger sichtbar vollstaendig in seinem Anus, die Einfuehrstelle scharf",
+  prost_blasen: "Kamera seitlich und tief zwischen seinen Beinen, ihr Mund an seinem Glied und ihr Finger vollstaendig in seinem Anus gleichzeitig sichtbar und scharf",
   allein: "frontale Kamera auf Augenhoehe, sie allein im Bild",
   allein_seite: "seitliche Kamera, sie allein, Koerperlinie betont",
   spiegel: "Kamera ueber den Spiegel gefuehrt, sie und ihr Spiegelbild",
@@ -209,7 +225,7 @@ export function kameraText(wahl) {
 export function formatFuer(cam) {
   const id = txt(cam);
   if (id === "total" || id === "dritter") return "weit";
-  if (id === "seite" || id === "hinten" || id === "over_shoulder") return "quer";
+  if (["seite", "hinten", "over_shoulder", "rim", "rim_hand", "rim_ihr", "rim_blasen", "prost", "prost_blasen"].includes(id)) return "quer";
   return "hoch";
 }
 
@@ -223,7 +239,7 @@ export function kameraById(cam) {
 
 const LOCH_CAMS = {
   v: ["pov", "total", "nah", "dritter", "seite", "oben", "unten", "detail", "spiegel"],
-  a: ["rim", "rim_hand", "rim_blasen", "prost", "prost_blasen", "hinten", "over_shoulder", "nah", "detail", "oben"],
+  a: ["rim", "rim_hand", "rim_ihr", "rim_blasen", "prost", "prost_blasen", "hinten", "over_shoulder", "nah", "detail", "oben"],
   hinten: ["hinten", "over_shoulder", "total", "seite"],
   allein: ["allein", "allein_seite", "oben", "detail", "spiegel", "total"],
   keins: ["pov", "nah", "detail", "seite", "total", "unten"],
@@ -253,24 +269,26 @@ export function migriereCam(cam) {
 
 /* ---------------------------------------------------------------- Anker */
 
-// Alles ist immer komplett innen, unabhaengig von der Tiefe.
+// Alle Einfuehrungen haben ein eindeutiges Ziel und eine eindeutige Lage.
 export const TIEFE_ANKER = {
-  flach: "das Glied ist komplett in ihr",
-  mittel: "das Glied ist komplett in ihr",
-  tief: "das Glied ist komplett in ihr",
+  flach: "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, sein Becken liegt an ihrem Becken",
+  mittel: "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, sein Becken liegt an ihrem Becken",
+  tief: "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, sein Becken liegt an ihrem Becken",
 };
 
-export const ANAL_ANKER = "die Zungenspitze liegt direkt auf seinem Anus";
-export const PO_ANKER = "die Finger sind komplett in ihrem Anus";
-export const PROST_ANKER = "die Finger sind komplett in seinem Anus";
-export const PO_DILDO_ANKER = "das Toy ist komplett in ihrem Anus";
-export const PO_STRAP_ANKER = "der Strap ist komplett in seinem Anus";
-export const PENIS_ANKER = "das Glied ist komplett in ihrem Anus";
-export const TOY_ANKER_V = "das Toy ist komplett in ihr";
-export const TOY_ANKER_A = "das Toy ist komplett in ihrem Anus";
-export const FINGER_ANKER_V = "die Finger sind komplett in ihr";
-export const VIB_ANKER = "der Vibrator liegt an der Klitoris an";
-export const EINDRINGEN = "das Glied ist komplett in ihr, nicht davor und nicht daneben";
+export const ANAL_ANKER = "ihre Zunge ist ausgestreckt, ihre Zungenspitze beruehrt sichtbar direkt seinen Anus, kein Abstand zwischen Zungenspitze und Anus";
+export const LECK_A_ANKER = "seine Zunge ist ausgestreckt, seine Zungenspitze beruehrt sichtbar direkt ihren Anus, kein Abstand zwischen Zungenspitze und Anus";
+export const PO_ANKER = "der Finger ist vollstaendig in ihrem Anus eingefuehrt, die Hand liegt aussen an ihrem Po";
+export const PROST_ANKER = "ihr Finger ist vollstaendig in seinem Anus eingefuehrt, ihre Hand liegt aussen an seinem Po";
+export const PO_DILDO_ANKER = "das Toy ist vollstaendig in ihrem Anus eingefuehrt, nur der Griff oder Stopfen bleibt aussen sichtbar";
+export const PO_STRAP_ANKER = "der Strap ist vollstaendig in seinem Anus eingefuehrt, ihre Hueften liegen an seinem Po";
+export const PENIS_ANKER = "sein Glied ist vollstaendig in ihrem Anus eingefuehrt, sein Becken liegt an ihrem Po";
+export const TOY_ANKER_V = "das Toy ist vollstaendig in ihrer Scheide eingefuehrt, nur der Griff bleibt aussen sichtbar";
+export const TOY_ANKER_A = "das Toy ist vollstaendig in ihrem Anus eingefuehrt, nur der Griff oder Stopfen bleibt aussen sichtbar";
+export const FINGER_ANKER_V = "die Finger sind vollstaendig in ihrer Scheide eingefuehrt, die Hand liegt aussen";
+export const VIB_ANKER = "der Vibrator liegt direkt an der Klitoris an";
+export const EINDRINGEN = "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, nicht davor und nicht daneben";
+export const DOPPEL_ANKER = "sein Glied ist vollstaendig in ihrer Scheide und das Toy vollstaendig in ihrem Anus eingefuehrt";
 
 /* ----------------------------------------------------------------- Akte */
 
@@ -341,15 +359,15 @@ export const AKTE = [
     "beide aufrecht, ihr Gesicht zu ihm, ein Bein angehoben, seine Haende an ihr",
     "kein Analverkehr, kein Kontakt zum Anus"),
   A("rimmen", "Rimming", "bei_mir", "a", "zunge", false,
-    ["rim", "nah", "seite", "oben", "detail"], [],
-    "sie leckt mit der Zunge an seinem Anus",
-    "ihr Gesicht zwischen seinen Backen, ihre Zunge direkt auf seinem Anus, seine Hueften angehoben",
-    "kein Kontakt zum Mund"),
+    ["rim"], [],
+    "sie leckt mit ausgestreckter Zunge direkt seinen Anus",
+    "ihr Kopf hinter seinem Po, ihr Gesicht zwischen seinen Pobacken, ihre Zungenspitze sichtbar auf seinem Anus, sein Becken angehoben",
+    "Kopf vom Po abgewandt, Zunge am Penis"),
   A("rimmen_hand", "Rimming mit Hand", "bei_mir", "a", "zunge", false,
-    ["rim_hand", "nah", "seite", "detail"], [],
-    "ihre Zunge arbeitet an seinem Anus, ihre Hand umfasst das Glied",
-    "ihre Zunge direkt auf seinem Anus, ihre Hand um seinen Schaft, sein Koerper angespannt",
-    "kein Kontakt zum Mund"),
+    ["rim_hand"], [],
+    "ihre ausgestreckte Zunge beruehrt direkt seinen Anus, gleichzeitig umfasst ihre Hand sein Glied",
+    "ihre Zungenspitze sichtbar auf seinem Anus, ihre Hand um seinen Schaft, ihr Kopf hinter seinem Po, sein Becken angehoben",
+    "Kopf vom Po abgewandt, Zunge am Penis"),
   A("blasen", "Blasen", "bei_mir", "keins", "zunge", false,
     ["pov", "nah", "seite", "detail", "oben"], [],
     "sie nimmt ihn in den Mund und arbeitet am Schaft",
@@ -360,6 +378,11 @@ export const AKTE = [
     "sie nimmt ihn bis zum Anschlag in den Mund",
     "ihr Mund bis zum Schaft, ihre Lippen gespannt, sein Koerper angespannt",
     "Zaehne am Schaft"),
+  A("blasen_prost", "Blasen mit Finger in seinem Po", "bei_mir", "a", "finger", false,
+    ["prost_blasen"], [],
+    "sie hat sein Glied im Mund und gleichzeitig einen Finger vollstaendig in seinem Anus",
+    "ihr Mund um seinen Schaft, ihre andere Hand hinter seinem Po, ihr Finger vollstaendig in seinem Anus, beide Kontakte gleichzeitig sichtbar",
+    "Finger nur am Rand, Mund nicht am Glied"),
   A("handarbeit", "Handarbeit", "bei_mir", "keins", "finger", false,
     ["detail", "nah", "pov", "seite"], [],
     "sie umfasst den Schaft und arbeitet mit der Hand",
@@ -376,10 +399,10 @@ export const AKTE = [
     "sein Kopf zwischen ihren Beinen, seine Zunge an ihrer Scham, ihre Haende an seinen Haaren",
     "Zunge am Mund, Zunge nur am Damm"),
   A("lecken_a", "Anilingus an ihr", "bei_ihr", "a", "zunge", false,
-    ["rim", "nah", "oben", "seite", "detail"], [],
-    "seine Zunge arbeitet an ihrem Anus",
-    "sein Gesicht zwischen ihren Backen, seine Zunge direkt auf ihrem Anus, ihre Hueften angehoben",
-    "kein Kontakt zum Mund"),
+    ["rim_ihr"], [],
+    "er leckt mit ausgestreckter Zunge direkt ihren Anus",
+    "sein Kopf hinter ihrem Po, sein Gesicht zwischen ihren Pobacken, seine Zungenspitze sichtbar auf ihrem Anus, ihr Becken angehoben",
+    "Kopf vom Po abgewandt, Zunge an der Scheide"),
   A("fingern", "Fingern", "bei_ihr", "v", "finger", true,
     ["detail", "nah", "seite", "oben", "pov"], ["vibrator"],
     "seine Finger gleiten in sie",
@@ -610,9 +633,7 @@ export const AKTE = [
 const AKT_MAP = new Map(AKTE.map((a) => [a.id, a]));
 
 export const GUT = Object.fromEntries(AKTE.map((a) => [a.id, a.gut]));
-
 export const REQ = Object.fromEntries(AKTE.map((a) => [a.id, a.loch === "a" ? ["anker"] : []]));
-
 export const VORRANG = Object.fromEntries(AKTE.map((a) => [a.id, a.gut]));
 
 export function aktPasst(akt, spielart) {
@@ -675,6 +696,7 @@ export const ER_LAGEN = [
   { id: "knie", label: "vor ihr kniend" },
   { id: "vierfuessler", label: "auf Haenden und Knien" },
   { id: "bauch", label: "auf dem Bauch liegend" },
+  { id: "bauch_becken_hoch", label: "auf dem Bauch, Becken angehoben" },
   { id: "ruecken", label: "auf dem Ruecken liegend" },
 ];
 
@@ -684,6 +706,15 @@ export function lageLabel(lagen, id) {
 
 export function lageText(h) {
   if (!h) return "";
+  if (h.id === "rimmen") {
+    return "sie kniet hinter ihm, er auf Haenden und Knien mit gespreizten Knien und angehobenem Becken, sein Po zu ihr";
+  }
+  if (h.id === "rimmen_bauch") {
+    return "sie kniet hinter ihm, er auf dem Bauch mit gespreizten Beinen und durch ein Kissen angehobenem Becken, sein Po zu ihr";
+  }
+  if (h.id === "anilingus") {
+    return "sie auf Haenden und Knien mit gespreizten Knien und angehobenem Becken, er kniet hinter ihr, sein Gesicht an ihrem Po";
+  }
   const s = lageLabel(SIE_LAGEN, h.sie);
   if (!h.er) return `sie ${s}, allein`;
   return `sie ${s}, er ${lageLabel(ER_LAGEN, h.er)}`;
@@ -697,8 +728,8 @@ const H = (id, label, spielart, sie, er, orte, cams, akt) => ({
 });
 
 const CAMS_WIR = ["pov", "total", "nah", "dritter", "seite", "oben", "over_shoulder", "hinten", "unten", "detail"];
-const CAMS_ORAL = ["pov", "nah", "detail", "seite", "unten", "total", "oben"];
-const CAMS_RIM = ["rim", "rim_hand", "rim_blasen", "pov", "nah", "seite", "oben", "detail"];
+const CAMS_ORAL = ["pov", "nah", "detail", "seite", "unten", "total", "oben", "prost_blasen"];
+const CAMS_RIM = ["rim", "rim_hand", "rim_ihr", "rim_blasen", "pov", "nah", "seite", "oben", "detail"];
 const CAMS_ALLEIN = ["allein", "allein_seite", "oben", "detail", "spiegel", "total", "nah"];
 
 export const HALTUNGEN = [
@@ -711,9 +742,9 @@ export const HALTUNGEN = [
   H("reiten_rueck", "sie reitet rueckwaerts", "beide", "reiten_rueck", "unter", ALLE_ORTE, CAMS_WIR, ["reiten_rueck"]),
   H("stehen_vorn", "stehend von vorn", "beide", "stehen", "vor_stehend", OHNE_AUTO, CAMS_WIR, ["stehen_vorn", "ficken_langsam", "oeffentlich"]),
   H("rimmen", "Rimming", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
-  H("rimmen_bauch", "Rimming, er auf dem Bauch", "bei_mir", "hinter_ihm_kniend", "bauch", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
-  H("blasen", "Blasen", "bei_mir", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief", "rollenspiel", "oeffentlich"]),
-  H("blasen_sitz", "Blasen, er sitzt", "bei_mir", "vor_ihm_kniend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief"]),
+  H("rimmen_bauch", "Rimming, er auf dem Bauch", "bei_mir", "hinter_ihm_kniend", "bauch_becken_hoch", ALLE_ORTE, CAMS_RIM, ["rimmen", "rimmen_hand"]),
+  H("blasen", "Blasen", "bei_mir", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief", "blasen_prost", "rollenspiel", "oeffentlich"]),
+  H("blasen_sitz", "Blasen, er sitzt", "bei_mir", "vor_ihm_kniend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["blasen", "blasen_tief", "blasen_prost"]),
   H("handarbeit", "Handarbeit", "bei_mir", "neben_ihm_sitzend", "sitzen", ALLE_ORTE, CAMS_ORAL, ["handarbeit"]),
   H("facesitting", "sie sitzt auf seinem Gesicht", "bei_mir", "ueber_gesicht", "ruecken", ALLE_ORTE, CAMS_ORAL, ["facesitting", "femdom"]),
   H("gurt", "Pegging", "bei_mir", "hinter_ihm_kniend", "vierfuessler", ALLE_ORTE, CAMS_WIR, ["gurt"]),
@@ -820,6 +851,7 @@ const GESICHT_CAM = {
   unten: { sie: true, er: false },
   rim: { sie: true, er: false },
   rim_hand: { sie: true, er: false },
+  rim_ihr: { sie: false, er: true },
   rim_blasen: { sie: true, er: false },
   prost: { sie: true, er: false },
   prost_blasen: { sie: true, er: false },
@@ -839,8 +871,13 @@ export function gesichtErlaubt(cam, wer) {
 export function gesichtOptionen(wahl, wer) {
   const w = wahl ?? {};
   if (wer === "er" && allein(w)) return liste([GESICHT_WAHL[2]]);
+  const kopfPflicht = wer === "er" ? ER_KOPF_AKTE.has(txt(w.akt)) : SIE_KOPF_AKTE.has(txt(w.akt));
   const erlaubt = gesichtErlaubt(camId(w), wer);
-  return liste(erlaubt ? GESICHT_WAHL : GESICHT_WAHL.filter((g) => g.id !== "sichtbar"));
+  return liste(GESICHT_WAHL.filter((g) => {
+    if (g.id === "sichtbar" && !erlaubt) return false;
+    if (g.id === "aus" && kopfPflicht) return false;
+    return true;
+  }));
 }
 
 export function gesichtLage(wahl) {
@@ -1011,15 +1048,15 @@ export function spermaMoeglich(wahl) {
 
 /* ---------------------------------------------------------------- Negativ */
 
-export const NEGRIM = "Zunge am Mund";
+export const NEGRIM = "Zunge am Penis statt am Anus";
 export const NEGASS = "kein Analverkehr";
-export const NEGRIM_HAND = "Zunge nur am Damm";
-export const NEGLECK_A = "Zunge nur aussen";
-export const NEGPROST = "Finger nur am Rand";
+export const NEGRIM_HAND = "Zunge nur am Damm, Abstand zwischen Zunge und Anus";
+export const NEGLECK_A = "Zunge ausserhalb, leckt nicht den Anus";
+export const NEGPROST = "Finger nur am Rand, Finger ausserhalb des Anus";
 export const NEGPO = "kein Kontakt zum Anus";
 export const NEGFS = "sie schwebt ueber ihm, kein Koerperkontakt";
 export const NEGHODEN = "Hoden verdeckt";
-export const NEGTOY = "Toy ausserhalb";
+export const NEGTOY = "Toy ausserhalb, Toy daneben, Toy nur aufgelegt";
 export const NEGTOYALLEIN = "kein Toy im Bild";
 export const NEGEINZEL = "keine dritte Person";
 export const NEGGURT = "Gurt sichtbar";
@@ -1050,10 +1087,17 @@ export const AUSSCHLUSS =
 export const STIL_FEST =
   "fotorealistisch, 35mm, natuerliche Hautstruktur, feine Poren, realistischer Schweissglanz, kein Render-Look, kein CGI";
 
+Doch — die Nachricht wurde mitten in **`promptNeu.js`** abgeschnitten. Ersetze ihre letzte unvollständige Zeile **`export const LICHT_INNEN …`** durch diesen Rest und füge alles Weitere direkt dahinter ein. Danach ist die Datei vollständig.
+
+```js
 export const LICHT_INNEN = "weiches Seitenlicht aus einer Lampe, warme Schatten, dunkle Ecken";
 export const LICHT_AUSSEN = "natuerliches Tageslicht, tief stehende Sonne, lange Schatten, Streulicht";
 export const RAHMEN = "ein einzelnes fotografisches Bild, keine Collage, kein Text";
 export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen das Bild, keine leeren Zonen";
+
+const RIM_RAHMEN_SIE = "sein Po, sein Anus, ihr Kopf und ihre Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
+const RIM_RAHMEN_ER = "ihr Po, ihr Anus, sein Kopf und seine Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
+const PROST_RAHMEN = "sein Glied, ihr Mund, ihre Hand und sein Anus bleiben gleichzeitig im Bild, keiner dieser Kontakte wird abgeschnitten";
 
 export const BINDUNG =
   "@Image1 ist sie, @Image2 ist er. Gesicht, Haare, Hautton und Statur kommen ausschliesslich aus dem jeweiligen Bild, beide Personen bleiben durchgehend dieselben.";
@@ -1063,8 +1107,9 @@ export const REFERENZ =
   "Die Referenzbilder sind der Massstab: Koerpergroesse, Brustgroesse, Hueften, Hautton, Tattoos, Narben, Haare und Gesicht bleiben genau wie auf den Bildern. Beide sind im Schritt rasiert, keine Schamhaare. Nichts wird groesser, kleiner, glatter oder behaarter gemacht.";
 
 const HAENDE = {
-  rimmen: "eine Hand liegt an seiner Huefte, die andere stuetzt sie ab",
-  rimmen_hand: "eine Hand umfasst seinen Schaft, die andere liegt an seiner Huefte",
+  rimmen: "beide Haende spreizen seine Pobacken, damit ihr Zungenkontakt zu seinem Anus sichtbar bleibt",
+  rimmen_hand: "eine Hand umfasst seinen Schaft, die andere spreizt seine Pobacke",
+  blasen_prost: "eine Hand liegt an seiner Huefte, der andere Finger ist vollstaendig in seinem Anus",
   lecken_a: "beide Haende spreizen ihre Backen",
   lecken_p: "seine Haende liegen an ihren Oberschenkeln",
   fingern: "eine Hand liegt flach auf ihrem Bauch",
@@ -1112,9 +1157,10 @@ const FLUSS = {
   anal_tief: "Gleitmittel laeuft herab, Ringmuskel glaenzt",
   anal_missio: "etwas Gleitmittel am Ringmuskel, glaenzend",
   gurt: "Gleitmittel am Strap, glaenzend",
-  rimmen: "Speichel am Anus, glaenzend",
-  rimmen_hand: "Speichel am Anus, Speichelfaden am Schaft",
-  lecken_a: "Speichel am Anus, glaenzend",
+  rimmen: "Speichel an seinem Anus und auf ihrer Zungenspitze, glaenzend",
+  rimmen_hand: "Speichel an seinem Anus, Speichelfaden am Schaft",
+  blasen_prost: "Speichel am Schaft, etwas Gleitmittel an seinem Anus",
+  lecken_a: "Speichel an ihrem Anus und auf seiner Zungenspitze, glaenzend",
   lecken_p: "Feuchtigkeit an ihren Schamlippen, glaenzend",
   blasen: "Speichel am Schaft, glaenzend",
   blasen_tief: "Speichel laeuft ihm ueber die Hoden",
@@ -1172,9 +1218,17 @@ function ankerFuer(w) {
   const a = txt(w.akt);
   const rec = AKT_MAP.get(a);
   if (!rec) return "";
-  if (rec.werkzeug === "zunge") return ANAL_ANKER;
+
+  if (SIE_RIM_AKTE.has(a)) return ANAL_ANKER;
+  if (ER_RIM_AKTE.has(a)) return LECK_A_ANKER;
+  if (a === "blasen_prost") return PROST_ANKER;
+  if (a === "doppelpenetration") return DOPPEL_ANKER;
   if (a === "gurt") return PO_STRAP_ANKER;
   if (a === "vibrator_klit") return VIB_ANKER;
+
+  // Andere Oral-Handlungen bekommen keinen falschen Anus-Anker mehr.
+  if (rec.werkzeug === "zunge") return "";
+
   if (rec.loch === "a") {
     if (rec.werkzeug === "finger") return PO_ANKER;
     if (rec.werkzeug === "toy") return PO_DILDO_ANKER;
@@ -1220,6 +1274,14 @@ export function nachziehen(wahl) {
   const akt = AKT_MAP.get(w.akt);
   const toys = toysFuer(akt?.loch, w.akt);
   if (w.toy && !toys.includes(txt(w.toy))) w.toy = null;
+
+  // Eine Toy-Handlung braucht immer ein Toy. Sonst stand im Negativ zugleich
+  // "kein Toy im Bild". Die passende Auswahl wird deshalb automatisch gesetzt.
+  if (akt?.werkzeug === "toy" && !w.toy && toys.length) {
+    const bevorzugt = toys.find((t) => t.id === w.akt) ?? toys[0];
+    w.toy = txt(bevorzugt?.id);
+  }
+
   if (!akt?.tiefe) w.tiefe = 0;
   if (w.tiefe > 2) w.tiefe = 2;
 
@@ -1240,6 +1302,12 @@ export function nachziehen(wahl) {
     w.erSet = null;
     w.meine = [];
   }
+
+  // Ein fuer die Handlung benoetigter Kopf darf nicht ausserhalb des Bildes
+  // liegen. Sein Gesicht darf dagegen weiterhin verdeckt sein.
+  if (w.gesichtSie === "aus" && SIE_KOPF_AKTE.has(w.akt)) w.gesichtSie = "verdeckt";
+  if (w.gesichtEr === "aus" && ER_KOPF_AKTE.has(w.akt)) w.gesichtEr = "verdeckt";
+
   if (w.gesichtSie === "sichtbar" && !gesichtErlaubt(w.cam, "sie")) w.gesichtSie = "verdeckt";
   if (!allein(w) && w.gesichtEr === "sichtbar" && !gesichtErlaubt(w.cam, "er")) w.gesichtEr = "verdeckt";
   w.kopf = w.gesichtSie;
@@ -1353,21 +1421,49 @@ export function buildPrompt(wahl, opt = {}) {
     teile.push([cam, hinten, anker, drin].filter(Boolean).join(", ") + ".");
   }
 
-  if (an.rahmen) teile.push(RAHMEN_TEXT + ".");
+  if (an.rahmen) {
+    const rahmen = SIE_RIM_AKTE.has(txt(w.akt))
+      ? RIM_RAHMEN_SIE
+      : ER_RIM_AKTE.has(txt(w.akt))
+        ? RIM_RAHMEN_ER
+        : txt(w.akt) === "blasen_prost"
+          ? PROST_RAHMEN
+          : RAHMEN_TEXT;
+    teile.push(rahmen + ".");
+  }
+
   if (an.gesicht) {
-    if (w.gesichtSie === "aus") teile.push("Ihr Kopf ausserhalb des Bildes.");
-    else if (w.gesichtSie === "sichtbar") {
+    // Die Geometrie der leckenden Person hat Vorrang vor allgemeinen
+    // Gesichtsregeln. Ihr bzw. sein Kopf bleibt am jeweiligen Po.
+    if (SIE_RIM_AKTE.has(txt(w.akt))) {
+      teile.push("Ihr Kopf bleibt hinter seinem Po, ihr Gesicht ist zwischen seinen Pobacken zu seinem Anus zugewandt, ihre ausgestreckte Zunge bleibt sichtbar.");
+    } else if (w.gesichtSie === "aus") {
+      teile.push("Ihr Kopf ausserhalb des Bildes.");
+    } else if (w.gesichtSie === "sichtbar") {
       const t1 = AUSDRUCK_TEXT[txt(w.ausdruck)] ?? "";
       teile.push(t1 ? `Ihr Gesicht sichtbar: ${t1}.` : "Ihr Gesicht sichtbar, ruhig, Mund leicht offen.");
-    } else teile.push("Ihr Gesicht nicht sichtbar, abgewandt.");
+    } else if (SIE_KOPF_AKTE.has(txt(w.akt))) {
+      teile.push("Ihr Gesicht ist durch die Handlung oder den Winkel verdeckt, ihr Kopf bleibt im Bild.");
+    } else {
+      teile.push("Ihr Gesicht nicht sichtbar, abgewandt.");
+    }
+
     if (!allein(w)) {
-      if (w.gesichtEr === "aus") teile.push("Sein Kopf ausserhalb des Bildes.");
-      else if (w.gesichtEr === "sichtbar") {
+      if (ER_RIM_AKTE.has(txt(w.akt))) {
+        teile.push("Sein Kopf bleibt hinter ihrem Po, sein Gesicht ist zwischen ihren Pobacken zu ihrem Anus zugewandt, seine ausgestreckte Zunge bleibt sichtbar.");
+      } else if (w.gesichtEr === "aus") {
+        teile.push("Sein Kopf ausserhalb des Bildes.");
+      } else if (w.gesichtEr === "sichtbar") {
         const t2 = AUSDRUCK_TEXT[txt(w.ausdruckEr)] ?? "";
         teile.push(t2 ? `Sein Gesicht sichtbar: ${t2}.` : "Sein Gesicht sichtbar, ruhig, Mund leicht offen.");
-      } else teile.push("Sein Gesicht nicht sichtbar, abgewandt.");
+      } else if (ER_KOPF_AKTE.has(txt(w.akt))) {
+        teile.push("Sein Gesicht ist durch die Handlung oder den Winkel verdeckt, sein Kopf bleibt im Bild.");
+      } else {
+        teile.push("Sein Gesicht nicht sichtbar, abgewandt.");
+      }
     }
   }
+
   if (an.haende) {
     const hd = [HAENDE[txt(w.akt)], txt(w.haende)].filter(Boolean).join(", ");
     if (hd) teile.push(`Haende: ${hd}.`);
@@ -1405,7 +1501,7 @@ export function buildNeg(wahl) {
   if (/rimm|lecken_a/.test(a)) teile.push(NEGRIM, NEGRIM_HAND, NEGLECK_A);
   if (loch !== "a") teile.push(NEGASS, NEGPO);
   if (rec?.werkzeug === "glied" && loch === "v") teile.push(NEGGLIED);
-  if (/fingern_anal|gurt/.test(a)) teile.push(NEGPROST);
+  if (/fingern_anal|gurt|blasen_prost/.test(a)) teile.push(NEGPROST);
   if (/reiten|facesitting/.test(a)) teile.push(NEGFS);
   if (/blasen|handarbeit|rimmen_hand/.test(a)) teile.push(NEGHODEN);
   if (w.toy) teile.push(NEGTOY);
@@ -1415,8 +1511,11 @@ export function buildNeg(wahl) {
   if (a !== "gurt") teile.push(NEGGURT);
   teile.push(...(allein(w) ? NEGHAAR_ALLEIN : NEGHAAR));
   if (w.toy === "kette") teile.push(...NEGKETTE);
-  if (w.gesichtSie !== "sichtbar") teile.push("Kopf der Frau im Bild");
-  if (!allein(w) && w.gesichtEr !== "sichtbar") teile.push("Kopf des Mannes im Bild");
+
+  // Ein verdecktes Gesicht ist nicht dasselbe wie ein fehlender Kopf.
+  if (w.gesichtSie !== "sichtbar" && !SIE_KOPF_AKTE.has(a)) teile.push("Kopf der Frau im Bild");
+  if (!allein(w) && w.gesichtEr !== "sichtbar" && !ER_KOPF_AKTE.has(a)) teile.push("Kopf des Mannes im Bild");
+
   const kleidText = kleidungText(w);
   if (kleidText) teile.push("voellig nackt");
   else teile.push("Kleidung, Stoff, Waesche");
@@ -1476,6 +1575,9 @@ export function baueAlles(wahl) {
   const ergaenzt = [];
   for (const feld of RUECKFALL) {
     if (prompt.length <= GRENZE) break;
+    // Die spezielle Detailkamera, Stellung, Handlung und Sichtbarkeit duerfen
+    // bei Rimming und Blasen mit Finger nicht durch die Kuerzung verschwinden.
+    if (detailKameraPflicht(w.akt) && ["kamera", "sichtbar", "haltung", "akt"].includes(feld)) continue;
     opt[feld] = false;
     prompt = buildPrompt(w, opt);
     ergaenzt.push(`${feld} gekuerzt`);
@@ -1505,7 +1607,7 @@ export function PRUEFUNG() {
     if (!h.cams.length) maengel.push("Haltung ohne Kamera: " + h.id);
     if (!sieIds.has(h.sie)) maengel.push("Frau-Lage fehlt oder unbekannt: " + h.id);
     if (h.spielart === "allein") {
-      if (h.er) maengel.push("Allein mit Mann-Lage: " + h.id);
+      if (h.er) maengel.push("Allein mit Mann-Lage");
     } else if (!erIds.has(h.er)) {
       maengel.push("Mann-Lage fehlt oder unbekannt: " + h.id);
     }
