@@ -1,8 +1,8 @@
 // src/components/scene/PromptBaukasten.jsx
-// Wer spielt sind vier Icon-Knoepfe. Stellungen liegen in Gruppen: erst die
-// Gruppe, dann die Variante. Die Stellung fuehrt und bringt ihre Handlungen
-// und Orte selbst mit. Jede Aenderung laeuft durch nachziehen.
-// Referenzbilder bleiben in der Wahl; geleert wird nur beim Personenwechsel.
+// Wer spielt sind vier Icon-Knoepfe. Die Stellung wird ueber zwei Lagen gewaehlt:
+// erst wo die Frau ist, dann wo der Mann ist. Daraus folgt die Stellung, und die
+// Stellung bringt ihre Handlungen und Orte selbst mit. Jede Aenderung laeuft
+// durch nachziehen. Referenzbilder bleiben in der Wahl.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,10 +15,10 @@ import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 import {
-  AUSDRUCK, GRENZE, KOPF, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
-  akteFuerPosition, allein, baueAlles, camId, fehltListe, formatFuer,
-  gesichtLage, haltungVon, kameraText, kamerasFuer, kamerasSortiert,
-  nachziehen, orteFuerPosition, positionenFuer, pruefeWahl, refPlan,
+  AUSDRUCK, GRENZE, KLEIDUNG, KOPF, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
+  akteFuerPosition, allein, baueAlles, camId, erLagenFuer, fehltListe, formatFuer,
+  gesichtLage, haltungVon, haltungenFuerLagen, kameraText, kamerasFuer, kamerasSortiert,
+  nachziehen, positionenFuer, pruefeWahl, refPlan, sieLagenFuer,
   spermaMoeglich, tiefenFuer, toysFuer,
 } from "@/lib/promptNeu";
 
@@ -45,6 +45,7 @@ const TAG_AUS = "border-slate-200 bg-white text-slate-700";
 const IKON_KNOPF = "flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[11px]";
 const IKON_AN = "border-emerald-500 bg-emerald-50 text-slate-800";
 const IKON_AUS = "border-slate-200 bg-white text-slate-600";
+const LABEL = "flex flex-col gap-1 text-[11px] text-slate-500";
 
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -266,7 +267,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const [lade, setLade] = useState(null);
   const [zurueck, setZurueck] = useState(false);
   const [pruef, setPruef] = useState(null);
-  const [gruppe, setGruppe] = useState(null);
 
   const { data: setDaten } = useQuery({
     queryKey: ["identitySets"],
@@ -286,7 +286,8 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     [abgeleitet.haltung, abgeleitet.spielart],
   );
   const akt = abgeleitet.akt ? akteDerPosition.find((a) => a.id === abgeleitet.akt) ?? null : null;
-  const mitMann = !alleinWahl && abgeleitet.akt !== "gurt";
+  // Der Mann ist auch beim Pegging im Bild und braucht seine Referenz.
+  const mitMann = !alleinWahl;
   const mehrere = abgeleitet.akt === "gurt";
 
   useEffect(() => {
@@ -325,19 +326,33 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   }, [sets.length, zurueck, setWahl]);
 
   const waehleSpielart = (id) =>
-    setWahl((w) =>
-      nachziehen({
+    setWahl((w) => {
+      const bleibt = w.ort && positionenFuer(w.ort, id).length ? w.ort : null;
+      return nachziehen({
         ...w,
         spielart: id,
+        ort: bleibt,
         haltung: null,
         akt: null,
         cam: null,
         ...(id === "allein" ? { erSet: null, meine: [], sperma: null } : {}),
-      }),
-    );
+      });
+    });
 
   const waehlePosition = (id) => setWahl((w) => nachziehen({ ...w, haltung: id, akt: null, cam: null }));
   const waehleAkt = (id) => setWahl((w) => nachziehen({ ...w, akt: id, toy: null }));
+
+  const waehleSie = (id) => {
+    const treffer = haltungenFuerLagen(abgeleitet.ort, abgeleitet.spielart, id, null);
+    if (!treffer.length) return;
+    const mitEr = position?.er ? treffer.find((x) => x.er === position.er) : null;
+    waehlePosition((mitEr ?? treffer[0]).id);
+  };
+
+  const waehleEr = (id) => {
+    const treffer = haltungenFuerLagen(abgeleitet.ort, abgeleitet.spielart, position?.sie, id);
+    if (treffer.length) waehlePosition(treffer[0].id);
+  };
 
   const hochladen = async (dateien, ziel) => {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
@@ -364,17 +379,24 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  const orte = position ? orteFuerPosition(position.id) : ORTE;
-  const positionen = abgeleitet.ort ? positionenFuer(abgeleitet.ort, abgeleitet.spielart) : [];
+  // Nur Orte, an denen die gewaehlte Spielart ueberhaupt eine Stellung hat.
+  const orte = useMemo(
+    () => ORTE.filter((o) => positionenFuer(o.id, abgeleitet.spielart).length),
+    [abgeleitet.spielart],
+  );
 
-  // Gruppen aus den vorhandenen Stellungen: erst die Gruppe, dann die Variante.
-  const gruppen = useMemo(() => {
-    const ids = [...new Set(positionen.map((h) => h.spielart))];
-    return ids.map((id) => ({ id, label: SPIELARTEN.find((s) => s.id === id)?.label ?? id }));
-  }, [positionen]);
-
-  const aktiveGruppe = gruppen.some((g) => g.id === gruppe) ? gruppe : gruppen[0]?.id ?? null;
-  const varianten = aktiveGruppe ? positionen.filter((h) => h.spielart === aktiveGruppe) : [];
+  const sieLagen = useMemo(
+    () => sieLagenFuer(abgeleitet.ort, abgeleitet.spielart),
+    [abgeleitet.ort, abgeleitet.spielart],
+  );
+  const erLagen = useMemo(
+    () => erLagenFuer(abgeleitet.ort, abgeleitet.spielart, position?.sie),
+    [abgeleitet.ort, abgeleitet.spielart, position?.sie],
+  );
+  const passende = useMemo(
+    () => haltungenFuerLagen(abgeleitet.ort, abgeleitet.spielart, position?.sie, position?.er),
+    [abgeleitet.ort, abgeleitet.spielart, position?.sie, position?.er],
+  );
 
   const tiefen = akt?.tiefe ? tiefenFuer(abgeleitet.akt, abgeleitet.toy) : [];
   const toys = akt?.werkzeug === "toy" ? toysFuer(akt.loch, abgeleitet.akt) : [];
@@ -554,40 +576,56 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         <Schritt
           nr={5}
           titel="Stellung"
-          hilfe={abgeleitet.ort ? "Erst die Gruppe, dann die Variante. Jede Stellung bringt ihre eigenen Handlungen mit." : "Erst den Ort wählen."}
+          hilfe={abgeleitet.ort ? "Erst wo sie ist, dann wo er ist. Daraus folgt die Stellung." : "Erst den Ort wählen."}
           fertig={Boolean(abgeleitet.haltung)}
           gesperrt={!abgeleitet.ort}
         >
-          {gruppen.length ? (
-            <div className="flex flex-wrap gap-1">
-              {gruppen.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => setGruppe(g.id)}
-                  className={`${TAG} ${aktiveGruppe === g.id ? TAG_AN : TAG_AUS}`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <div className="flex flex-col gap-1">
-            {varianten.length ? (
-              varianten.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => waehlePosition(h.id)}
-                  className={`${TAG} ${abgeleitet.haltung === h.id ? TAG_AN : TAG_AUS}`}
-                >
-                  {h.label}
-                </button>
-              ))
-            ) : (
-              <div className="text-[11px] text-amber-600">Keine Stellung für diesen Ort und diese Spielart.</div>
-            )}
-          </div>
+          {abgeleitet.ort ? (
+            <>
+              <label className={LABEL}>
+                Frau
+                <select className={FELD} value={position?.sie ?? ""} onChange={(e) => waehleSie(e.target.value)}>
+                  <option value="">wo ist sie?</option>
+                  {sieLagen.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!alleinWahl ? (
+                <label className={LABEL}>
+                  Mann
+                  <select className={FELD} value={position?.er ?? ""} onChange={(e) => waehleEr(e.target.value)}>
+                    <option value="">wo ist er?</option>
+                    {erLagen.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <div className="flex flex-col gap-1">
+                {passende.length ? (
+                  passende.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => waehlePosition(h.id)}
+                      className={`${TAG} ${abgeleitet.haltung === h.id ? TAG_AN : TAG_AUS}`}
+                    >
+                      {h.label}
+                    </button>
+                  ))
+                ) : (
+                  <div className="text-[11px] text-amber-600">Keine Stellung für diese Lagen.</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="text-[11px] text-amber-600">Erst den Ort wählen.</div>
+          )}
         </Schritt>
 
         <Schritt
@@ -640,7 +678,17 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           </Schritt>
         ) : null}
 
-        <Schritt nr={8} titel="Gesicht und Flüssigkeit" hilfe={alleinWahl ? "Freiwillig. Ohne Mann entfällt Sperma." : "Freiwillig. Ohne Wahl bleibt alles natürlich."} fertig>
+        <Schritt nr={8} titel="Kleidung, Gesicht und Flüssigkeit" hilfe={alleinWahl ? "Freiwillig. Ohne Mann entfällt Sperma." : "Freiwillig. Ohne Wahl bleibt alles natürlich."} fertig>
+          <label className={LABEL}>
+            Kleidung
+            <select className={FELD} value={abgeleitet.kleidung ?? "nackt"} onChange={(e) => setze({ kleidung: e.target.value })}>
+              {KLEIDUNG.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <select className={FELD} value={abgeleitet.ausdruck ?? ""} onChange={(e) => setze({ ausdruck: e.target.value || null })}>
             <option value="">Ausdruck frei</option>
             {AUSDRUCK.map((a) => (
