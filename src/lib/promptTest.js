@@ -30,7 +30,7 @@ function grund(w, r) {
 
   const h = haltungVon(w.haltung);
   if (h && w.ort && !h.orte.includes(w.ort)) m.push(`Stellung ${w.haltung} am Ort ${w.ort} nicht erlaubt`);
-  if (h && w.akt && !h.akt.includes(w.akt)) m.push(`Handlung ${w.akt} gehoert nicht zu ${w.haltung}`);
+  if (h && w.akt && !h.akt.includes(w.akt)) m.push(`Handlung ${w.akt} gehoert nicht zu ${h.id}`);
 
   const a = AKTE.find((x) => x.id === w.akt);
   if (a?.loch && a.loch !== "keins" && w.cam && !zeigbar(w.cam, a.loch)) {
@@ -47,6 +47,10 @@ function grund(w, r) {
   // Die Referenz ist der Massstab: die Zeile steht immer im Prompt.
   if (!p.includes(REFERENZ)) m.push("Referenzzeile fehlt im Prompt");
   if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
+
+  // Beide sind rasiert: das muss im Prompt stehen und im Negativ ausgeschlossen sein.
+  if (!/rasiert/i.test(p)) m.push("rasiert fehlt im Prompt");
+  if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt im Negativ");
 
   const kleid = KLEIDUNG.find((k) => k.id === w.kleidung) ?? KLEIDUNG[0];
   if (!p.includes(kleid.text)) m.push("Kleidung fehlt im Prompt");
@@ -296,6 +300,7 @@ export function negativProbe() {
           if (w.toy && !/Toy ausserhalb/i.test(n)) m.push("Toy nicht ausgeschlossen");
           if (!w.toy && !allein(w) && !/kein Toy im Bild/i.test(n)) m.push("Toy nicht ausgeschlossen");
           if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
+          if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt");
           if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
 
           schiebe(bericht, `${ort}/${spielart}/${h.id}/${a.id}`, m);
@@ -395,6 +400,8 @@ export function referenzProbe() {
     if (!p.includes(REFERENZ)) m.push("Referenzzeile fehlt");
     if (!n.includes(NEGREF[0])) m.push("Referenz-Negative fehlen");
     if (!/Massstab/i.test(p)) m.push("Massstab fehlt");
+    if (!/rasiert/i.test(p)) m.push("rasiert fehlt im Prompt");
+    if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt im Negativ");
     schiebe(bericht, JSON.stringify(fall), m);
   }
 
