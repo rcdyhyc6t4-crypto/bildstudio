@@ -2,7 +2,7 @@
 // Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
 // Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -88,7 +88,7 @@ export default function PromptStudio() {
     setFormat(f === "16:9" ? "16:9" : f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
     setHinweis(
-      [h, Array.isArray(ergaenzt) && ergaenzt.length ? `Ergänzt: ${ergaenzt.join(", ")}` : ""].filter(Boolean).join(" · ") || null
+      [h, Array.isArray(ergaenzt) && ergaenzt.length ? `Ergänzt: ${ergaenzt.join(", ")}` : ""].filter(Boolean).join(" · ") || null,
     );
     setSpeicherFehler(null);
     setErgebnis(null);
@@ -117,8 +117,10 @@ export default function PromptStudio() {
     setZuPerson("");
     try {
       const lauf = baueAlles(wahl);
+      if (lauf.fehler?.length) throw new Error(lauf.fehler.join(" "));
       const text = lauf.prompt || prompt;
       const neg = lauf.negative || negativ;
+      if (!text) throw new Error("Der Prompt blieb leer.");
       if (lauf.hinweis) setHinweis(lauf.hinweis);
       const basis = await laden(baseId);
       if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
@@ -234,7 +236,7 @@ export default function PromptStudio() {
               {typeof guthaben === "number" ? (
                 <>
                   <span>·</span>
-                  <span className={knapp ? "text-rose-600 font-semibold" : "text-slate-600"}>{guthaben} Credits verfügbar</span>
+                  <span className={knapp ? "font-semibold text-rose-600" : "text-slate-600"}>{guthaben} Credits verfügbar</span>
                 </>
               ) : null}
             </div>
