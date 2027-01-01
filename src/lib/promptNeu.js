@@ -485,6 +485,9 @@ export const LICHT_AUSSEN = "natuerliches Tageslicht, tief stehende Sonne, lange
 export const RAHMEN = "ein einzelnes fotografisches Bild, keine Collage, kein Text";
 export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen das Bild, keine leeren Zonen";
 
+export const BINDUNG =
+  "Die Gesichter folgen den Referenzbildern, beide Personen bleiben durchgehend dieselben.";
+
 const GESICHT = {
   ruhig: "Blick gesenkt, Mund geschlossen",
   erregt: "Mund leicht offen, Wangen gerötet",
@@ -563,8 +566,6 @@ function ankerFuer(w) {
   return TIEFE_ANKER[t] ?? "";
 }
 
-// Bringt die Wahl in einen stimmigen Stand: Ort zuerst, dann Haltung aus dem
-// Ort, dann Akt aus der Haltung, dann Kamera aus Akt und Haltung.
 export function nachziehen(wahl) {
   const w = { ...leereWahl(), ...(wahl ?? {}) };
   w.spielart = txt(w.spielart) || "beide";
@@ -637,12 +638,14 @@ export function pruefeWahl(wahl) {
 
 export function refPlan(wahl) {
   const w = wahl ?? {};
-  const sie = Array.isArray(w.bilder) ? w.bilder.filter(Boolean) : [];
-  const er = Array.isArray(w.meine) ? w.meine.filter(Boolean) : [];
-  const zweite = w.akt === "gurt";
+  const sie = (Array.isArray(w.bilder) ? w.bilder : []).filter(Boolean);
+  const er = (Array.isArray(w.meine) ? w.meine : []).filter(Boolean);
   const base = sie[0] ?? null;
-  const refs = [...sie.slice(zweite ? 1 : 1), ...(allein(w) ? [] : er)];
-  return { base, refs: [...new Set(refs)], er };
+  const zweite = w.akt === "gurt" ? sie.slice(1, 2) : [];
+  // Der Mann steht vorn, damit die Referenzreihenfolge ihn zuerst gewichtet.
+  const maenner = allein(w) ? [] : er.slice(0, 2);
+  const refs = [...maenner, ...zweite].filter((id) => id && id !== base);
+  return { base, refs: [...new Set(refs)], er: maenner };
 }
 
 /* ------------------------------------------------------------- Promptbau */
@@ -664,9 +667,9 @@ function personenSatz(w) {
 export function buildPrompt(wahl, opt = {}) {
   const w = nachziehen(wahl);
   const an = {
-    auftrag: true, personen: true, haltung: true, akt: true, koerper: true, umgebung: true,
-    licht: true, kamera: true, rahmen: true, gesicht: true, haende: true, fluss: true,
-    stil: true, ausschluss: true, ...opt,
+    auftrag: true, personen: true, bindung: true, haltung: true, akt: true, koerper: true,
+    umgebung: true, licht: true, kamera: true, rahmen: true, gesicht: true, haende: true,
+    fluss: true, stil: true, ausschluss: true, ...opt,
   };
   const h = haltungVon(w.haltung);
   const a = AKT_MAP.get(txt(w.akt));
@@ -674,6 +677,7 @@ export function buildPrompt(wahl, opt = {}) {
 
   if (an.auftrag) teile.push(auftragSatz(w, h, a));
   if (an.personen) teile.push(personenSatz(w));
+  if (an.bindung && !allein(w)) teile.push(BINDUNG);
   if (an.haltung && h) teile.push(`${h.label}, ${a?.text ?? ""}.`);
   if (an.akt && a) teile.push(`Aktion: ${a.text}.`);
   if (an.koerper) teile.push(allein(w) ? "schlanker Koerper, sichtbare Wirbelsaeule, weiche Rundungen" : "Koerper dicht aneinander, Haut an Haut, sichtbare Muskelspannung");
