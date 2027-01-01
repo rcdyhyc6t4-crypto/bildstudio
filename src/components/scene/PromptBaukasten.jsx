@@ -2,7 +2,7 @@
 // Wer spielt sind vier Icon-Knoepfe. Die Stellung wird ueber zwei Lagen gewaehlt:
 // erst wo die Frau ist, dann wo der Mann ist. Daraus folgt die Stellung, und die
 // Stellung bringt ihre Handlungen und Orte selbst mit. Jede Aenderung laeuft
-// durch nachziehen. Referenzbilder bleiben in der Wahl.
+// durch nachziehen. Gesicht und Ausdruck sind fuer sie und ihn getrennt.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,10 +15,10 @@ import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 import {
-  AUSDRUCK, GRENZE, KLEIDUNG, KOPF, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
+  AUSDRUCK, GRENZE, KLEIDUNG, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
   akteFuerPosition, allein, baueAlles, camId, erLagenFuer, fehltListe, formatFuer,
-  gesichtLage, haltungVon, haltungenFuerLagen, kameraText, kamerasFuer, kamerasSortiert,
-  nachziehen, positionenFuer, pruefeWahl, refPlan, sieLagenFuer,
+  gesichtLage, gesichtOptionen, haltungVon, haltungenFuerLagen, kameraText, kamerasFuer,
+  kamerasSortiert, nachziehen, positionenFuer, pruefeWahl, refPlan, sieLagenFuer,
   spermaMoeglich, tiefenFuer, toysFuer,
 } from "@/lib/promptNeu";
 
@@ -286,7 +286,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     [abgeleitet.haltung, abgeleitet.spielart],
   );
   const akt = abgeleitet.akt ? akteDerPosition.find((a) => a.id === abgeleitet.akt) ?? null : null;
-  // Der Mann ist auch beim Pegging im Bild und braucht seine Referenz.
   const mitMann = !alleinWahl;
   const mehrere = abgeleitet.akt === "gurt";
 
@@ -379,7 +378,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   };
 
-  // Nur Orte, an denen die gewaehlte Spielart ueberhaupt eine Stellung hat.
   const orte = useMemo(
     () => ORTE.filter((o) => positionenFuer(o.id, abgeleitet.spielart).length),
     [abgeleitet.spielart],
@@ -405,6 +403,9 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     kamerasFuer(abgeleitet.akt, abgeleitet.ort, abgeleitet.haltung, abgeleitet.kopf, abgeleitet.quelle, alleinWahl),
     abgeleitet.haltung,
   ).map((c) => ({ ...c, text: kameraText({ ...abgeleitet, cam: c.id }) }));
+
+  const gesichtSieOpt = useMemo(() => gesichtOptionen(abgeleitet, "sie"), [abgeleitet]);
+  const gesichtErOpt = useMemo(() => gesichtOptionen(abgeleitet, "er"), [abgeleitet]);
 
   const fehlt = useMemo(() => {
     const liste = fehltListe(abgeleitet);
@@ -689,14 +690,65 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               ))}
             </select>
           </label>
-          <select className={FELD} value={abgeleitet.ausdruck ?? ""} onChange={(e) => setze({ ausdruck: e.target.value || null })}>
-            <option value="">Ausdruck frei</option>
-            {AUSDRUCK.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
+
+          <label className={LABEL}>
+            Ihr Gesicht
+            <select className={FELD} value={abgeleitet.gesichtSie ?? "verdeckt"} onChange={(e) => setze({ gesichtSie: e.target.value })}>
+              {gesichtSieOpt.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={LABEL}>
+            Ihr Ausdruck
+            <select
+              className={FELD}
+              value={abgeleitet.ausdruck ?? ""}
+              onChange={(e) => setze({ ausdruck: e.target.value || null })}
+              disabled={abgeleitet.gesichtSie !== "sichtbar"}
+            >
+              <option value="">frei</option>
+              {AUSDRUCK.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {!alleinWahl ? (
+            <>
+              <label className={LABEL}>
+                Sein Gesicht
+                <select className={FELD} value={abgeleitet.gesichtEr ?? "verdeckt"} onChange={(e) => setze({ gesichtEr: e.target.value })}>
+                  {gesichtErOpt.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={LABEL}>
+                Sein Ausdruck
+                <select
+                  className={FELD}
+                  value={abgeleitet.ausdruckEr ?? ""}
+                  onChange={(e) => setze({ ausdruckEr: e.target.value || null })}
+                  disabled={abgeleitet.gesichtEr !== "sichtbar"}
+                >
+                  <option value="">frei</option>
+                  {AUSDRUCK.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : null}
+
           <div className="flex gap-1">
             <select className={FELD} value={abgeleitet.squirt ?? ""} onChange={(e) => setze({ squirt: e.target.value || null })}>
               <option value="">kein Squirt</option>
@@ -722,15 +774,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               </select>
             ) : null}
           </div>
-          {!alleinWahl ? (
-            <select className={FELD} value={abgeleitet.kopf ?? "verdeckt"} onChange={(e) => setze({ kopf: e.target.value })}>
-              {KOPF.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          ) : null}
         </Schritt>
 
         <Schritt
