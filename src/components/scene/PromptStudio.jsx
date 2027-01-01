@@ -1,6 +1,6 @@
 // src/components/scene/PromptStudio.jsx
 // Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
-// Standard: Seedream 5.5 in 4K.
+// Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,10 +11,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun, getBalance } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import {
-  AKTE, CAMS, GRENZE, KAMERA_TEXT, NEG_MAX, RIM_HAND_KAMERA, RIM_KAMERA,
-  camId, formatFuer, leereWahl, pruefe,
-} from "@/lib/promptNeu";
+import { CAMS, GRENZE, NEG_MAX, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl } from "@/lib/promptNeu";
 
 const alsPaar = (e) =>
   Array.isArray(e) ? { id: e[0], label: String(e[1] ?? e[0]) } : { id: e?.id ?? e?.value ?? "", label: String(e?.label ?? e?.id ?? "") };
@@ -23,7 +20,7 @@ const MODELLE = (Array.isArray(VENICE_EDIT_MODEL_OPTIONS) ? VENICE_EDIT_MODEL_OP
 const STUFEN = (Array.isArray(RESOLUTION_TIERS) ? RESOLUTION_TIERS : ["1K", "2K", "4K"]).map(alsPaar).filter((s) => s.id);
 const START_MODELL = MODELLE.find((m) => /seedream\s*5[.,]?5/i.test(m.label))?.id ?? DEFAULT_EDIT_MODEL;
 const START_STUFE = STUFEN.find((s) => /^4K/i.test(s.id))?.id ?? "4K";
-const ASPEKT = { hoch: "9:16", quer: "4:3", quadrat: "1:1" };
+const ASPEKT = { hoch: "9:16", quer: "4:3", weit: "16:9", quadrat: "1:1" };
 
 export default function PromptStudio() {
   const qc = useQueryClient();
@@ -56,7 +53,6 @@ export default function PromptStudio() {
 
   const sets = (setDaten ?? []).filter((s) => s?.name);
 
-  // Das echte Guthaben. getBalance liefert available und credits (1 Credit = 1 Cent).
   const { data: guthaben } = useQuery({
     queryKey: ["guthaben"],
     queryFn: async () => {
@@ -82,20 +78,18 @@ export default function PromptStudio() {
   const knapp = typeof preis === "number" && typeof guthaben === "number" && preis > guthaben;
 
   const cam = CAMS.find((c) => c.id === camId(wahl));
-  const loch = AKTE.find((a) => a.id === wahl?.akt)?.loch;
-  const camText =
-    wahl?.akt === "rimming_hand" ? RIM_HAND_KAMERA[camId(wahl)]
-      : loch === "r" ? RIM_KAMERA[camId(wahl)]
-        : KAMERA_TEXT[camId(wahl)] || "";
+  const camText = kameraText(wahl);
 
-  const bauen = ({ prompt: p, negativ: n, base, refs, format: f }) => {
+  const bauen = ({ prompt: p, negativ: n, base, refs, format: f, ergaenzt, hinweis: h }) => {
     setPrompt(p ?? "");
     setNegativ(n ?? "");
     setBaseId(base ?? null);
     setRefIds(Array.isArray(refs) ? refs.filter((id) => id && id !== base) : []);
-    setFormat(f === "4:3" ? "4:3" : "9:16");
+    setFormat(f === "16:9" ? "16:9" : f === "4:3" ? "4:3" : "9:16");
     setFehler(null);
-    setHinweis(null);
+    setHinweis(
+      [h, Array.isArray(ergaenzt) && ergaenzt.length ? `Ergänzt: ${ergaenzt.join(", ")}` : ""].filter(Boolean).join(" · ") || null
+    );
     setSpeicherFehler(null);
     setErgebnis(null);
     setGespeichert(null);
@@ -112,6 +106,8 @@ export default function PromptStudio() {
   const senden = async () => {
     if (!prompt || busy) return;
     if (!baseId) return setFehler("Ohne ihr Basisbild geht es nicht.");
+    const harte = pruefeWahl(wahl);
+    if (harte.length) return setFehler(harte.join(" "));
     setBusy(true);
     setFehler(null);
     setHinweis(null);
@@ -120,8 +116,10 @@ export default function PromptStudio() {
     setGespeichert(null);
     setZuPerson("");
     try {
-      const geprueft = pruefe(wahl, prompt, negativ);
-      if (geprueft.hinweis) setHinweis(geprueft.hinweis);
+      const lauf = baueAlles(wahl);
+      const text = lauf.prompt || prompt;
+      const neg = lauf.negative || negativ;
+      if (lauf.hinweis) setHinweis(lauf.hinweis);
       const basis = await laden(baseId);
       if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
       const refDaten = [];
@@ -132,8 +130,8 @@ export default function PromptStudio() {
       const antwort = await editImage({
         data: {
           model,
-          prompt: geprueft.prompt,
-          negative: mitNegativ ? geprueft.negative : "",
+          prompt: text,
+          negative: mitNegativ ? neg : "",
           base: basis,
           references: refDaten,
           aspect: seite,
@@ -151,7 +149,7 @@ export default function PromptStudio() {
           width,
           height,
           kind: "result",
-          extra: { prompt: geprueft.prompt, negative: geprueft.negative, model, resolution },
+          extra: { prompt: text, negative: neg, model, resolution },
         });
         setGespeichert(satz);
         qc.invalidateQueries({ queryKey: ["assets"] });
