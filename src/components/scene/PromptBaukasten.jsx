@@ -1,5 +1,5 @@
 // src/components/scene/PromptBaukasten.jsx
-// Wer spielt sind vier Icon-Knoepfe. Die Stellung wird ueber zwei Lagen gewaehlt:
+// Wer spielt sind Icon-Knoepfe. Die Stellung wird ueber zwei Lagen gewaehlt:
 // erst wo die Frau ist, dann wo der Mann ist. Daraus folgt die Stellung, und die
 // Stellung bringt ihre Handlungen und Orte selbst mit. Jede Aenderung laeuft
 // durch nachziehen. Gesicht und Ausdruck sind fuer sie und ihn getrennt.
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Images, Loader2, RotateCcw, Search, ShieldCheck, Star, Upload,
-  Users, ArrowDownToLine, ArrowUpFromLine, User,
+  Users, ArrowDownToLine, ArrowUpFromLine, User, UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
@@ -16,7 +16,7 @@ import SignedImage from "@/components/studio/SignedImage";
 import { uploadFile } from "@/lib/assets";
 import {
   AUSDRUCK, GRENZE, KLEIDUNG, NEG_MAX, ORTE, SPERMA, SPIELARTEN, SQUIRT,
-  akteFuerPosition, allein, baueAlles, camId, erLagenFuer, fehltListe, formatFuer,
+  akteFuerPosition, allein, andere, baueAlles, camId, erLagenFuer, fehltListe, formatFuer,
   gesichtLage, gesichtOptionen, haltungVon, haltungenFuerLagen, kameraText, kamerasFuer,
   kamerasSortiert, nachziehen, positionenFuer, pruefeWahl, refPlan, sieLagenFuer,
   spermaMoeglich, tiefenFuer, toysFuer,
@@ -26,7 +26,7 @@ const SPEICHER = "promptbaukasten:wahl";
 const VORSCHAU = 24;
 const SEITE = 120;
 
-const IKON = { beide: Users, bei_mir: ArrowDownToLine, bei_ihr: ArrowUpFromLine, allein: User };
+const IKON = { beide: Users, bei_mir: ArrowDownToLine, bei_ihr: ArrowUpFromLine, allein: User, andere: UserPlus };
 
 const KARTE = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const KOPF_ZEILE = "flex items-center gap-2 px-3 pt-3";
@@ -50,11 +50,10 @@ const LABEL = "flex flex-col gap-1 text-[11px] text-slate-500";
 const zeilen = (d) => (Array.isArray(d) ? d : d?.items ?? []);
 const escapeRe = (name) => String(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Die Kleidung in Gruppen, damit die Liste uebersichtlich bleibt.
 const KLEIDUNG_GRUPPEN = [
   { id: "basis", label: "Basis", ids: ["nackt", "dessous", "bh", "kleid", "hemd", "sport", "schuhe"] },
   { id: "reiz", label: "Reizwaesche", ids: ["korsett", "bodysuit", "straps", "latex", "leder", "harness", "fishnet"] },
-  { id: "rollen", label: "Rollen", ids: ["schuluniform", "krankenschwester", "bikini", "bademantel", "stiefel"] },
+  { id: "rollen", label: "Rollen", ids: ["schuluniform", "krankenschwester", "bikini", "bademantel", "stiefel", "mantel", "handschuhe", "brille", "krawatte"] },
   { id: "bdsm", label: "BDSM", ids: ["halsband", "augenbinde", "knebel", "handschellen", "seil"] },
 ];
 
@@ -288,6 +287,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const setze = (teil) => setWahl((w) => nachziehen({ ...w, ...teil }));
 
   const alleinWahl = allein(abgeleitet);
+  const andereWahl = andere(abgeleitet);
   const position = haltungVon(abgeleitet.haltung);
   const akteDerPosition = useMemo(
     () => akteFuerPosition(abgeleitet.haltung, abgeleitet.spielart),
@@ -475,7 +475,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-        <Schritt nr={1} titel="Wer spielt" hilfe="Vier Möglichkeiten. Sie alleine lässt den Mann weg, der Gurt hat zwei Frauen." fertig={Boolean(abgeleitet.spielart)}>
+        <Schritt nr={1} titel="Wer spielt" hilfe="Fünf Möglichkeiten. Sie alleine lässt den Mann weg, der Gurt hat zwei Frauen, mit anderen sind fremde Männer dabei." fertig={Boolean(abgeleitet.spielart)}>
           <div className="grid grid-cols-2 gap-2">
             {SPIELARTEN.map((s) => {
               const Icon = IKON[s.id] ?? User;
@@ -537,13 +537,20 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         </Schritt>
 
         {mitMann ? (
-          <Schritt nr={3} titel="Du" hilfe="Geht als Referenz mit, nie als Basis. Ohne dieses Bild rechnet das Modell einen fremden Mann." fertig={Boolean(abgeleitet.erSet)}>
+          <Schritt
+            nr={3}
+            titel={andereWahl ? "Anderer Mann" : "Du"}
+            hilfe={andereWahl
+              ? "Der Mann, der bei ihr ist. Wähle hier einen anderen als dich."
+              : "Geht als Referenz mit, nie als Basis. Ohne dieses Bild rechnet das Modell einen fremden Mann."}
+            fertig={Boolean(abgeleitet.erSet)}
+          >
             <select
               className={FELD}
               value={abgeleitet.erSet?.id ?? ""}
               onChange={(e) => setze({ erSet: maenner.find((s) => s.id === e.target.value) ?? null, meine: [] })}
             >
-              <option value="">Kein Mann</option>
+              <option value="">{andereWahl ? "Kein anderer Mann" : "Kein Mann"}</option>
               {maenner.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -553,7 +560,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             {abgeleitet.erSet ? (
               <BildWahl
                 titel="Referenzbild"
-                hinweis={abgeleitet.meine?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild von dir."}
+                hinweis={abgeleitet.meine?.length ? "Eigenes Bild gewählt." : "Ohne eigene Wahl läuft das erste Bild der Person."}
                 set={abgeleitet.erSet}
                 gewaehlt={abgeleitet.meine ?? []}
                 basis={plan.er[0] ?? null}
