@@ -1,217 +1,301 @@
 // src/lib/promptTest.js
-// Selbsttest ueber die ganze Matrix. Jede Kombination Ort, Spielart, Stellung
-// und Handlung wird gebaut und gegen die Regeln geprueft.
-// kurzLauf: eine Handlung je Stellung, alle Orte und Spielarten.
-// langLauf: zusaetzlich jeder Winkel einzeln.
-// Rueckgabe ist immer eine Liste von Texten. Leer heisst gruen.
+// Prüflauf über alle Orte x Wer x Haltungen x Akte (x Winkel).
+// Jeder Bau wird gegen die Zusicherungen gehalten; Verstöße werden mit
+// vollständigem Kontext gesammelt, damit sie einzeln nachvollziehbar sind.
 
 import {
-  AKTE, GRENZE, HALTUNGEN, NEG_MAX, ORTE, PRUEFUNG, SPIELARTEN,
-  akteFuerPosition, allein, baueAlles, haltungVon, handZahl, kameraText,
-  kamerasFuer, leereWahl, nachziehen, positionenFuer, pruefeWahl, tiefenFuer,
-  toysFuer, werPasstAkt,
-} from "@/lib/promptNeu";
+  ORTE,
+  SPIELARTEN,
+  CAMS,
+  GRENZE,
+  NEG_MAX,
+  positionenFuer,
+  akteFuerPosition,
+  kamerasFuer,
+} from "./promptNeu.js";
 
-const SIE = { id: "s1", name: "Linda", asset_ids: ["a1"], ref_ids: ["a1"] };
-const ER = { id: "m1", name: "Du", asset_ids: ["a2"], ref_ids: ["a2"] };
+import { baueAlles, pruefe, pruefeWahl } from "./promptPruefer.js";
 
-const MAX = 250;
+/* --------------------------------------------------------------- Sammlung */
 
-const ortText = (ort) => ORTE.find((o) => o.id === ort)?.text || "";
-
-const wahlBauen = (ort, spielart, pos, akt, cam) => {
-  const h = haltungVon(pos);
-  const wahl = {
-    ...leereWahl(),
-    spielart,
-    ort,
-    haltung: pos,
-    akt,
-    sieSet: SIE,
-    erSet: spielart === "allein" ? null : ER,
-    quelle: 2,
-    kopf: "verdeckt",
+function neuerBericht(art) {
+  return {
+    art,
+    geprueft: 0,
+    gut: 0,
+    fehler: [],
+    hinweise: [],
   };
-  if (!allein(wahl)) {
-    const a = AKTE.find((x) => x.id === akt);
-    if (a?.werkzeug === "toy") {
-      const toys = toysFuer(a.loch, akt);
-      if (toys.length) wahl.toy = toys[0].id;
-    }
-    if (a?.tiefe) wahl.tiefe = Math.min(1, Math.max(0, tiefenFuer(akt, wahl.toy).length - 1));
-  }
-  const cams = kamerasFuer(akt, ort, pos, "verdeckt", 2, allein(wahl));
-  wahl.cam = cam || cams[0]?.id || "koerper";
-  const fertig = nachziehen(wahl);
-  if (!h) return fertig;
-  return fertig;
-};
+}
 
-const pruefeBau = (fehler, ort, spielart, pos, akt, cam) => {
-  const marke = `${ort}/${spielart}/${pos}/${akt}${cam ? `/${cam}` : ""}`;
-  const h = haltungVon(pos);
-  if (!h) {
-    fehler.push(`${marke}: Stellung unbekannt`);
+function merke(bericht, fall, maengel) {
+  bericht.geprueft += 1;
+  if (!maengel.length) {
+    bericht.gut += 1;
     return;
   }
-  const wahl = wahlBauen(ort, spielart, pos, akt, cam);
-  if (wahl.akt !== akt) {
-    fehler.push(`${marke}: Handlung fiel auf ${wahl.akt}`);
-    return;
+  if (bericht.fehler.length < 400) {
+    bericht.fehler.push({ fall, maengel });
   }
-  if (wahl.haltung !== pos) {
-    fehler.push(`${marke}: Stellung fiel weg`);
-    return;
-  }
-  const harte = pruefeWahl(wahl);
-  if (harte.length) {
-    fehler.push(`${marke}: ${harte.join(" ")}`);
-    return;
-  }
-  const r = baueAlles(wahl);
-  if (r.fehler.length) {
-    fehler.push(`${marke}: Bau verweigert: ${r.fehler.join(" ")}`);
-    return;
-  }
-  if (!r.prompt) {
-    fehler.push(`${marke}: Prompt leer`);
-    return;
-  }
-  if (r.prompt.length > GRENZE) fehler.push(`${marke}: Prompt ${r.prompt.length} ueber ${GRENZE}`);
-  if (r.negative.length > NEG_MAX) fehler.push(`${marke}: Negativ ${r.negative.length} ueber ${NEG_MAX}`);
-  if (!r.prompt.includes(kameraText(wahl))) fehler.push(`${marke}: Kamera-Satz fehlt`);
-  if (!r.prompt.includes(ortText(ort))) fehler.push(`${marke}: Ort-Satz fehlt`);
-  if (!r.prompt.includes(h.text)) fehler.push(`${marke}: Haltungs-Satz fehlt`);
+}
 
-  const a = AKTE.find((x) => x.id === akt);
-  if (a?.loch === "r") {
-    if (!/buttocks slightly apart/i.test(r.prompt)) fehler.push(`${marke}: Bildflaechen-Anker fehlt`);
-    if (!/his anus/i.test(r.prompt)) fehler.push(`${marke}: After nicht im Text`);
-    if (/no cropped face/i.test(r.negative)) fehler.push(`${marke}: Gesichts-Negativ bei Loch r`);
-    if (/no face turned away/i.test(r.negative)) fehler.push(`${marke}: Gesichts-Negativ bei Loch r`);
-  }
-  if (a?.werkzeug === "zunge" && a.loch === "r") {
-    if (!/tongue/i.test(r.prompt)) fehler.push(`${marke}: Zunge fehlt`);
-    if (!/no closed buttocks/i.test(r.negative)) fehler.push(`${marke}: Backen-Negativ fehlt`);
-    if (akt === "rimming_blasen" && /no shaft in her mouth/i.test(r.negative)) {
-      fehler.push(`${marke}: Schaft-Negativ trotz Blasen`);
-    }
-  }
-  if (a?.werkzeug === "zunge" && a.loch === "v") {
-    if (!/vulva|clitoris|labia|entrance/i.test(r.prompt)) fehler.push(`${marke}: Vulva nicht im Text`);
-  }
-  if (akt === "facesitting" || akt === "facesitting_hand") {
-    if (/his penis enters her vagina/i.test(r.prompt)) fehler.push(`${marke}: Penis im Text obwohl kein Fick");
-  }
-  if (akt === "vaginal" || akt === "anal") {
-    if (!/inside her/i.test(r.prompt)) fehler.push(`${marke}: kein "inside her"`);
-    if (akt === "anal" && !/no shaft in the vulva/i.test(r.negative)) fehler.push(`${marke}: Anal-Negativ fehlt`);
-  }
-  if (a?.werkzeug === "toy" && wahl.toy) {
-    const t = wahl.toy;
-    if (!r.prompt.includes(t === "analkette" ? "chain" : t === "gurt" ? "strap-on" : t === "vib_klein" ? "vibrator" : "dildo")) {
-      fehler.push(`${marke}: Toy nicht im Text`);
-    }
-  }
-  if (!allein(wahl)) {
-    if (handZahl(r.prompt, "sie") > 2) fehler.push(`${marke}: zu viele Haende bei ihr`);
-    if (handZahl(r.prompt, "er") > 2) fehler.push(`${marke}: zu viele Haende bei ihm`);
-  }
-  if (allein(wahl) && !/no man/i.test(r.negative)) fehler.push(`${marke}: Allein-Negativ fehlt`);
-};
+function notiz(bericht, text) {
+  if (bericht.hinweise.length < 200) bericht.hinweise.push(text);
+}
 
-// Struktur: Stellungen, Orte, Spielarten, Handlungen.
-const struktur = (fehler) => {
-  for (const f of PRUEFUNG) fehler.push(`PRUEFUNG: ${f}`);
+/* ------------------------------------------------------------ Zusicherungen */
 
-  const ids = new Set(HALTUNGEN.map((h) => h.id));
-  for (const h of HALTUNGEN) {
-    if (!h.orte.length) fehler.push(`${h.id}: kein Ort`);
-    for (const o of h.orte) if (!ORTE.some((x) => x.id === o)) fehler.push(`${h.id}: Ort ${o} unbekannt`);
-    if (!h.akt.length) fehler.push(`${h.id}: keine Handlung`);
-    for (const a of h.akt) if (!AKTE.some((x) => x.id === a)) fehler.push(`${h.id}: Handlung ${a} unbekannt`);
+// Grundzusicherungen, die für jeden Bau gelten.
+function grundZusicherungen(r, wahl) {
+  const m = [];
+  const p = String(r.prompt ?? "");
+  const n = String(r.negativ ?? "");
+
+  if (!p) m.push("kein Prompt gebaut");
+  if (!r.wahl?.ort) m.push("Ort verloren");
+  if (!r.wahl?.position) m.push("Haltung verloren");
+  if (!r.wahl?.akt) m.push("Akt verloren");
+  if (!r.wahl?.kamera) m.push("Kamera verloren");
+
+  if (wahl.ort && r.wahl?.position && !positionenFuer(wahl.ort, wahl.wer).includes(r.wahl.position)) {
+    m.push(`Haltung ${r.wahl.position} am Ort ${wahl.ort} nicht erlaubt`);
   }
-
-  for (const o of ORTE) {
-    for (const s of SPIELARTEN) {
-      const liste = positionenFuer(o.id, s.id);
-      if (!liste.length) fehler.push(`${o.id}/${s.id}: keine Stellung`);
-      const akte = new Set();
-      for (const h of liste) for (const a of h.akt) if (werPasstAkt(a, s.id)) akte.add(a);
-      if (!akte.size) fehler.push(`${o.id}/${s.id}: keine Handlung`);
+  if (r.wahl?.position && r.wahl?.akt && !akteFuerPosition(r.wahl.position).includes(r.wahl.akt)) {
+    m.push(`Akt ${r.wahl.akt} gehört nicht zur Haltung ${r.wahl.position}`);
+  }
+  if (r.wahl?.position && r.wahl?.akt && r.wahl?.kamera) {
+    if (!kamerasFuer(r.wahl.position, r.wahl.akt).includes(r.wahl.kamera)) {
+      m.push(`Kamera ${r.wahl.kamera} zeigt ${r.wahl.akt} nicht`);
     }
   }
 
-  for (const a of AKTE) {
-    if (!HALTUNGEN.some((h) => h.akt.includes(a.id))) fehler.push(`${a.id}: keine Stellung`);
+  if (p.length > GRENZE) m.push(`Prompt zu lang: ${p.length}/${GRENZE}`);
+  if (n.length > NEG_MAX) m.push(`Negativ zu lang: ${n.length}/${NEG_MAX}`);
+
+  // Penetration und Toys müssen innen sitzen, nicht obenauf.
+  if (/fick|stoss|doggy|missio|reit|anal|dildo|plug|strap|pegg/.test(r.wahl?.akt ?? "")) {
+    if (/liegt auf|oben auf|aufgelegt/.test(p)) m.push("Toy oder Glied liegt auf statt innen");
   }
 
-  for (const h of HALTUNGEN) {
-    for (const a of h.akt) {
-      if (!akteFuerPosition(h.id, null).some((x) => x.id === a)) fehler.push(`${h.id}: ${a} faellt aus der Handlungsliste`);
-    }
-    for (const o of h.orte) {
-      if (!positionenFuer(o, null).some((x) => x.id === h.id)) fehler.push(`${h.id}: fehlt an ${o}`);
+  // Allein bleibt allein.
+  if (r.wahl?.wer === "allein") {
+    if (/\b(er|ihm|seine[rm]?)\b/i.test(p)) m.push("Allein, aber Partner im Prompt");
+  } else if (!/\b(er|ihm|seine[rm]?|sie|ihr|ihre[rm]?)\b/i.test(p)) {
+    m.push("Paar, aber keine zweite Person im Prompt");
+  }
+
+  // Negativ darf den gewählten Akt nicht aufheben.
+  if (/rimm|zunge_a|lecken_a/.test(r.wahl?.akt ?? "") && /gesicht/i.test(n)) {
+    m.push("Negativ nennt das Gesicht bei Rimming");
+  }
+  if (/rimm|zunge_a|lecken_a/.test(r.wahl?.akt ?? "") && !/zunge/i.test(p)) {
+    m.push("Zunge fehlt im Prompt bei Rimming");
+  }
+  if (/rimm|zunge_a|lecken_a|anal|po|arsch/.test(r.wahl?.akt ?? "")) {
+    if (!/after|anus|darmausgang|ringmuskel|schliessmuskel/i.test(p)) {
+      m.push("Anker fehlt bei Anal oder Rimming");
     }
   }
 
-  if (ids.size !== HALTUNGEN.length) fehler.push("doppelte Stellungs-Ids");
-};
+  // Spieler-Selbstprüfung darf nichts melden.
+  const eigen = pruefe(r.wahl ?? {}, r);
+  for (const e of eigen) m.push(`Selbstprüfung: ${e}`);
 
+  return m;
+}
+
+/* --------------------------------------------------------------- Kurzlauf */
+
+// Alle Orte, alle Wer, alle Haltungen, alle Akte. Erste Kamera der Rangfolge.
 export function kurzLauf() {
-  const fehler = [];
-  struktur(fehler);
-  for (const o of ORTE) {
-    for (const s of SPIELARTEN) {
-      for (const h of positionenFuer(o.id, s.id)) {
-        const akte = akteFuerPosition(h.id, s.id);
-        if (!akte.length) {
-          fehler.push(`${o.id}/${s.id}/${h.id}: keine Handlung in der Stellung`);
+  const bericht = neuerBericht("kurz");
+
+  for (const ort of ORTE) {
+    for (const wer of SPIELARTEN) {
+      const posListe = positionenFuer(ort, wer);
+      if (!posListe.length) {
+        notiz(bericht, `keine Haltung: ${ort} / ${wer}`);
+        continue;
+      }
+      for (const position of posListe) {
+        const aktListe = akteFuerPosition(position);
+        if (!aktListe.length) {
+          notiz(bericht, `keine Akt: ${ort} / ${wer} / ${position}`);
           continue;
         }
-        for (const a of akte) {
-          if (fehler.length > MAX) return fehler;
-          pruefeBau(fehler, o.id, s.id, h.id, a.id);
+        for (const akt of aktListe) {
+          const wahl = { ort, wer, position, akt };
+          const r = baueAlles(wahl);
+          const m = grundZusicherungen(r, wahl);
+
+          if (!r.wahl?.kamera) m.push("keine Kamera gefunden");
+          if (r.gekuerzt?.length) notiz(bericht, `gekürzt ${r.gekuerzt.join(",")}: ${ort}/${wer}/${position}/${akt}`);
+
+          merke(bericht, `${ort} / ${wer} / ${position} / ${akt}`, m);
         }
       }
     }
   }
-  return fehler;
+
+  return abschluss(bericht);
 }
 
+/* ---------------------------------------------------------------- Langlauf */
+
+// Wie Kurzlauf, zusätzlich über jeden einzelnen Winkel.
 export function langLauf() {
-  const fehler = kurzLauf();
-  if (fehler.length) return fehler;
-  for (const o of ORTE) {
-    for (const s of SPIELARTEN) {
-      for (const h of positionenFuer(o.id, s.id)) {
-        for (const a of akteFuerPosition(h.id, s.id)) {
-          const wahl = wahlBauen(o.id, s.id, h.id, a.id);
-          const cams = kamerasFuer(a.id, o.id, h.id, "verdeckt", 2, s.id === "allein");
-          for (const c of cams) {
-            if (fehler.length > MAX) return fehler;
-            pruefeBau(fehler, o.id, s.id, h.id, a.id, c.id);
+  const bericht = neuerBericht("lang");
+
+  for (const ort of ORTE) {
+    for (const wer of SPIELARTEN) {
+      for (const position of positionenFuer(ort, wer)) {
+        for (const akt of akteFuerPosition(position)) {
+          const cams = kamerasFuer(position, akt);
+          if (!cams.length) {
+            notiz(bericht, `keine Kamera: ${ort}/${wer}/${position}/${akt}`);
+            continue;
           }
-          if (!cams.length) fehler.push(`${o.id}/${s.id}/${h.id}/${a.id}: kein Winkel`);
-          if (wahl.akt !== a.id) fehler.push(`${o.id}/${s.id}/${h.id}/${a.id}: Handlung kippt`);
+          const texte = new Set();
+          for (const kamera of cams) {
+            const wahl = { ort, wer, position, akt, kamera };
+            const r = baueAlles(wahl);
+            const m = grundZusicherungen(r, wahl);
+            if (r.wahl?.kamera !== kamera) m.push(`Wunschkamera ${kamera} verworfen`);
+            texte.add(String(r.prompt ?? "").slice(0, 400));
+            merke(bericht, `${ort} / ${wer} / ${position} / ${akt} / ${kamera}`, m);
+          }
+          if (cams.length > 1 && texte.size < 2) {
+            notiz(bericht, `Winkel ohne Unterschied: ${ort}/${wer}/${position}/${akt}`);
+          }
         }
       }
     }
   }
-  return fehler;
+
+  return abschluss(bericht);
 }
 
+/* -------------------------------------------------------------- Ortprobe */
+
+// Jeder Ort darf nur anbieten, was dort räumlich geht.
 export function orteProbe() {
-  const zeilen = [];
-  for (const o of ORTE) {
-    const teile = [];
-    for (const s of SPIELARTEN) {
-      const liste = positionenFuer(o.id, s.id);
-      teile.push(`${s.label}: ${liste.map((h) => h.label).join(" ") || "—"}`);
+  const bericht = neuerBericht("orte");
+
+  for (const ort of ORTE) {
+    for (const wer of SPIELARTEN) {
+      for (const position of positionenFuer(ort, wer)) {
+        const wahl = { ort, wer, position, akt: akteFuerPosition(position)[0] };
+        const r = baueAlles(wahl);
+        const m = [];
+        const p = String(r.prompt ?? "");
+
+        if (!p) m.push("nichts gebaut");
+        if (position && r.wahl?.position !== position) m.push(`Haltung ersetzt: ${position} -> ${r.wahl?.position}`);
+
+        // Bett-Merkmale dürfen im Wald nicht auftauchen.
+        if (ort === "wald" && /matratze|bettdecke|kopfteil|laken/i.test(p)) {
+          m.push("Bett im Wald");
+        }
+        // Enge Orte: keine ausgebreiteten Gliedmaßen.
+        if ((ort === "auto" || ort === "dusche") && /ausgestreckt|breit ausgebreitet/i.test(p)) {
+          m.push(`zu weit ausgebreitet für ${ort}`);
+        }
+        // Draußen kein Innenlicht.
+        if ((ort === "wald" || ort === "strand") && /fensterlicht|deckenschatten|stehlampe/i.test(p)) {
+          m.push(`Innenlicht draußen bei ${ort}`);
+        }
+
+        merke(bericht, `${ort} / ${wer} / ${position}`, m);
+      }
     }
-    zeilen.push(`${o.label} → ${teile.join(" | ")}`);
   }
-  return zeilen;
+
+  return abschluss(bericht);
 }
 
-export const testFuer = { kurzLauf, langLauf, orteProbe };
+/* ------------------------------------------------------------ Rimmingprobe */
+
+// Für jede Haltung mit Zungenakt: Zunge da, Anker da, kein Gesicht im Negativ.
+export function rimmingProbe() {
+  const bericht = neuerBericht("rimming");
+  const zungenAkte = /rimm|zunge_a|lecken_a/;
+
+  for (const ort of ORTE) {
+    for (const wer of SPIELARTEN) {
+      for (const position of positionenFuer(ort, wer)) {
+        for (const akt of akteFuerPosition(position)) {
+          if (!zungenAkte.test(akt)) continue;
+          for (const kamera of kamerasFuer(position, akt)) {
+            const wahl = { ort, wer, position, akt, kamera };
+            const r = baueAlles(wahl);
+            const p = String(r.prompt ?? "");
+            const n = String(r.negativ ?? "");
+            const m = [];
+
+            if (!/zunge/i.test(p)) m.push("Zunge fehlt");
+            if (!/after|anus|darmausgang|ringmuskel|schliessmuskel/i.test(p)) m.push("Anker fehlt");
+            if (/gesicht/i.test(n)) m.push("Gesicht steht im Negativ");
+            if (!/zunge/i.test(p) && /finger/i.test(p)) m.push("nur Finger statt Zunge");
+            if (r.wahl?.akt !== akt) m.push(`Akt verworfen: ${akt} -> ${r.wahl?.akt}`);
+            if (r.wahl?.position !== position) m.push(`Haltung verworfen: ${position} -> ${r.wahl?.position}`);
+
+            merke(bericht, `${ort} / ${wer} / ${position} / ${akt} / ${kamera}`, m);
+          }
+        }
+      }
+    }
+  }
+
+  if (!bericht.geprueft) bericht.fehler.push({ fall: "global", maengel: ["kein einziger Zungenakt gefunden"] });
+  return abschluss(bericht);
+}
+
+/* ------------------------------------------------------------- Wahlprobe */
+
+// Prüft, dass eine bewusst falsche Wahl sauber korrigiert wird.
+export function wahlProbe() {
+  const bericht = neuerBericht("wahl");
+  const faelle = [
+    { ort: "wald", wer: "beide", position: "missio_bett", akt: "facesitting", kamera: "pov" },
+    { ort: "auto", wer: "beide", position: "doggy_stehend", akt: "facesitting", kamera: "total" },
+    { ort: "bett", wer: "beide", position: "doggy", akt: "rimmen", kamera: "pov" },
+    { ort: "bett", wer: "allein", position: "rueckenlage", akt: "dildo", kamera: "pov" },
+  ];
+
+  for (const wahl of faelle) {
+    const r = pruefeWahl(wahl);
+    const m = [];
+    if (!r.ok) m.push("Wahl gilt als unfertig");
+    if (r.wahl?.position && !positionenFuer(wahl.ort, wahl.wer).includes(r.wahl.position)) {
+      m.push("Haltung wurde nicht auf den Ort gezogen");
+    }
+    if (r.wahl?.akt && !akteFuerPosition(r.wahl.position).includes(r.wahl.akt)) {
+      m.push("Akt wurde nicht auf die Haltung gezogen");
+    }
+    merke(bericht, JSON.stringify(wahl), m);
+  }
+
+  return abschluss(bericht);
+}
+
+/* --------------------------------------------------------------- Abschluss */
+
+function abschluss(bericht) {
+  bericht.ok = bericht.fehler.length === 0;
+  bericht.text = bericht.ok
+    ? `${bericht.art}: ${bericht.gut}/${bericht.geprueft} sauber`
+    : `${bericht.art}: ${bericht.fehler.length} Verstöße bei ${bericht.geprueft} Bauten`;
+  return bericht;
+}
+
+export function alles() {
+  return {
+    orte: orteProbe(),
+    kurz: kurzLauf(),
+    rimming: rimmingProbe(),
+    wahl: wahlProbe(),
+    lang: langLauf(),
+  };
+}
+
+export default alles;
