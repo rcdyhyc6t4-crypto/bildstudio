@@ -247,10 +247,11 @@ export function migriereCam(cam) {
 
 /* ---------------------------------------------------------------- Anker */
 
+// Kein Anker nennt Schamhaar: beide sind rasiert.
 export const TIEFE_ANKER = {
   flach: "die Eichel steckt in der Scheide, der Schaft liegt aussen an den Schamlippen an",
   mittel: "das Glied steckt zur Haelfte in der Scheide, die Schamlippen liegen am Schaft an",
-  tief: "das Glied steckt bis zum Anschlag in der Scheide, die Schambehaarung liegt an",
+  tief: "das Glied steckt bis zum Anschlag in der Scheide, sein Becken liegt an ihr",
 };
 
 export const ANAL_ANKER = "die Zungenspitze liegt am Anus an und schiebt den Ringmuskel leicht auf";
