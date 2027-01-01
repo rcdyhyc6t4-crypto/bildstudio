@@ -2,6 +2,7 @@
 // Wer spielt sind vier Icon-Knoepfe. Stellungen liegen in Gruppen: erst die
 // Gruppe, dann die Variante. Die Stellung fuehrt und bringt ihre Handlungen
 // und Orte selbst mit. Jede Aenderung laeuft durch nachziehen.
+// Referenzbilder bleiben in der Wahl; geleert wird nur beim Personenwechsel.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -323,21 +324,6 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     }
   }, [sets.length, zurueck, setWahl]);
 
-  useEffect(() => {
-    const sie = abgeleitet.sieSet;
-    if (sie) {
-      const erlaubt = new Set([...(sie.asset_ids ?? []), ...(sie.ref_ids ?? [])]);
-      const frisch = (abgeleitet.bilder ?? []).filter((id) => erlaubt.has(id));
-      if (frisch.length !== (abgeleitet.bilder ?? []).length) setWahl((w) => ({ ...w, bilder: frisch }));
-    }
-    const er = abgeleitet.erSet;
-    if (er) {
-      const erlaubt = new Set([...(er.asset_ids ?? []), ...(er.ref_ids ?? [])]);
-      const frisch = (abgeleitet.meine ?? []).filter((id) => erlaubt.has(id));
-      if (frisch.length !== (abgeleitet.meine ?? []).length) setWahl((w) => ({ ...w, meine: frisch }));
-    }
-  }, [abgeleitet.sieSet, abgeleitet.erSet, abgeleitet.bilder, abgeleitet.meine, setWahl]);
-
   const waehleSpielart = (id) =>
     setWahl((w) =>
       nachziehen({
@@ -520,7 +506,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
         </Schritt>
 
         {mitMann ? (
-          <Schritt nr={3} titel="Du" hilfe="Geht als Referenz mit, nie als Basis." fertig={Boolean(abgeleitet.erSet)}>
+          <Schritt nr={3} titel="Du" hilfe="Geht als Referenz mit, nie als Basis. Ohne dieses Bild rechnet das Modell einen fremden Mann." fertig={Boolean(abgeleitet.erSet)}>
             <select
               className={FELD}
               value={abgeleitet.erSet?.id ?? ""}
