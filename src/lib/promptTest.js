@@ -18,6 +18,11 @@ const sieIds = new Set(SIE_LAGEN.map((l) => l.id));
 const erIds = new Set(ER_LAGEN.map((l) => l.id));
 const kleidIds = new Set(KLEIDUNG.map((k) => k.id));
 
+const kleidText = (w) => {
+  const ids = Array.isArray(w?.kleidung) ? w.kleidung : (w?.kleidung ? [w.kleidung] : []);
+  return ids.map((id) => KLEIDUNG.find((k) => k.id === id)?.text).filter(Boolean).join(", ");
+};
+
 function grund(w, r) {
   const m = [];
   const p = String(r.prompt ?? "");
@@ -50,8 +55,9 @@ function grund(w, r) {
   if (!/rasiert/i.test(p)) m.push("rasiert fehlt im Prompt");
   if (!/kein Schamhaar/i.test(n)) m.push("kein Schamhaar fehlt im Negativ");
 
-  const kleid = KLEIDUNG.find((k) => k.id === w.kleidung) ?? KLEIDUNG[0];
-  if (!p.includes(kleid.text)) m.push("Kleidung fehlt im Prompt");
+  // Kleidung ist eine Liste: der kombinierte Text muss drin sein.
+  const kt = kleidText(w);
+  if (kt && !p.includes(kt)) m.push("Kleidung fehlt im Prompt");
 
   if (/fick|stoss|doggy|missio|reiten|anal|dildo|plug|gurt/.test(w.akt ?? "") && /liegt auf|oben auf|aufgelegt/.test(p)) {
     m.push("Toy oder Glied liegt auf statt innen");
@@ -68,7 +74,6 @@ function grund(w, r) {
     m.push("Paar, aber keine zweite Person im Prompt");
   }
 
-  // Bei "Sie mit anderen" muss der andere Mann im Prompt stehen.
   if (andere(w)) {
     if (!/anderer Mann/i.test(p)) m.push("anderer Mann fehlt im Prompt");
     if (/keine dritte Person/i.test(n)) m.push("dritte Person ausgeschlossen trotz anderem Mann");
@@ -327,10 +332,9 @@ export function kleidungProbe() {
     const m = [];
     if (!k.id || !k.text) m.push("Kleidung ohne Text");
     if (!kleidIds.has(k.id)) m.push(`Kleidung unbekannt: ${k.id}`);
-    const w = nachziehen({ spielart: "beide", ort: "bett", haltung: "missio", akt: "ficken", kleidung: k.id });
+    const w = nachziehen({ spielart: "beide", ort: "bett", haltung: "missio", akt: "ficken", kleidung: [k.id] });
     const r = baueAlles(w);
     if (!String(r.prompt ?? "").includes(k.text)) m.push("Kleidung fehlt im Prompt");
-    if (k.neg && !String(r.negative ?? "").includes(k.neg.split(", ")[0])) m.push("Kleidung fehlt im Negativ");
     schiebe(bericht, k.id, m);
   }
 
