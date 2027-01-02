@@ -155,7 +155,14 @@ export default function PromptStudio() {
 
       // Die reale Posenvorlage folgt erst nach der persoenlichen Referenz und
       // wird dadurch zu @Image3. Sie zaehlt nicht als zweite Identitaet.
-      refDaten.push(...kontaktReferenzen(wahl));
+      for (const x of kontaktReferenzen(wahl)) {
+        if (/^https?:\/\//i.test(String(x))) {
+          refDaten.push(x);
+        } else {
+          const d = await laden(x);
+          if (d) refDaten.push(d);
+        }
+      }
 
       if (!refDaten.length && wahl.spielart !== "allein" && wahl.spielart !== "andere") {
         setFehler("Ohne Referenzbild wird ein fremder Mann gerechnet. Bitte das Referenzbild prüfen.");
