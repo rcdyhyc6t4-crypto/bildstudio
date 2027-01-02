@@ -299,6 +299,66 @@ function AndererMannWahl({ bild, lade, onPick, onUpload, onClear }) {
     </div>
   );
 }
+function PosenWahl({ akt, gewaehlt, lade, onWaehlen, onUpload, onLeeren }) {
+  const { data: posen } = useQuery({
+    queryKey: ["posen", akt],
+    enabled: Boolean(akt),
+    queryFn: () => base44.entities.ImageAsset.filter({ kind: "pose", pose_akt: akt }, "-created_date", 60),
+  });
+  const liste = zeilen(posen);
+
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-slate-500">Posenvorlage</span>
+        {gewaehlt ? (
+          <button type="button" className={KLEIN} onClick={onLeeren}>
+            <X className="h-3 w-3" /> leeren
+          </button>
+        ) : null}
+      </div>
+
+      {liste.length ? (
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {liste.map((b) => {
+            const an = b.id === gewaehlt;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => onWaehlen(b.id)}
+                title={b.name || "Pose"}
+                className={`${KLEIN_KACHEL} ${an ? "border-emerald-500" : "border-slate-200"} bg-white`}
+              >
+                <SignedImage image={{ file_uri: b.thumbnail_url || b.file_url }} className="h-full w-full object-cover" />
+                {an ? (
+                  <span className="absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] text-white">gewählt</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="text-[11px] text-slate-400">Noch keine Pose für diese Handlung.</div>
+      )}
+
+      <label className={`${KLEIN} cursor-pointer ${lade ? "opacity-40" : ""}`}>
+        {lade ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />} Pose hochladen
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          disabled={lade}
+          onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }}
+        />
+      </label>
+
+      <div className="text-[10px] leading-snug text-slate-400">
+        Liefert nur Handlung, Körpergeometrie und Kamera. Personen, Gesicht, Raum und Stil kommen nicht aus diesem Bild.
+      </div>
+    </div>
+  );
+}
 
 export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
   const qc = useQueryClient();
@@ -412,11 +472,18 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
     const set = ziel === "sie" ? abgeleitet.sieSet : abgeleitet.erSet;
     const datei = [...(dateien ?? [])].find((f) => f.type.startsWith("image/"));
     if (!datei) return;
-    if (ziel !== "andere" && !set?.id) return;
+    if (ziel !== "andere" && ziel !== "pose" && !set?.id) return;
     setLade(ziel);
     try {
-      const satz = await uploadFile(datei);
-      if (ziel === "andere") {
+      const satz = await uploadFile(datei, ziel === "pose" ? "pose" : "upload");
+      if (ziel === "pose") {
+        await base44.entities.ImageAsset.update(satz.id, {
+          pose_akt: abgeleitet.akt,
+          name: `Pose ${abgeleitet.akt}`,
+        }).catch(() => null);
+        setze({ poseBild: { ...(abgeleitet.poseBild ?? {}), [abgeleitet.akt]: satz.id } });
+        qc.invalidateQueries({ queryKey: ["posen", abgeleitet.akt] });
+      } else if (ziel === "andere") {
         setze({ andereMann: [satz.id] });
       } else if (ziel === "sie") {
         const ordner = [...new Set([...(set.asset_ids ?? []), satz.id])];
@@ -739,6 +806,20 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
               <div className="text-[11px] text-amber-600">Keine Handlung für diese Stellung.</div>
             )}
           </div>
+          {abgeleitet.akt ? (
+            <PosenWahl
+              akt={abgeleitet.akt}
+              gewaehlt={abgeleitet.poseBild?.[abgeleitet.akt] ?? null}
+              lade={lade === "pose"}
+              onWaehlen={(id) => setze({ poseBild: { ...(abgeleitet.poseBild ?? {}), [abgeleitet.akt]: id } })}
+              onUpload={(dateien) => hochladen(dateien, "pose")}
+              onLeeren={() => {
+                const rest = { ...(abgeleitet.poseBild ?? {}) };
+                delete rest[abgeleitet.akt];
+                setze({ poseBild: rest });
+              }}
+            />
+          ) : null}
         </Schritt>
 
         {tiefen.length ? (
