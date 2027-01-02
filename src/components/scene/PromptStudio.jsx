@@ -1,7 +1,7 @@
 // src/components/scene/PromptStudio.jsx
 // Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
 // Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
-// Referenzen werden beim Senden frisch aus der Wahl gelesen, das Mannbild zuerst.
+// Schwierige Koerperkontakte verwenden den kurzen Aktionsprompt.
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun, getBalance } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
+import { kontaktNegativ, kontaktPrompt } from "@/lib/kontaktPrompt";
 import {
   CAMS, GRENZE, NEG_MAX, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl, refPlan,
 } from "@/lib/promptNeu";
@@ -79,13 +80,13 @@ export default function PromptStudio() {
 
   const preis = kosten?.credits ?? kosten?.credits_estimate ?? kosten?.estimate ?? kosten?.usd ?? null;
   const knapp = typeof preis === "number" && typeof guthaben === "number" && preis > guthaben;
-
   const cam = CAMS.find((c) => c.id === camId(wahl));
   const camText = kameraText(wahl);
 
   const bauen = ({ prompt: p, negativ: n, base, refs, format: f, ergaenzt, hinweis: h }) => {
-    setPrompt(p ?? "");
-    setNegativ(n ?? "");
+    // Der kurze Kontaktprompt ersetzt nur die vier dafuer vorgesehenen Akte.
+    setPrompt(kontaktPrompt(wahl, p ?? ""));
+    setNegativ(kontaktNegativ(wahl, n ?? ""));
     setBaseId(base ?? null);
     setRefIds(Array.isArray(refs) ? refs.filter((id) => id && id !== base) : []);
     setFormat(f === "16:9" ? "16:9" : f === "4:3" ? "4:3" : "9:16");
@@ -111,6 +112,7 @@ export default function PromptStudio() {
     if (!baseId) return setFehler("Ohne ihr Basisbild geht es nicht.");
     const harte = pruefeWahl(wahl);
     if (harte.length) return setFehler(harte.join(" "));
+
     setBusy(true);
     setFehler(null);
     setHinweis(null);
@@ -118,31 +120,36 @@ export default function PromptStudio() {
     setErgebnis(null);
     setGespeichert(null);
     setZuPerson("");
+
     try {
       const lauf = baueAlles(wahl);
       if (lauf.fehler?.length) throw new Error(lauf.fehler.join(" "));
-      const text = lauf.prompt || prompt;
-      const neg = lauf.negative || negativ;
+
+      // Direkt vor dem Senden erneut aus der aktuellen Wahl ableiten. So kann
+      // ein spaeterer Wechsel nicht versehentlich den alten Prompt verwenden.
+      const text = kontaktPrompt(wahl, lauf.prompt || prompt);
+      const neg = kontaktNegativ(wahl, lauf.negative || negativ);
       if (!text) throw new Error("Der Prompt blieb leer.");
       if (lauf.hinweis) setHinweis(lauf.hinweis);
 
       const basis = await laden(baseId);
       if (!basis) throw new Error("Das Basisbild ließ sich nicht laden.");
 
-      // Referenzen nicht aus dem Zustand, sondern frisch aus der Wahl: so kann
-      // ein Aufraeumen dazwischen das Referenzbild des Mannes nicht verschlucken.
       const planJetzt = refPlan(wahl);
       const refListe = [...new Set([...(planJetzt.refs ?? []), ...refIds])].filter((x) => x && x !== baseId);
       const refDaten = [];
       const verloren = [];
+
       for (const id of refListe.slice(0, 11)) {
         const d = await laden(id);
         if (d) refDaten.push(d);
         else verloren.push(id);
       }
+
       if (verloren.length) {
         setHinweis(`Referenzbild konnte nicht geladen werden: ${verloren.length}.`);
       }
+
       if (!refDaten.length && wahl.spielart !== "allein") {
         setFehler("Ohne Referenzbild wird ein fremder Mann gerechnet. Bitte das Referenzbild prüfen.");
         setBusy(false);
@@ -160,11 +167,14 @@ export default function PromptStudio() {
           resolution,
         },
       });
+
       if (antwort?.error) return setFehler(typeof antwort.error === "string" ? antwort.error : JSON.stringify(antwort.error));
       if (!antwort?.image) return setFehler("Die Antwort enthielt kein Bild.");
+
       qc.invalidateQueries({ queryKey: ["guthaben"] });
       const { width, height } = await imageSize(antwort.image);
       let satz = null;
+
       try {
         satz = await uploadAsset({
           dataUrl: antwort.image,
@@ -179,6 +189,7 @@ export default function PromptStudio() {
       } catch {
         setSpeicherFehler("Das Bild ist da, konnte aber nicht in der Bibliothek gespeichert werden.");
       }
+
       setErgebnis({ image: antwort.image, width, height, satzId: satz?.id ?? null });
     } catch (e) {
       setFehler(e?.message || "Lauf fehlgeschlagen.");
@@ -228,6 +239,7 @@ export default function PromptStudio() {
         <div className="h-[75vh] min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:h-auto">
           <PromptBaukasten wahl={wahl} setWahl={setWahl} onBuild={bauen} />
         </div>
+
         <div className="flex min-h-[60vh] flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:min-h-0">
           <div className="flex shrink-0 flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[11px] text-slate-500">
@@ -236,16 +248,19 @@ export default function PromptStudio() {
                 {MODELLE.length ? MODELLE.map((m) => <option key={m.id} value={m.id}>{m.label}</option>) : <option value={DEFAULT_EDIT_MODEL}>{DEFAULT_EDIT_MODEL}</option>}
               </select>
             </label>
+
             <label className="flex flex-col gap-1 text-[11px] text-slate-500">
               Auflösung
               <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
                 {STUFEN.length ? STUFEN.map((s) => <option key={s.id} value={s.id}>{s.label}</option>) : ["1K", "2K", "4K"].map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </label>
+
             <label className="flex items-center gap-1.5 pb-1 text-[11px] text-slate-500">
               <input type="checkbox" checked={mitNegativ} onChange={(e) => setMitNegativ(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-600" />
               Negative mitgeben
             </label>
+
             <div className="ml-auto flex items-center gap-2 pb-1 text-[11px] text-slate-400">
               <span className={baseId ? "text-slate-500" : "text-amber-600"}>{baseId ? "1 Basis" : "keine Basis"}</span>
               <span>·</span>
@@ -261,13 +276,16 @@ export default function PromptStudio() {
               ) : null}
             </div>
           </div>
+
           <button type="button" onClick={senden} disabled={busy || !prompt || !baseId} className="flex shrink-0 items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {busy ? "läuft" : "Bild erzeugen"}
           </button>
+
           {fehler ? <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{fehler}</p> : null}
           {hinweis ? <p className="shrink-0 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700">{hinweis}</p> : null}
           {speicherFehler ? <p className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{speicherFehler}</p> : null}
+
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
             {cam ? (
               <div className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -290,30 +308,37 @@ export default function PromptStudio() {
                 ) : null}
               </div>
             ) : null}
+
             {ergebnis ? (
               <>
                 <button type="button" onClick={() => setGross(true)} className="relative block w-full overflow-hidden rounded-lg border border-slate-200">
                   <img src={ergebnis.image} alt="Ergebnis" className="max-h-[52vh] w-full object-contain" />
                   <span className="absolute right-2 top-2 rounded bg-white/80 p-1 text-slate-700 shadow"><Maximize2 className="h-3.5 w-3.5" /></span>
                 </button>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={speichern} disabled={Boolean(gespeichert)} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
                     {gespeichert ? "gespeichert" : "in die Bibliothek"}
                   </button>
-                  <select value={zuPerson} onChange={(e) => setZuPerson(e.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
+
+                  <select value={zuPerson} onChange={(e) => setZuPerson(e.target.value)} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
                     <option value="">Person wählen…</option>
                     {sets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
+
                   <button type="button" onClick={merken} disabled={!zuPerson} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
                     als Referenz zuordnen
                   </button>
+
                   <button type="button" onClick={senden} disabled={busy} className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 disabled:opacity-40">
-                    <RotateCcw className="h-3 w-3" /> nochmal
+                    <RotateCcw className="h-3.5 w-3.5" /> nochmal
                   </button>
+
                   <button type="button" onClick={() => setErgebnis(null)} className="ml-auto flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-400">
-                    <Trash2 className="h-3 w-3" /> verwerfen
+                    <Trash2 className="h-3.5 w-3.5" /> verwerfen
                   </button>
                 </div>
+
                 {gespeichert ? <p className="text-[11px] text-emerald-700">In der Bibliothek abgelegt.</p> : null}
               </>
             ) : (
@@ -321,6 +346,7 @@ export default function PromptStudio() {
                 {busy ? "Bild wird gerechnet…" : "noch kein Bild"}
               </div>
             )}
+
             {prompt ? (
               <p className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-400">
                 {prompt.length}/{GRENZE} Zeichen im Prompt
@@ -330,6 +356,7 @@ export default function PromptStudio() {
           </div>
         </div>
       </div>
+
       {gross && ergebnis ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setGross(false)}>
           <img src={ergebnis.image} alt="Ergebnis groß" className="max-h-[92vh] max-w-full rounded-lg border border-white/40 bg-white object-contain" />
