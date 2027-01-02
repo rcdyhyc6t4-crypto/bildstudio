@@ -933,6 +933,14 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
             </>
           ) : null}
 
+          <label className={LABEL}>
+            Körper
+            <select className={FELD} value={abgeleitet.koerper ?? "ausschnitt"} onChange={(e) => setze({ koerper: e.target.value })}>
+              <option value="ausschnitt">Ausschnitt</option>
+              <option value="ganz">ganzer Körper</option>
+            </select>
+          </label>
+
           <div className="flex gap-1">
             <select className={FELD} value={abgeleitet.squirt ?? ""} onChange={(e) => setze({ squirt: e.target.value || null })}>
               <option value="">kein Squirt</option>
