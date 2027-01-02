@@ -1182,6 +1182,7 @@ export const leereWahl = () => ({
   sieSet: null,
   erSet: null,
   andereMann: [],
+  poseBild: {},
   bilder: [],
   meine: [],
   ort: null,
@@ -1238,8 +1239,9 @@ export function nachziehen(wahl) {
   w.gesichtSie = txt(roh.gesichtSie) || txt(roh.kopf) || "verdeckt";
   w.gesichtEr = txt(roh.gesichtEr) || "verdeckt";
   w.andereMann = Array.isArray(w.andereMann) ? w.andereMann.filter(Boolean) : [];
+  w.poseBild = w.poseBild && typeof w.poseBild === "object" && !Array.isArray(w.poseBild) ? w.poseBild : {};
   w.tiefe = Number.isFinite(Number(w.tiefe)) ? Number(w.tiefe) : 1;
-
+  
   const posListe = positionenFuer(w.ort, w.spielart);
   if (!posListe.length) {
     w.haltung = null;
