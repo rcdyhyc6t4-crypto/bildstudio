@@ -18,7 +18,10 @@ const KONTAKT_BILDER = {
 };
 
 const POSE_TEXT =
-  "@Image3 ist nur eine Posenvorlage: Koerpergeometrie, Kontaktpunkt und Handhaltung daraus uebernehmen, aber nicht Personen, Gesichter, Koerper, Tattoos, Raum, Licht, Bildqualitaet oder Fotostil.";
+  "@Image3 ist nur eine Posenvorlage: Koerpergeometrie, Kontaktpunkt und Handhaltung daraus uebernehmen, aber nicht Personen, Gesichter, Koerper, Tattoos, Raum, Licht, Bildqualitaet oder Fotostil. Der Bildausschnitt von @Image3 ist nur fuer den Kontaktpunkt verbindlich; ob Gesicht und Koerper im Bild sind, richtet sich nach den Angaben zur Sichtbarkeit.";
+
+const POSE_TEXT_EN =
+  "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room, lighting, image quality, color grading or photographic style. The framing of @Image3 is only binding for the contact point; whether faces and bodies are in the frame follows the visibility instructions below. Use only the amateur smartphone appearance defined below.";
 
 export function kontaktReferenzen(wahl) {
   const w = nachziehen(wahl);
@@ -80,6 +83,19 @@ function kuerzeNegativ(text, grenze = 1450) {
   return (komma > grenze * 0.55 ? ab.slice(0, komma) : ab).trim();
 }
 
+function sichtbarkeit(w) {
+  const teile = [];
+  if (w.gesichtSie === "sichtbar") teile.push("Her face is visible in the frame.");
+  else if (w.gesichtSie === "aus") teile.push("Her head is outside the frame.");
+  else teile.push("Her face is hidden by the angle, her head stays in the frame.");
+  if (w.gesichtEr === "sichtbar") teile.push("His face is visible in the frame.");
+  else if (w.gesichtEr === "aus") teile.push("His head is outside the frame.");
+  else teile.push("His face is hidden by the angle, his head stays in the frame.");
+  if (w.koerper === "ganz") teile.push("Both bodies are fully in the frame from head to toe, nothing is cropped.");
+  else teile.push("The frame shows the contact area; body parts may be cropped.");
+  return teile.join(" ");
+}
+
 export function kontaktPrompt(wahl, fallback = "") {
   const w = nachziehen(wahl);
   const akt = String(w.akt ?? wahl?.akt ?? "");
@@ -133,9 +149,7 @@ export function kontaktPrompt(wahl, fallback = "") {
   }
 
   const hatPose = Boolean(w.poseBild?.[akt] || KONTAKT_BILDER[akt]);
-  const pose = hatPose
-    ? "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room, lighting, image quality, color grading or photographic style. Use only the amateur smartphone appearance defined below."
-    : "";
+  const pose = hatPose ? POSE_TEXT_EN : "";
 
   const kleidung = teilAusBasis(basis, "Kleidung");
   const umgebung = teilAusBasis(basis, "Umgebung");
@@ -144,6 +158,7 @@ export function kontaktPrompt(wahl, fallback = "") {
     `Create exactly this explicit composition: ${aktion}`,
     IDENTITAET,
     pose,
+    sichtbarkeit(w),
     kleidung,
     umgebung,
     STIL,
