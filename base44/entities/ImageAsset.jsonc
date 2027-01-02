@@ -70,6 +70,10 @@
       "type": "string",
       "description": "Handlung, f\u00fcr die diese Posenvorlage gilt, z. B. rimmen"
     },
+    "pose_haltung": {
+      "type": "string",
+      "description": "Stellung, f\u00fcr die diese Posenvorlage gilt, z. B. doggy"
+    },
     "ref": {
       "type": "boolean",
       "default": false,
