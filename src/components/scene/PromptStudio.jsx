@@ -1,7 +1,7 @@
 // src/components/scene/PromptStudio.jsx
-// Rechts die Ausgabe, links der Baukasten. Guthaben steht neben der Schaetzung.
-// Standard: Seedream 5.5 in 4K. Format kommt aus dem Winkel, 16:9 bei Fernwinkeln.
-// Schwierige Koerperkontakte verwenden den kurzen Aktionsprompt.
+// Rechts die Ausgabe, links der Baukasten.
+// Kontaktakte erhalten zusaetzlich eine reale Posenvorlage.
+// Fremde Maenner koennen ohne Upload von Seedream gestaltet werden.
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { editImage, estimateRun, getBalance } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
-import { kontaktNegativ, kontaktPrompt } from "@/lib/kontaktPrompt";
+import { kontaktNegativ, kontaktPrompt, kontaktReferenzen } from "@/lib/kontaktPrompt";
 import {
   CAMS, GRENZE, NEG_MAX, baueAlles, camId, formatFuer, kameraText, leereWahl, pruefeWahl, refPlan,
 } from "@/lib/promptNeu";
@@ -70,7 +70,8 @@ export default function PromptStudio() {
   });
 
   const seite = ASPEKT[formatFuer(camId(wahl))] || format;
-  const bildAnzahl = (baseId ? 1 : 0) + refIds.length;
+  const kontaktBildAnzahl = kontaktReferenzen(wahl).length;
+  const bildAnzahl = (baseId ? 1 : 0) + refIds.length + kontaktBildAnzahl;
 
   const { data: kosten } = useQuery({
     queryKey: ["kosten", model, resolution, bildAnzahl],
@@ -84,7 +85,6 @@ export default function PromptStudio() {
   const camText = kameraText(wahl);
 
   const bauen = ({ prompt: p, negativ: n, base, refs, format: f, ergaenzt, hinweis: h }) => {
-    // Der kurze Kontaktprompt ersetzt nur die vier dafuer vorgesehenen Akte.
     setPrompt(kontaktPrompt(wahl, p ?? ""));
     setNegativ(kontaktNegativ(wahl, n ?? ""));
     setBaseId(base ?? null);
@@ -122,11 +122,14 @@ export default function PromptStudio() {
     setZuPerson("");
 
     try {
-      const lauf = baueAlles(wahl);
+      // Nur fuer den Promptbau eine Platzhalter-Referenz einsetzen, falls bei
+      // "Sie mit anderen" noch die alte Upload-Pflicht aktiv ist. Die Platzhalter
+      // wird weder geladen noch gesendet; der Text wird anschliessend bereinigt.
+      const freiAndere = wahl.spielart === "andere" && !(wahl.andereMann ?? []).length;
+      const bauWahl = freiAndere ? { ...wahl, andereMann: ["seedream-freie-maenner"] } : wahl;
+      const lauf = baueAlles(bauWahl);
       if (lauf.fehler?.length) throw new Error(lauf.fehler.join(" "));
 
-      // Direkt vor dem Senden erneut aus der aktuellen Wahl ableiten. So kann
-      // ein spaeterer Wechsel nicht versehentlich den alten Prompt verwenden.
       const text = kontaktPrompt(wahl, lauf.prompt || prompt);
       const neg = kontaktNegativ(wahl, lauf.negative || negativ);
       if (!text) throw new Error("Der Prompt blieb leer.");
@@ -150,7 +153,11 @@ export default function PromptStudio() {
         setHinweis(`Referenzbild konnte nicht geladen werden: ${verloren.length}.`);
       }
 
-      if (!refDaten.length && wahl.spielart !== "allein") {
+      // Die reale Posenvorlage folgt erst nach der persoenlichen Referenz und
+      // wird dadurch zu @Image3. Sie zaehlt nicht als zweite Identitaet.
+      refDaten.push(...kontaktReferenzen(wahl));
+
+      if (!refDaten.length && wahl.spielart !== "allein" && wahl.spielart !== "andere") {
         setFehler("Ohne Referenzbild wird ein fremder Mann gerechnet. Bitte das Referenzbild prüfen.");
         setBusy(false);
         return;
