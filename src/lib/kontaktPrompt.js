@@ -27,8 +27,7 @@ const IDENTITAET =
   "Use @Image1 exclusively for the woman and @Image2 exclusively for the man. Preserve their exact real faces, hair, body shapes, breast size, skin tone, tattoos, scars and identifying details. Neither person has pubic hair.";
 
 const STIL =
-  "Photorealistic explicit documentary photograph, natural skin texture, realistic anatomy, one coherent image.";
-
+  "Casual amateur smartphone or iPhone snapshot taken spontaneously by me or another private person, slightly shaky handheld framing, tilted imperfect composition, uneven exposure, mild motion blur, digital noise, light JPEG compression and natural skin texture. No professional photography, studio lighting, DSLR look, cinematic grading, beauty retouching or polished editorial appearance.";
 const NEGATIV = {
   rimmen:
     "woman underneath the man, woman lying below him, tongue on penis, tongue on perineum, tongue on scrotum, tongue on outer buttock cheek, tongue below the anus, tongue beside the anus, gap between tongue and anus, blowjob, face turned away from his buttocks",
@@ -126,7 +125,7 @@ export function kontaktPrompt(wahl, fallback = "") {
   }
 
   const pose = KONTAKT_BILDER[akt]
-    ? "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room or lighting."
+    ? "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room, lighting, image quality, color grading or photographic style. Use only the amateur smartphone appearance defined below."
     : "";
 
   const kleidung = teilAusBasis(basis, "Kleidung");
