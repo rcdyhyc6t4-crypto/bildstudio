@@ -17,9 +17,15 @@ const KONTAKT_BILDER = {
   rimmen_hand: "https://fi1-ph.ypncdn.com/videos/202405/06/452067081/original/(m=eaSaaTbWx)(mh=gAAvjnnTNF0jiXK-)8.jpg",
 };
 
+const POSE_TEXT =
+  "@Image3 ist nur eine Posenvorlage: Koerpergeometrie, Kontaktpunkt und Handhaltung daraus uebernehmen, aber nicht Personen, Gesichter, Koerper, Tattoos, Raum, Licht, Bildqualitaet oder Fotostil.";
+
 export function kontaktReferenzen(wahl) {
   const w = nachziehen(wahl);
-  const bild = KONTAKT_BILDER[String(w.akt ?? wahl?.akt ?? "")];
+  const akt = String(w.akt ?? wahl?.akt ?? "");
+  const eigen = w.poseBild?.[akt];
+  if (eigen) return [eigen];
+  const bild = KONTAKT_BILDER[akt];
   return bild ? [bild] : [];
 }
 
@@ -62,7 +68,7 @@ function ohneFremdmannReferenz(w, text) {
 }
 
 function teilAusBasis(fallback, name) {
-  const treffer = String(fallback ?? "").match(new RegExp(`${name}: [^.]+\\.`));
+  const treffer = String(fallback ?? "").match(new RegExp(`${name}: [^.]+\\\\.`));
   return treffer?.[0] ?? "";
 }
 
@@ -79,7 +85,9 @@ export function kontaktPrompt(wahl, fallback = "") {
   const akt = String(w.akt ?? wahl?.akt ?? "");
   const basis = ohneFremdmannReferenz(w, fallback);
 
-  if (!KONTAKT_AKTE.has(akt)) return basis;
+  if (!KONTAKT_AKTE.has(akt)) {
+    return [basis, w.poseBild?.[akt] ? POSE_TEXT : ""].filter(Boolean).join(" ");
+  }
 
   let aktion = "";
 
@@ -124,7 +132,8 @@ export function kontaktPrompt(wahl, fallback = "") {
     ].join(" ");
   }
 
-  const pose = KONTAKT_BILDER[akt]
+  const hatPose = Boolean(w.poseBild?.[akt] || KONTAKT_BILDER[akt]);
+  const pose = hatPose
     ? "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room, lighting, image quality, color grading or photographic style. Use only the amateur smartphone appearance defined below."
     : "";
 
