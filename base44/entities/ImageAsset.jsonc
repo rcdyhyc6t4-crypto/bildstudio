@@ -22,7 +22,7 @@
     },
     "name": {
       "type": "string",
-      "description": "Name in der Bibliothek, z. B. Referenz Lea · Ganzkörper 1"
+      "description": "Name in der Bibliothek, z. B. Referenz Lea \u00b7 Ganzk\u00f6rper 1"
     },
     "anatomy": {
       "type": "string",
@@ -37,11 +37,11 @@
         "gray"
       ],
       "default": "none",
-      "description": "Ergebnis der Anatomieprüfung des Bildes"
+      "description": "Ergebnis der Anatomiepr\u00fcfung des Bildes"
     },
     "anatomy_notes": {
       "type": "array",
-      "description": "Was die Anatomieprüfung beanstandet hat",
+      "description": "Was die Anatomiepr\u00fcfung beanstandet hat",
       "items": {
         "type": "string"
       }
@@ -68,12 +68,12 @@
     },
     "pose_akt": {
       "type": "string",
-      "description": "Handlung, für die diese Posenvorlage gilt, z. B. rimmen"
+      "description": "Handlung, f\u00fcr die diese Posenvorlage gilt, z. B. rimmen"
     },
     "ref": {
       "type": "boolean",
       "default": false,
-      "description": "Als Referenzfoto für die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
+      "description": "Als Referenzfoto f\u00fcr die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
     },
     "coverage": {
       "type": "array",
@@ -119,7 +119,7 @@
     },
     "feature_list": {
       "type": "array",
-      "description": "Sichtbare Merkmale für die Identitätsprüfung",
+      "description": "Sichtbare Merkmale f\u00fcr die Identit\u00e4tspr\u00fcfung",
       "items": {
         "type": "object",
         "properties": {
