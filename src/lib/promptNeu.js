@@ -181,8 +181,7 @@ export const KAMERA_TEXT = {
   pov: "POV, die Kamera sitzt auf Augenhoehe des Mannes und blickt an seinem Koerper vorbei",
   total: "Totale, beide Koerper vollstaendig im Bild, viel Umgebung",
   nah: "nahe Aufnahme, Schwerpunkt auf der Verbindungsstelle",
-  dritter: "dritte Person filmt aus kurzer Distanz, leichte Handbewegung",
-  hinten: "Kamera hinter ihm, Blick ueber seinen Ruecken auf ihren Koerper",
+  dritter: "dritte Person nimmt die Szene spontan mit einem Smartphone auf, leichte Handbewegung, leicht verwackelter und unperfekter Bildausschnitt",  hinten: "Kamera hinter ihm, Blick ueber seinen Ruecken auf ihren Koerper",
   seite: "strenge Seitenansicht, beide Koerper als Silhouette lesbar",
   oben: "Aufsicht von schraeg oben, Koerper liegen im Bild",
   unten: "Untersicht von der Matratze her, Blick nach oben",
@@ -1076,15 +1075,14 @@ export const NEGREF = [
 ];
 
 export const AUSSCHLUSS =
-  "kein Text, kein Wasserzeichen, keine Collage, kein Rahmen, keine Verzerrung, keine zusaetzlichen Gliedmassen, kein Doppelbild";
+  "kein Text, kein Wasserzeichen, keine Collage, kein Rahmen, keine Verzerrung, keine zusaetzlichen Gliedmassen, kein Doppelbild, kein professionelles Foto, kein Studiolicht, keine Studiobeleuchtung, kein DSLR-Look, kein Kinolook, keine Werbeae sthetik, keine Modefotografie, keine perfekte Bildkomposition, keine Hochglanzretusche";
 
 export const STIL_FEST =
-  "fotorealistisch, 35mm, natuerliche Hautstruktur, feine Poren, realistischer Schweissglanz, kein Render-Look, kein CGI";
+  "privates Amateur-Handyfoto mit einer Smartphone- oder iPhone-Kamera, spontaner Schnappschuss von mir oder einer anderen Privatperson, leicht verwackelt, leicht schiefer Bildausschnitt, unperfekte Komposition, ungleichmaessige Belichtung, etwas digitales Rauschen, leichte JPEG-Kompression, natuerliche Hautstruktur, keine professionelle Fotografie, kein Studiolicht, kein DSLR-Look, kein Kino-Look, keine Hochglanzretusche, kein CGI";
 
-export const LICHT_INNEN = "weiches Seitenlicht aus einer Lampe, warme Schatten, dunkle Ecken";
-export const LICHT_AUSSEN = "natuerliches Tageslicht, tief stehende Sonne, lange Schatten, Streulicht";
-export const RAHMEN = "ein einzelnes fotografisches Bild, keine Collage, kein Text";
-export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen das Bild, keine leeren Zonen";
+export const LICHT_INNEN = "vorhandenes Zimmerlicht oder direkter Handyblitz, ungleichmaessige Belichtung, harte Schatten, stellenweise zu helle oder zu dunkle Bereiche";
+export const LICHT_AUSSEN = "ungefiltertes Tageslicht ohne Aufhellung, ungleichmaessige Belichtung, gelegentlich ueberbelichtete Stellen";
+export const RAHMEN_TEXT = "spontaner Handy-Bildausschnitt, leicht schiefer Horizont, unperfekte Komposition, einzelne Koerperteile duerfen leicht angeschnitten sein";export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen das Bild, keine leeren Zonen";
 
 const RIM_RAHMEN_SIE = "sein Po, sein Anus, ihr Kopf und ihre Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
 const RIM_RAHMEN_ER = "ihr Po, ihr Anus, sein Kopf und seine Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
@@ -1520,8 +1518,8 @@ export function schneideListe(liste_, grenze) {
 }
 
 export const RUECKFALL = Object.freeze([
-  "stil", "kamera", "rahmen", "licht", "umgebung", "kleidung", "haende", "fluss",
-  "gesicht", "sichtbar", "koerper", "haltung", "akt", "personen", "auftrag",
+  "kamera", "rahmen", "licht", "umgebung", "kleidung", "haende", "fluss",
+  "gesicht", "sichtbar", "koerper", "haltung", "akt", "personen", "stil", "auftrag",
 ]);
 
 export function pruefe(wahl, prompt, negativ) {
