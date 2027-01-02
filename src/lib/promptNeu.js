@@ -1082,7 +1082,7 @@ export const STIL_FEST =
 
 export const LICHT_INNEN = "vorhandenes Zimmerlicht oder direkter Handyblitz, ungleichmaessige Belichtung, harte Schatten, stellenweise zu helle oder zu dunkle Bereiche";
 export const LICHT_AUSSEN = "ungefiltertes Tageslicht ohne Aufhellung, ungleichmaessige Belichtung, gelegentlich ueberbelichtete Stellen";
-export const RAHMEN_TEXT = "spontaner Handy-Bildausschnitt, leicht schiefer Horizont, unperfekte Komposition, einzelne Koerperteile duerfen leicht angeschnitten sein";export const RAHMEN_TEXT = "der Bildrand schneidet knapp, die Koerper fuellen das Bild, keine leeren Zonen";
+export const RAHMEN_TEXT = "spontaner Handy-Bildausschnitt, leicht schiefer Horizont, unperfekte Komposition, einzelne Koerperteile duerfen leicht angeschnitten sein";
 
 const RIM_RAHMEN_SIE = "sein Po, sein Anus, ihr Kopf und ihre Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
 const RIM_RAHMEN_ER = "ihr Po, ihr Anus, sein Kopf und seine Zunge bleiben vollstaendig im Bild, keines dieser Koerperteile wird abgeschnitten";
