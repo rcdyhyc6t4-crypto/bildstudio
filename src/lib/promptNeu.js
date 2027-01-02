@@ -1304,9 +1304,7 @@ export function fehltListe(wahl) {
   const fehlt = [];
   if (!txt(w.spielart)) fehlt.push("Spielart");
   if (!w.sieSet) fehlt.push("Sie");
-  if (andere(w)) {
-    if (!(w.andereMann ?? []).length) fehlt.push("anderer Mann");
-  } else if (!allein(w) && !w.erSet) {
+  if (!andere(w) && !allein(w) && !w.erSet) {
     fehlt.push("Du");
   }
   if (!txt(w.ort)) fehlt.push("Ort");
