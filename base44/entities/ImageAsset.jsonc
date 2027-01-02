@@ -22,7 +22,7 @@
     },
     "name": {
       "type": "string",
-      "description": "Name in der Bibliothek, z. B. Referenz Lea \u00b7 Ganzk\u00f6rper 1"
+      "description": "Name in der Bibliothek, z. B. Referenz Lea · Ganzkörper 1"
     },
     "anatomy": {
       "type": "string",
@@ -37,11 +37,11 @@
         "gray"
       ],
       "default": "none",
-      "description": "Ergebnis der Anatomiepr\u00fcfung des Bildes"
+      "description": "Ergebnis der Anatomieprüfung des Bildes"
     },
     "anatomy_notes": {
       "type": "array",
-      "description": "Was die Anatomiepr\u00fcfung beanstandet hat",
+      "description": "Was die Anatomieprüfung beanstandet hat",
       "items": {
         "type": "string"
       }
@@ -53,21 +53,27 @@
         "result",
         "environment",
         "toy",
-        "template"
+        "template",
+        "pose"
       ],
       "enumColors": [
         "blue",
         "purple",
         "green",
         "yellow",
-        "pink"
+        "pink",
+        "cyan"
       ],
       "default": "upload"
+    },
+    "pose_akt": {
+      "type": "string",
+      "description": "Handlung, für die diese Posenvorlage gilt, z. B. rimmen"
     },
     "ref": {
       "type": "boolean",
       "default": false,
-      "description": "Als Referenzfoto f\u00fcr die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
+      "description": "Als Referenzfoto für die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
     },
     "coverage": {
       "type": "array",
@@ -113,7 +119,7 @@
     },
     "feature_list": {
       "type": "array",
-      "description": "Sichtbare Merkmale f\u00fcr die Identit\u00e4tspr\u00fcfung",
+      "description": "Sichtbare Merkmale für die Identitätsprüfung",
       "items": {
         "type": "object",
         "properties": {
