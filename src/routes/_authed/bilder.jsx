@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { stashPrompt, uploadFile } from "@/lib/assets";
 import { writeEditPrompt } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL } from "@/lib/tools";
+import { AKTE, HALTUNGEN } from "@/lib/promptNeu";
 
 export const Route = createFileRoute("/_authed/bilder")({
   head: () => ({ meta: [{ title: "Bildbibliothek – Bildstudio" }] }),
   component: LibraryPage,
 });
 
-const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"]];
+const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"], ["pose", "Posen"]];
 
 const SORTS = [
   ["-created_date", "Neueste zuerst"],
@@ -60,6 +61,7 @@ function LibraryPage() {
   const [person, setPerson] = useState("");
   const [sort, setSort] = useState("-created_date");
   const [nurRef, setNurRef] = useState(false);
+  const [poseSlot, setPoseSlot] = useState("");
   const [seite, setSeite] = useState(1);
   const [sprung, setSprung] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -71,7 +73,7 @@ function LibraryPage() {
 
   useEffect(() => {
     setSeite(1);
-  }, [kind, person, sort, nurRef]);
+  }, [kind, person, sort, nurRef, poseSlot]);
 
   useEffect(() => {
     setSprung(seite);
@@ -127,11 +129,18 @@ function LibraryPage() {
   };
 
   const { data, isPending } = useQuery({
-    queryKey: ["assets", kind, sort, person, nurRef, seite],
+    queryKey: ["assets", kind, sort, person, nurRef, seite, poseSlot],
     queryFn: async () => {
       const basis = kind === "all" ? {} : { kind };
       const mitRef = nurRef ? { ...basis, ref: true } : basis;
-      const query = Object.keys(mitRef).length ? mitRef : null;
+      const poseFilter = kind === "pose" && poseSlot
+        ? (() => {
+            const [art, id] = poseSlot.split(":");
+            return { [art === "akt" ? "pose_akt" : "pose_haltung"]: id };
+          })()
+        : {};
+      const mitPose = { ...mitRef, ...poseFilter };
+      const query = Object.keys(mitPose).length ? mitPose : null;
 
       if (person === "__none__") {
         const roh = await holen(query);
@@ -146,8 +155,8 @@ function LibraryPage() {
       }
 
       const [idsRoh, nameRoh] = await Promise.all([
-        chosen.ids.length ? holen({ ...mitRef, id: { $in: chosen.ids } }) : [],
-        holen({ ...mitRef, name: { $regex: escapeName(chosen.name), $options: "i" } }),
+        chosen.ids.length ? holen({ ...mitPose, id: { $in: chosen.ids } }) : [],
+        holen({ ...mitPose, name: { $regex: escapeName(chosen.name), $options: "i" } }),
       ]);
       const merged = new Map();
       for (const asset of [...idsRoh, ...nameRoh]) merged.set(asset.id, asset);
@@ -161,11 +170,17 @@ function LibraryPage() {
 
   // Gesamtzahl nur, wenn das SDK sie kennt. Sonst bleibt es bei "Seite N" ohne Sprünge.
   const { data: gesamt } = useQuery({
-    queryKey: ["assets-gesamt", kind, person, nurRef],
+    queryKey: ["assets-gesamt", kind, person, nurRef, poseSlot],
     queryFn: async () => {
       const api = base44.entities.ImageAsset;
       if (typeof api.count !== "function") return null;
-      const query = kind === "all" ? (nurRef ? { ref: true } : {}) : (nurRef ? { kind, ref: true } : { kind });
+      const poseFilter = kind === "pose" && poseSlot
+        ? (() => {
+            const [art, id] = poseSlot.split(":");
+            return { [art === "akt" ? "pose_akt" : "pose_haltung"]: id };
+          })()
+        : {};
+      const query = { ...(kind === "all" ? (nurRef ? { ref: true } : {}) : (nurRef ? { kind, ref: true } : { kind })), ...poseFilter };
       try {
         const roh = await api.count(query);
         const zahl = typeof roh === "number" ? roh : roh?.count ?? null;
@@ -287,12 +302,35 @@ function LibraryPage() {
     }
   };
 
+  const setPoseZuordnung = async (asset, wert) => {
+    const [art, id] = String(wert ?? "").split(":");
+    const patch = art === "akt"
+      ? { pose_akt: id, pose_haltung: null }
+      : art === "haltung"
+        ? { pose_haltung: id, pose_akt: null }
+        : { pose_akt: null, pose_haltung: null };
+    try {
+      await base44.entities.ImageAsset.update(asset.id, patch);
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["posen"] });
+      toast.success("Pose zugeordnet.");
+    } catch {
+      toast.error("Die Zuordnung hat nicht geklappt.");
+    }
+  };
+
   const addFiles = async (fileList) => {
     const files = [...fileList].filter((file) => file.type.startsWith("image/"));
     if (!files.length) return;
     setUploading(true);
     try {
-      for (const file of files) await uploadFile(file);
+      for (const file of files) {
+        const satz = await uploadFile(file, kind === "pose" ? "pose" : "upload");
+        if (kind === "pose" && poseSlot) {
+          const [art, id] = poseSlot.split(":");
+          await base44.entities.ImageAsset.update(satz.id, art === "akt" ? { pose_akt: id } : { pose_haltung: id }).catch(() => null);
+        }
+      }
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       queryClient.invalidateQueries({ queryKey: ["assets-gesamt"] });
       toast.success(files.length === 1 ? "Bild hochgeladen." : `${files.length} Bilder hochgeladen.`);
@@ -333,6 +371,25 @@ function LibraryPage() {
           <OptionSelect label="Reihenfolge" value={sort} onChange={setSort} options={SORTS} />
         </div>
       </div>
+
+      {kind === "pose" && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-muted-foreground">Pose für</span>
+          <select
+            value={poseSlot}
+            onChange={(e) => setPoseSlot(e.target.value)}
+            className="h-9 rounded-md border px-2 text-[13px]"
+          >
+            <option value="">Alle Posen</option>
+            <optgroup label="Handlungen">
+              {AKTE.map((a) => <option key={a.id} value={`akt:${a.id}`}>{a.label}</option>)}
+            </optgroup>
+            <optgroup label="Stellungen">
+              {HALTUNGEN.map((h) => <option key={h.id} value={`haltung:${h.id}`}>{h.label}</option>)}
+            </optgroup>
+          </select>
+        </div>
+      )}
 
       {persons.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -395,6 +452,21 @@ function LibraryPage() {
                     <ImagePlus className="h-3 w-3" />
                     {asset.ref ? "Referenzfoto" : "normales Foto"}
                   </button>
+                  {asset.kind === "pose" && (
+                    <select
+                      value={asset.pose_akt ? `akt:${asset.pose_akt}` : asset.pose_haltung ? `haltung:${asset.pose_haltung}` : ""}
+                      onChange={(e) => setPoseZuordnung(asset, e.target.value)}
+                      className="h-8 rounded-md border px-2 text-[11px]"
+                    >
+                      <option value="">nicht zugeordnet</option>
+                      <optgroup label="Handlungen">
+                        {AKTE.map((a) => <option key={a.id} value={`akt:${a.id}`}>{a.label}</option>)}
+                      </optgroup>
+                      <optgroup label="Stellungen">
+                        {HALTUNGEN.map((h) => <option key={h.id} value={`haltung:${h.id}`}>{h.label}</option>)}
+                      </optgroup>
+                    </select>
+                  )}
                   {zugehoerig && (
                     <span className="inline-flex items-center gap-1 truncate px-0.5 text-[10px] text-muted-foreground">
                       <Folder className="h-2.5 w-2.5" /> {zugehoerig.name}
