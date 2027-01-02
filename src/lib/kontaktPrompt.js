@@ -1,7 +1,7 @@
 // src/lib/kontaktPrompt.js
-// Kurze Aktionsprompts fuer Rimming und Blasen mit Finger im Po.
+// Kurze Aktionsprompts, reale Posenvorlagen und optionale Fremdmaenner.
 
-import { nachziehen } from "@/lib/promptNeu";
+import { BINDUNG, REFERENZ, nachziehen } from "@/lib/promptNeu";
 
 export const KONTAKT_AKTE = new Set([
   "rimmen",
@@ -9,6 +9,19 @@ export const KONTAKT_AKTE = new Set([
   "lecken_a",
   "blasen_prost",
 ]);
+
+// Diese Bilder liefern nur Koerperposition, Handlung und Kamera.
+// Sie werden immer hinter Basis und persoenlicher Referenz als @Image3 gesendet.
+const KONTAKT_BILDER = {
+  rimmen: "https://pix-egi.phncdn.com/c6371/videos/202511/10/29287125/original_29287125.mp4/plain/rs:fit:1280:720/vts:453?validfrom=1754352000&validto=2227737600&hash=AtI6BsuQUvtQEF4P9SUew1pideM%3D",
+  rimmen_hand: "https://fi1-ph.ypncdn.com/videos/202405/06/452067081/original/(m=eaSaaTbWx)(mh=gAAvjnnTNF0jiXK-)8.jpg",
+};
+
+export function kontaktReferenzen(wahl) {
+  const w = nachziehen(wahl);
+  const bild = KONTAKT_BILDER[String(w.akt ?? wahl?.akt ?? "")];
+  return bild ? [bild] : [];
+}
 
 const IDENTITAET =
   "Use @Image1 exclusively for the woman and @Image2 exclusively for the man. Preserve their exact real faces, hair, body shapes, breast size, skin tone, tattoos, scars and identifying details. Neither person has pubic hair.";
@@ -18,14 +31,36 @@ const STIL =
 
 const NEGATIV = {
   rimmen:
-    "woman underneath the man, woman lying below him, woman lying on her back beneath him, tongue on penis, tongue near anus but not touching, gap between tongue and anus, blowjob, face turned away from his buttocks",
+    "woman underneath the man, woman lying below him, tongue on penis, tongue on perineum, tongue on scrotum, tongue on outer buttock cheek, tongue below the anus, tongue beside the anus, gap between tongue and anus, blowjob, face turned away from his buttocks",
   rimmen_hand:
-    "woman underneath the man, woman lying below him, tongue on penis, tongue near anus but not touching, gap between tongue and anus, blowjob only, hand missing, face turned away from his buttocks",
+    "woman underneath the man, woman lying below him, tongue on penis, tongue on perineum, tongue on scrotum, tongue on outer buttock cheek, tongue below the anus, tongue beside the anus, gap between tongue and anus, blowjob only, hand missing",
   lecken_a:
-    "man underneath the woman, man lying below her, tongue on vulva, tongue near anus but not touching, gap between tongue and anus, face turned away from her buttocks",
+    "man underneath the woman, man lying below her, tongue on vulva, tongue on perineum, tongue on outer buttock cheek, tongue below the anus, tongue beside the anus, gap between tongue and anus",
   blasen_prost:
     "finger outside anus, finger next to buttock, finger only touching buttock, rimming only, blowjob without anal finger, missing finger, missing mouth contact, two separate actions not visible together",
 };
+
+const ANDERE_BINDUNG =
+  "@Image1 ist ausschliesslich sie. Der andere Mann und alle weiteren Maenner werden vom Modell neu gestaltet und benoetigen keine Referenzbilder.";
+
+const ANDERE_REFERENZ =
+  "Nur @Image1 ist der verbindliche Massstab: ihr Koerper, ihre Brustgroesse, Hueften, Hautton, Tattoos, Narben, Haare und Gesicht bleiben exakt erhalten. Die anderen Maenner werden frei und nicht nach einer vorhandenen Person gestaltet. Alle dargestellten Personen sind im Schritt rasiert.";
+
+const KURZE_BINDUNG =
+  "@Image1 ist sie, @Image2 ist er. Koerper, Hautton und Statur kommen ausschliesslich aus dem jeweiligen Bild, beide Personen bleiben durchgehend dieselben.";
+
+function ohneFremdmannReferenz(w, text) {
+  const hatFremdbild = Array.isArray(w.andereMann) && w.andereMann.length > 0;
+  if (w.spielart !== "andere" || hatFremdbild) return String(text ?? "");
+
+  return String(text ?? "")
+    .replaceAll("er, Figur und Gesicht wie @Image2", "die vom Modell neu gestalteten anderen Maenner")
+    .replaceAll("er, Figur wie @Image2", "die vom Modell neu gestalteten anderen Maenner")
+    .replaceAll(BINDUNG, ANDERE_BINDUNG)
+    .replaceAll(KURZE_BINDUNG, ANDERE_BINDUNG)
+    .replaceAll("@Image2 ist ein anderer Mann, nicht du.", "")
+    .replaceAll(REFERENZ, ANDERE_REFERENZ);
+}
 
 function teilAusBasis(fallback, name) {
   const treffer = String(fallback ?? "").match(new RegExp(`${name}: [^.]+\\.`));
@@ -43,8 +78,9 @@ function kuerzeNegativ(text, grenze = 1450) {
 export function kontaktPrompt(wahl, fallback = "") {
   const w = nachziehen(wahl);
   const akt = String(w.akt ?? wahl?.akt ?? "");
+  const basis = ohneFremdmannReferenz(w, fallback);
 
-  if (!KONTAKT_AKTE.has(akt)) return String(fallback ?? "");
+  if (!KONTAKT_AKTE.has(akt)) return basis;
 
   let aktion = "";
 
@@ -62,9 +98,9 @@ export function kontaktPrompt(wahl, fallback = "") {
       mann,
       "The woman kneels behind him, never underneath him, with her head directly behind his buttocks and her face turned into them.",
       hand,
-      "She performs anilingus: her extended tongue and the visible tip of her tongue are in direct physical contact with his anus.",
-      "Rear three-quarter close-up at anus level. His anus, her mouth, her extended tongue and her head behind him are all visible together in sharp focus.",
-      "The tongue must touch the anus itself, not his penis, perineum or empty space.",
+      "She performs anilingus: her mouth is level with the visible anal ring inside his buttock cleft, and the tip of her extended tongue touches that anal opening directly.",
+      "The tongue must not touch the outer buttock cheek, perineum, scrotum or penis.",
+      "Rear close-up at anus level, with the actual anal opening and tongue contact clearly visible together.",
     ].join(" ");
   }
 
@@ -73,9 +109,9 @@ export function kontaktPrompt(wahl, fallback = "") {
       "The woman is on hands and knees with her knees apart and her hips raised, her bare buttocks directed toward the rear camera.",
       "The man kneels behind her, never underneath her, with his head directly behind her buttocks and his face turned into them.",
       "He uses both hands to spread her buttocks so her anus is unobstructed.",
-      "He performs anilingus: his extended tongue and the visible tip of his tongue are in direct physical contact with her anus.",
-      "Rear three-quarter close-up at anus level. Her anus, his mouth, his extended tongue and his head behind her are all visible together in sharp focus.",
-      "The tongue must touch the anus itself, not her vulva, perineum or empty space.",
+      "His mouth is level with the visible anal ring inside her buttock cleft, and the tip of his extended tongue touches that anal opening directly.",
+      "The tongue must not touch the outer buttock cheek, perineum or vulva.",
+      "Rear close-up at anus level, with the actual anal opening and tongue contact clearly visible together.",
     ].join(" ");
   }
 
@@ -89,12 +125,17 @@ export function kontaktPrompt(wahl, fallback = "") {
     ].join(" ");
   }
 
-  const kleidung = teilAusBasis(fallback, "Kleidung");
-  const umgebung = teilAusBasis(fallback, "Umgebung");
+  const pose = KONTAKT_BILDER[akt]
+    ? "@Image3 is only an action and camera reference. Copy its exact mouth-to-anus contact geometry and hand placement, but never copy its people, identities, bodies, tattoos, room or lighting."
+    : "";
+
+  const kleidung = teilAusBasis(basis, "Kleidung");
+  const umgebung = teilAusBasis(basis, "Umgebung");
 
   return [
     `Create exactly this explicit composition: ${aktion}`,
     IDENTITAET,
+    pose,
     kleidung,
     umgebung,
     STIL,
