@@ -299,13 +299,14 @@ function AndererMannWahl({ bild, lade, onPick, onUpload, onClear }) {
     </div>
   );
 }
-function PosenWahl({ akt, gewaehlt, lade, onWaehlen, onUpload, onLeeren }) {
+
+function PosenWahl({ akt, haltung, gewaehlt, lade, onWaehlen, onUpload, onLeeren }) {
   const { data: posen } = useQuery({
-    queryKey: ["posen", akt],
+    queryKey: ["posen", akt, haltung],
     enabled: Boolean(akt),
-    queryFn: () => base44.entities.ImageAsset.filter({ kind: "pose", pose_akt: akt }, "-created_date", 60),
+    queryFn: () => base44.entities.ImageAsset.filter({ kind: "pose" }, "-created_date", 200),
   });
-  const liste = zeilen(posen);
+  const liste = zeilen(posen).filter((b) => b.pose_akt === akt || (haltung && b.pose_haltung === haltung));
 
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -809,6 +810,7 @@ export default function PromptBaukasten({ wahl, setWahl, onBuild }) {
           {abgeleitet.akt ? (
             <PosenWahl
               akt={abgeleitet.akt}
+              haltung={abgeleitet.haltung}
               gewaehlt={abgeleitet.poseBild?.[abgeleitet.akt] ?? null}
               lade={lade === "pose"}
               onWaehlen={(id) => setze({ poseBild: { ...(abgeleitet.poseBild ?? {}), [abgeleitet.akt]: id } })}
