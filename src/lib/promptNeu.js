@@ -21,8 +21,6 @@ class Liste extends Array {
 const liste = (arr) => Liste.from(arr ?? []);
 const txt = (v) => String(v ?? "").trim();
 
-// Bei diesen Handlungen muss der Kopf der jeweils handelnden Person im Bild
-// bleiben. "Gesicht verdeckt" ist erlaubt, "Kopf ausserhalb" dagegen nicht.
 const SIE_KOPF_AKTE = new Set([
   "rimmen", "rimmen_hand", "blasen", "blasen_tief", "blasen_prost",
   "fremd_blasen", "sechzig_neun", "zwei_maenner", "spitroast", "gangbang",
@@ -269,7 +267,6 @@ export function migriereCam(cam) {
 
 /* ---------------------------------------------------------------- Anker */
 
-// Alle Einfuehrungen haben ein eindeutiges Ziel und eine eindeutige Lage.
 export const TIEFE_ANKER = {
   flach: "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, sein Becken liegt an ihrem Becken",
   mittel: "sein Glied ist vollstaendig in ihrer Scheide eingefuehrt, sein Becken liegt an ihrem Becken",
@@ -442,7 +439,7 @@ export const AKTE = [
     ["seite", "hinten", "total", "nah", "over_shoulder"], ["strap"],
     "sie dringt mit dem Strap in ihn ein",
     "ihre Hueften mit Gurt, der Strap komplett in seinem Anus, sein Ruecken",
-    "kein Gurt sichtbar, kein Kontakt zur Scheide"),
+    "kein Kontakt zur Scheide"),
   A("sechzig_neun", "69", "beide", "v", "zunge", false,
     ["pov", "nah", "seite", "oben", "total"], [],
     "beide lecken sich gegenseitig",
@@ -482,7 +479,7 @@ export const AKTE = [
     ["detail", "nah", "seite", "oben", "pov"], ["plug", "dildo"],
     "er dringt in sie ein, waehrend ein Toy in ihrem Anus sitzt",
     "sein Glied in ihrer Scheide, das Toy komplett in ihrem Anus",
-    "kein Toy"),
+    "kein Kontakt zum Mund"),
   A("femdom", "Femdom", "bei_mir", "keins", "selbst", false,
     ["pov", "nah", "seite", "total", "oben"], [],
     "sie dominiert ihn, er liegt unter ihr",
@@ -629,7 +626,6 @@ export const AKTE = [
     "ein anderer Mann in ihr, er sitzt daneben und schaut zu",
     "kein Analverkehr, kein Kontakt zum Anus"),
 ];
-
 const AKT_MAP = new Map(AKTE.map((a) => [a.id, a]));
 
 export const GUT = Object.fromEntries(AKTE.map((a) => [a.id, a.gut]));
@@ -1032,9 +1028,7 @@ export const KLEIDUNG = [
   { id: "handschuhe", label: "lange Handschuhe", text: "lange schwarze Handschuhe, sonst nackt", neg: "Kleidung am Koerper" },
   { id: "brille", label: "Brille", text: "Brille, sonst nackt", neg: "voellig nackt" },
   { id: "krawatte", label: "Krawatte", text: "Krawatte, sonst nackt", neg: "voellig nackt" },
-];
-
-// Beide sind rasiert: Schamhaar wird ausdruecklich ausgeschlossen.
+];// Beide sind rasiert: Schamhaar wird ausdruecklich ausgeschlossen.
 export const NEGHAAR = ["kein Schamhaar", "Schamhaare", "Haare im Schritt"];
 export const NEGHAAR_ALLEIN = ["kein Schamhaar", "Schamhaare", "kein Mann im Bild"];
 export const NEGKETTE = ["keine Kette auf dem Ruecken"];
@@ -1086,6 +1080,7 @@ export const AUSSCHLUSS =
 
 export const STIL_FEST =
   "fotorealistisch, 35mm, natuerliche Hautstruktur, feine Poren, realistischer Schweissglanz, kein Render-Look, kein CGI";
+
 export const LICHT_INNEN = "weiches Seitenlicht aus einer Lampe, warme Schatten, dunkle Ecken";
 export const LICHT_AUSSEN = "natuerliches Tageslicht, tief stehende Sonne, lange Schatten, Streulicht";
 export const RAHMEN = "ein einzelnes fotografisches Bild, keine Collage, kein Text";
@@ -1098,7 +1093,6 @@ const PROST_RAHMEN = "sein Glied, ihr Mund, ihre Hand und sein Anus bleiben glei
 export const BINDUNG =
   "@Image1 ist sie, @Image2 ist er. Gesicht, Haare, Hautton und Statur kommen ausschliesslich aus dem jeweiligen Bild, beide Personen bleiben durchgehend dieselben.";
 
-// Diese Zeile steht immer im Prompt und wird nie gekuerzt.
 export const REFERENZ =
   "Die Referenzbilder sind der Massstab: Koerpergroesse, Brustgroesse, Hueften, Hautton, Tattoos, Narben, Haare und Gesicht bleiben genau wie auf den Bildern. Beide sind im Schritt rasiert, keine Schamhaare. Nichts wird groesser, kleiner, glatter oder behaarter gemacht.";
 
@@ -1221,8 +1215,6 @@ function ankerFuer(w) {
   if (a === "doppelpenetration") return DOPPEL_ANKER;
   if (a === "gurt") return PO_STRAP_ANKER;
   if (a === "vibrator_klit") return VIB_ANKER;
-
-  // Andere Oral-Handlungen bekommen keinen falschen Anus-Anker mehr.
   if (rec.werkzeug === "zunge") return "";
 
   if (rec.loch === "a") {
@@ -1271,8 +1263,6 @@ export function nachziehen(wahl) {
   const toys = toysFuer(akt?.loch, w.akt);
   if (w.toy && !toys.includes(txt(w.toy))) w.toy = null;
 
-  // Eine Toy-Handlung braucht immer ein Toy. Sonst stand im Negativ zugleich
-  // "kein Toy im Bild". Die passende Auswahl wird deshalb automatisch gesetzt.
   if (akt?.werkzeug === "toy" && !w.toy && toys.length) {
     const bevorzugt = toys.find((t) => t.id === w.akt) ?? toys[0];
     w.toy = txt(bevorzugt?.id);
@@ -1299,8 +1289,6 @@ export function nachziehen(wahl) {
     w.meine = [];
   }
 
-  // Ein fuer die Handlung benoetigter Kopf darf nicht ausserhalb des Bildes
-  // liegen. Sein Gesicht darf dagegen weiterhin verdeckt sein.
   if (w.gesichtSie === "aus" && SIE_KOPF_AKTE.has(w.akt)) w.gesichtSie = "verdeckt";
   if (w.gesichtEr === "aus" && ER_KOPF_AKTE.has(w.akt)) w.gesichtEr = "verdeckt";
 
@@ -1429,8 +1417,6 @@ export function buildPrompt(wahl, opt = {}) {
   }
 
   if (an.gesicht) {
-    // Die Geometrie der leckenden Person hat Vorrang vor allgemeinen
-    // Gesichtsregeln. Ihr bzw. sein Kopf bleibt am jeweiligen Po.
     if (SIE_RIM_AKTE.has(txt(w.akt))) {
       teile.push("Ihr Kopf bleibt hinter seinem Po, ihr Gesicht ist zwischen seinen Pobacken zu seinem Anus zugewandt, ihre ausgestreckte Zunge bleibt sichtbar.");
     } else if (w.gesichtSie === "aus") {
@@ -1508,7 +1494,6 @@ export function buildNeg(wahl) {
   teile.push(...(allein(w) ? NEGHAAR_ALLEIN : NEGHAAR));
   if (w.toy === "kette") teile.push(...NEGKETTE);
 
-  // Ein verdecktes Gesicht ist nicht dasselbe wie ein fehlender Kopf.
   if (w.gesichtSie !== "sichtbar" && !SIE_KOPF_AKTE.has(a)) teile.push("Kopf der Frau im Bild");
   if (!allein(w) && w.gesichtEr !== "sichtbar" && !ER_KOPF_AKTE.has(a)) teile.push("Kopf des Mannes im Bild");
 
@@ -1571,8 +1556,6 @@ export function baueAlles(wahl) {
   const ergaenzt = [];
   for (const feld of RUECKFALL) {
     if (prompt.length <= GRENZE) break;
-    // Die spezielle Detailkamera, Stellung, Handlung und Sichtbarkeit duerfen
-    // bei Rimming und Blasen mit Finger nicht durch die Kuerzung verschwinden.
     if (detailKameraPflicht(w.akt) && ["kamera", "sichtbar", "haltung", "akt"].includes(feld)) continue;
     opt[feld] = false;
     prompt = buildPrompt(w, opt);
@@ -1603,7 +1586,7 @@ export function PRUEFUNG() {
     if (!h.cams.length) maengel.push("Haltung ohne Kamera: " + h.id);
     if (!sieIds.has(h.sie)) maengel.push("Frau-Lage fehlt oder unbekannt: " + h.id);
     if (h.spielart === "allein") {
-      if (h.er) maengel.push("Allein mit Mann-Lage");
+      if (h.er) maengel.push("Allein mit Mann-Lage: " + h.id);
     } else if (!erIds.has(h.er)) {
       maengel.push("Mann-Lage fehlt oder unbekannt: " + h.id);
     }
