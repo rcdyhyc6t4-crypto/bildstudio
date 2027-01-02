@@ -24,6 +24,7 @@ const txt = (v) => String(v ?? "").trim();
 const SIE_KOPF_AKTE = new Set([
   "rimmen", "rimmen_hand", "blasen", "blasen_tief", "blasen_prost",
   "fremd_blasen", "sechzig_neun", "zwei_maenner", "spitroast", "gangbang",
+  "handarbeit_zwei",
 ]);
 const ER_KOPF_AKTE = new Set([
   "lecken_p", "lecken_a", "facesitting", "sechzig_neun", "fremd_lecken",
@@ -609,6 +610,11 @@ export const AKTE = [
     "zwei Maenner sind bei ihr, einer in ihr, der andere an ihrem Mund",
     "zwei Maenner um sie, einer zwischen ihren Beinen, der andere an ihrem Kopf",
     "kein Analverkehr, kein Kontakt zum Anus"),
+  A("handarbeit_zwei", "Handarbeit mit zwei Maennern", "andere", "keins", "glied", false,
+    ["pov", "nah", "dritter", "oben", "seite"], [],
+    "sie liegt auf dem Ruecken und umfasst mit einer Hand das Glied des einen Mannes, das Glied des anderen liegt an ihrer Wange",
+    "sie auf dem Ruecken, ihre Hand um einen Schaft, der andere Schaft an ihrer Wange, beide Maenner stehen neben ihr",
+    "Zaehne am Schaft, Glied im Mund"),
   A("spitroast", "Spitroast", "andere", "v", "glied", true,
     ["seite", "nah", "total", "oben", "pov"], ["vibrator"],
     "ein Mann in ihr, ein anderer an ihrem Mund",
@@ -775,6 +781,7 @@ export const HALTUNGEN = [
   H("fremd_blasen", "Sie blaest einen anderen", "andere", "vor_ihm_kniend", "stehen", ALLE_ORTE, CAMS_ORAL, ["fremd_blasen"]),
   H("spitroast", "Spitroast", "andere", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["spitroast", "zwei_maenner"]),
   H("zwei_maenner", "Mit zwei Maennern", "andere", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["zwei_maenner", "gangbang"]),
+  H("handarbeit_zwei", "Zwei Maenner, Hand und Gesicht", "andere", "ruecken", "seitlich_gegenueber", ALLE_ORTE, ["pov", "nah", "dritter", "oben", "seite"], ["handarbeit_zwei"]),
   H("gangbang", "Gangbang", "andere", "vierfuessler", "hinter_kniend", ALLE_ORTE, CAMS_WIR, ["gangbang"]),
   H("cuckold", "Er schaut zu", "andere", "ruecken", "zwischen_beinen", ALLE_ORTE, CAMS_WIR, ["cuckold"]),
 ];
@@ -887,7 +894,6 @@ export function gesichtLage(wahl) {
 }
 
 /* ---------------------------------------------------------------- Kameras */
-
 export function kamerasFuer(akt, ort, haltung, kopf, quelle, alleinWahl) {
   const h = haltungVon(haltung);
   const a = AKT_MAP.get(txt(akt));
@@ -1176,7 +1182,6 @@ const FLUSS = {
 };
 
 /* --------------------------------------------------------------- Auswahl */
-
 export const leereWahl = () => ({
   spielart: "beide",
   sieSet: null,
@@ -1201,6 +1206,7 @@ export const leereWahl = () => ({
   quelle: null,
   negativ: "",
   kleidung: [],
+  koerper: "ausschnitt",
 });
 
 function ankerFuer(w) {
@@ -1240,8 +1246,9 @@ export function nachziehen(wahl) {
   w.gesichtEr = txt(roh.gesichtEr) || "verdeckt";
   w.andereMann = Array.isArray(w.andereMann) ? w.andereMann.filter(Boolean) : [];
   w.poseBild = w.poseBild && typeof w.poseBild === "object" && !Array.isArray(w.poseBild) ? w.poseBild : {};
+  w.koerper = w.koerper === "ganz" ? "ganz" : "ausschnitt";
   w.tiefe = Number.isFinite(Number(w.tiefe)) ? Number(w.tiefe) : 1;
-  
+
   const posListe = positionenFuer(w.ort, w.spielart);
   if (!posListe.length) {
     w.haltung = null;
@@ -1412,6 +1419,7 @@ export function buildPrompt(wahl, opt = {}) {
           ? PROST_RAHMEN
           : RAHMEN_TEXT;
     teile.push(rahmen + ".");
+    if (w.koerper === "ganz") teile.push("Beide Koerper sind vollstaendig im Bild, von Kopf bis Fuss, nichts wird angeschnitten.");
   }
 
   if (an.gesicht) {
@@ -1498,6 +1506,7 @@ export function buildNeg(wahl) {
   const kleidText = kleidungText(w);
   if (kleidText) teile.push("voellig nackt");
   else teile.push("Kleidung, Stoff, Waesche");
+  if (w.koerper === "ganz") teile.push("angeschnittene Koerper", "nur Ausschnitt");
   teile.push(...NEGREF);
   return [...new Set(teile)].join(", ");
 }
